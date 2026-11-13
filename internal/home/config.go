@@ -576,10 +576,6 @@ func validateConfig(ctx context.Context, l *slog.Logger, fileData []byte) (err e
 		return errors.Join(errs...)
 	}
 
-	if err = config.Clients.Validate(); err != nil {
-		return fmt.Errorf("validating clients config: %w", err)
-	}
-
 	if config.TLS.Enabled && config.TLS.PortHTTPS != 0 && len(config.HTTPConfig.DoH.Routes) == 0 {
 		l.WarnContext(ctx, "no dns-over-https routes configured; dns-over-https is not served")
 	}
