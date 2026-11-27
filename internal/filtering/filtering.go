@@ -270,6 +270,12 @@ type DNSFilter struct {
 	rulesStorageAllow    *filterlist.RuleStorage
 	filteringEngineAllow *urlfilter.DNSEngine
 
+	// storage is the rule-list storage built from the filters.  It is not used
+	// for matching yet.
+	//
+	// TODO(d.kolyshev): !! Use it for matching, remove legacy engines above.
+	storage *rulelist.Storage
+
 	safeSearch SafeSearch
 
 	// safeBrowsingChecker is the safe browsing hash-prefix checker.
@@ -404,6 +410,15 @@ func (d *DNSFilter) Close() {
 	}
 
 	d.reset(context.TODO())
+
+	if d.storage != nil {
+		err := d.storage.Close()
+		if err != nil {
+			d.logger.ErrorContext(context.TODO(), "closing rule-list storage", slogutil.KeyError, err)
+		}
+
+		d.storage = nil
+	}
 }
 
 func (d *DNSFilter) reset(ctx context.Context) {
@@ -905,6 +920,7 @@ func (d *DNSFilter) matchHost(
 		DNSType:           rrtype,
 	}
 
+	// TODO(d.kolyshev): !! Match using d.storage.
 	d.engineLock.RLock()
 	// Keep in mind that this lock must be held no just when calling Match() but
 	// also while using the rules returned by it.
@@ -1057,6 +1073,23 @@ func New(c *Config, blockFilters []Filter) (d *DNSFilter, err error) {
 
 	d.idGen.fix(d.conf.Filters)
 	d.idGen.fix(d.conf.WhitelistFilters)
+
+	storage, err := rulelist.NewStorage(&rulelist.StorageConfig{
+		Logger:              d.logger,
+		HTTPClient:          d.conf.HTTPClient,
+		CacheDir:            filepath.Join(d.conf.DataDir, filterDir),
+		AllowFilters:        toRuleListFilters(ctx, d.logger, d.conf.WhitelistFilters),
+		BlockFilters:        toRuleListFilters(ctx, d.logger, d.conf.Filters),
+		CustomRules:         d.conf.UserRules,
+		MaxRuleListTextSize: d.conf.MaxHTTPSize,
+	})
+	if err != nil {
+		d.Close()
+
+		return nil, fmt.Errorf("creating rule-list storage: %w", err)
+	}
+
+	d.storage = storage
 
 	return d, nil
 }

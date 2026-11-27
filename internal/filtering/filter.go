@@ -81,9 +81,6 @@ func (filter *FilterYAML) ensureName(title string) {
 
 // toInternal converts the filter into a rule-list filter for the new rule-list
 // storage.
-//
-// TODO(d.kolyshev): !! Use it in [DNSFilter.initFiltering] after switching to
-// [rulelist.Storage].
 func (filter *FilterYAML) toInternal() (flt *rulelist.Filter, err error) {
 	u, err := filterURL(filter.URL)
 	if err != nil {
@@ -110,6 +107,28 @@ func filterURL(urlStr string) (u *url.URL, err error) {
 	}
 
 	return url.Parse(urlStr)
+}
+
+// toRuleListFilters converts flts into rule-list filters.  Invalid filters are
+// logged and skipped.
+func toRuleListFilters(
+	ctx context.Context,
+	l *slog.Logger,
+	flts []FilterYAML,
+) (res []*rulelist.Filter) {
+	res = make([]*rulelist.Filter, 0, len(flts))
+	for i := range flts {
+		flt, err := flts[i].toInternal()
+		if err != nil {
+			l.WarnContext(ctx, "filter to rule-list", "url", flts[i].URL, slogutil.KeyError, err)
+
+			continue
+		}
+
+		res = append(res, flt)
+	}
+
+	return res
 }
 
 const (
