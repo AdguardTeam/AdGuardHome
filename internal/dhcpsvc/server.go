@@ -245,12 +245,12 @@ func (srv *DHCPServer) cloneLeases() (leases []*Lease) {
 }
 
 // HostByIP implements the [Interface] interface for *DHCPServer.
-func (srv *DHCPServer) HostByIP(ip netip.Addr) (host string) {
+func (srv *DHCPServer) HostByIP(ctx context.Context, ip netip.Addr) (host string) {
 	srv.leasesMu.RLock()
 	defer srv.leasesMu.RUnlock()
 
 	if l, ok := srv.leases.leaseByAddr(ip); ok {
-		if srv.isValidLease(l) {
+		if srv.isValidLease(ctx, l) {
 			return l.Hostname
 		}
 	}
@@ -259,12 +259,12 @@ func (srv *DHCPServer) HostByIP(ip netip.Addr) (host string) {
 }
 
 // MACByIP implements the [Interface] interface for *DHCPServer.
-func (srv *DHCPServer) MACByIP(ip netip.Addr) (mac net.HardwareAddr) {
+func (srv *DHCPServer) MACByIP(ctx context.Context, ip netip.Addr) (mac net.HardwareAddr) {
 	srv.leasesMu.RLock()
 	defer srv.leasesMu.RUnlock()
 
 	if l, ok := srv.leases.leaseByAddr(ip); ok {
-		if srv.isValidLease(l) {
+		if srv.isValidLease(ctx, l) {
 			return l.HWAddr
 		}
 	}
@@ -273,12 +273,12 @@ func (srv *DHCPServer) MACByIP(ip netip.Addr) (mac net.HardwareAddr) {
 }
 
 // IPByHost implements the [Interface] interface for *DHCPServer.
-func (srv *DHCPServer) IPByHost(host string) (ip netip.Addr) {
+func (srv *DHCPServer) IPByHost(ctx context.Context, host string) (ip netip.Addr) {
 	srv.leasesMu.RLock()
 	defer srv.leasesMu.RUnlock()
 
 	if l, ok := srv.leases.leaseByName(host); ok {
-		if srv.isValidLease(l) {
+		if srv.isValidLease(ctx, l) {
 			return l.IP
 		}
 	}
@@ -451,15 +451,14 @@ func (srv *DHCPServer) removeLeaseByAddr(ctx context.Context, addr netip.Addr) (
 // isValidLease returns true if the lease is valid.  Static leases are always
 // valid, and dynamic leases are valid only if they haven't expired.  l must not
 // be nil.  srv.leasesMu must be locked.
-func (srv *DHCPServer) isValidLease(l *Lease) (ok bool) {
+func (srv *DHCPServer) isValidLease(ctx context.Context, l *Lease) (ok bool) {
 	if l.IsStatic {
 		return true
 	}
 
 	iface, err := ifaceForAddr(l.IP, srv.interfaces4, srv.interfaces6)
 	if err != nil {
-		// TODO(m.kazantsev):  Use DebugContext.
-		srv.logger.Debug("failed to find interface for lease ip", "ip", l.IP)
+		srv.logger.DebugContext(ctx, "failed to find interface for lease ip", "ip", l.IP)
 
 		// If we can't find the interface, consider the lease invalid.
 		return false

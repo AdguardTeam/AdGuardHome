@@ -1,6 +1,4 @@
 // Package dhcpsvc contains the AdGuard Home DHCP service.
-//
-// TODO(e.burkov): Add tests.
 package dhcpsvc
 
 import (
@@ -35,13 +33,13 @@ type Interface interface {
 	// address.  The hostname will be an empty string, if there is no such
 	// client, due to an assumption that a DHCP client must always have an IP
 	// address.  Expired dynamic leases are ignored.
-	HostByIP(ip netip.Addr) (host string)
+	HostByIP(ctx context.Context, ip netip.Addr) (host string)
 
 	// MACByIP returns the MAC address for the given IP address leased.  It
 	// returns nil if there is no such client, due to an assumption that a DHCP
 	// client must always have a MAC address.  mac must be a valid MAC address
 	// according to [netutil.ValidateMAC].  Expired dynamic leases are ignored.
-	MACByIP(ip netip.Addr) (mac net.HardwareAddr)
+	MACByIP(ctx context.Context, ip netip.Addr) (mac net.HardwareAddr)
 
 	// IPByHost returns the IP address of the DHCP client with the given
 	// hostname.  The IP address will be netip.Addr{} if there is no such
@@ -50,7 +48,7 @@ type Interface interface {
 	//
 	// TODO(e.burkov):  Support several IP addresses for a single hostname.
 	// This is possible if the client has several network interfaces.
-	IPByHost(host string) (ip netip.Addr)
+	IPByHost(ctx context.Context, host string) (ip netip.Addr)
 
 	// Leases returns all the active DHCP leases.  The returned slice should be
 	// a clone.  The order of leases is undefined.
@@ -95,13 +93,13 @@ var _ Interface = Empty{}
 func (Empty) Enabled() (ok bool) { return false }
 
 // HostByIP implements the [Interface] interface for Empty.
-func (Empty) HostByIP(_ netip.Addr) (host string) { return "" }
+func (Empty) HostByIP(_ context.Context, _ netip.Addr) (host string) { return "" }
 
 // MACByIP implements the [Interface] interface for Empty.
-func (Empty) MACByIP(_ netip.Addr) (mac net.HardwareAddr) { return nil }
+func (Empty) MACByIP(_ context.Context, _ netip.Addr) (mac net.HardwareAddr) { return nil }
 
 // IPByHost implements the [Interface] interface for Empty.
-func (Empty) IPByHost(_ string) (ip netip.Addr) { return netip.Addr{} }
+func (Empty) IPByHost(_ context.Context, _ string) (ip netip.Addr) { return netip.Addr{} }
 
 // Leases implements the [Interface] interface for Empty.
 func (Empty) Leases() (leases []*Lease) { return nil }

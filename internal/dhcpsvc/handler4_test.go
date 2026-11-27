@@ -747,7 +747,8 @@ func TestDHCPServer_ServeEther4_declineReleasesHostname(t *testing.T) {
 		require.True(t, ok)
 		assert.Contains(t, stored, blockedLease)
 
-		assert.Equal(t, netip.Addr{}, srv.IPByHost(testLease4HostnameDynamic))
+		ctx := testutil.ContextWithTimeout(t, testTimeout)
+		assert.Equal(t, netip.Addr{}, srv.IPByHost(ctx, testLease4HostnameDynamic))
 	}))
 
 	require.True(t, t.Run("add", func(t *testing.T) {
