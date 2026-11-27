@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/netip"
+	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
@@ -21,6 +22,7 @@ import (
 	"github.com/AdguardTeam/golibs/errors"
 	"github.com/AdguardTeam/golibs/ioutil"
 	"github.com/AdguardTeam/golibs/logutil/slogutil"
+	"github.com/AdguardTeam/golibs/netutil/urlutil"
 )
 
 // filterDir is the subdirectory of a data directory to store downloaded
@@ -39,6 +41,9 @@ type FilterYAML struct {
 	LastUpdated time.Time `yaml:"-"`
 	checksum    uint32    // checksum of the file data
 	white       bool
+
+	// UID is the unique ID of the filter.
+	UID rulelist.UID `yaml:"uid"`
 
 	Filter `yaml:",inline"`
 }
@@ -72,6 +77,39 @@ func (filter *FilterYAML) ensureName(title string) {
 	}
 
 	filter.Name = fmt.Sprintf("List %d", filter.ID)
+}
+
+// toInternal converts the filter into a rule-list filter for the new rule-list
+// storage.
+//
+// TODO(d.kolyshev): !! Use it in [DNSFilter.initFiltering] after switching to
+// [rulelist.Storage].
+func (filter *FilterYAML) toInternal() (flt *rulelist.Filter, err error) {
+	u, err := filterURL(filter.URL)
+	if err != nil {
+		return nil, fmt.Errorf("parsing url: %w", err)
+	}
+
+	return rulelist.NewFilter(&rulelist.FilterConfig{
+		URL:         u,
+		Name:        filter.Name,
+		UID:         filter.UID,
+		URLFilterID: filter.ID,
+		Enabled:     filter.Enabled,
+	})
+}
+
+// filterURL parses urlStr into an URL.  Absolute file paths are converted into
+// file URLs.
+func filterURL(urlStr string) (u *url.URL, err error) {
+	if filepath.IsAbs(urlStr) {
+		return &url.URL{
+			Scheme: urlutil.SchemeFile,
+			Path:   filepath.Clean(urlStr),
+		}, nil
+	}
+
+	return url.Parse(urlStr)
 }
 
 const (
@@ -195,10 +233,9 @@ func (d *DNSFilter) filterExistsLocked(url string) (ok bool) {
 	return false
 }
 
-// Add a filter
-// Return FALSE if a filter with this URL exists
+// filterAdd adds a new filter to d.  It returns an error if a filter with the
+// same URL already exists.
 func (d *DNSFilter) filterAdd(flt FilterYAML) (err error) {
-	// Defer annotating to unlock sooner.
 	defer func() { err = errors.Annotate(err, "adding filter: %w") }()
 
 	d.conf.filtersMu.Lock()
@@ -207,6 +244,10 @@ func (d *DNSFilter) filterAdd(flt FilterYAML) (err error) {
 	// Check for duplicates.
 	if d.filterExistsLocked(flt.URL) {
 		return errFilterExists
+	}
+
+	if flt.UID == (rulelist.UID{}) {
+		flt.UID = rulelist.NewUID()
 	}
 
 	if flt.white {
@@ -218,26 +259,33 @@ func (d *DNSFilter) filterAdd(flt FilterYAML) (err error) {
 	return nil
 }
 
-// Load filters from the disk
-// And if any filter has zero ID, assign a new one
-func (d *DNSFilter) loadFilters(ctx context.Context, array []FilterYAML) {
-	for i := range array {
-		filter := &array[i] // otherwise we're operating on a copy
-		if filter.ID == 0 {
+// loadFilters loads filters from the disk.
+func (d *DNSFilter) loadFilters(ctx context.Context, flts []FilterYAML) {
+	for i := range flts {
+		flt := &flts[i]
+
+		if flt.ID == 0 {
 			newID := d.idGen.next()
 			d.logger.WarnContext(ctx, "filter has no id", "idx", i, "new_id", newID)
 
-			filter.ID = newID
+			flt.ID = newID
 		}
 
-		if !filter.Enabled {
-			// No need to load a filter that is not enabled
+		if flt.UID == (rulelist.UID{}) {
+			newUID := rulelist.NewUID()
+			d.logger.WarnContext(ctx, "filter has no uid", "idx", i, "new_uid", newUID)
+
+			flt.UID = newUID
+		}
+
+		if !flt.Enabled {
+			// No need to load a filter that is not enabled.
 			continue
 		}
 
-		err := d.load(ctx, filter)
+		err := d.load(ctx, flt)
 		if err != nil {
-			d.logger.ErrorContext(ctx, "loading filter", "id", filter.ID, slogutil.KeyError, err)
+			d.logger.ErrorContext(ctx, "loading filter", "id", flt.ID, slogutil.KeyError, err)
 		}
 	}
 }
