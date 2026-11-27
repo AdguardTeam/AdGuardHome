@@ -176,17 +176,20 @@ func (srv *DHCPServer) newDHCPInterfaceV4(
 	baseLogger *slog.Logger,
 	name string,
 	conf *IPv4Config,
-) (iface *dhcpInterfaceV4) {
+) (iface *dhcpInterfaceV4, err error) {
 	if !conf.Enabled {
 		baseLogger.DebugContext(ctx, "disabled")
 
-		return nil
+		return nil, nil
 	}
 
 	maskLen, _ := net.IPMask(conf.SubnetMask.AsSlice()).Size()
 
-	// Ignore the error since it's already checked in [IPv4Config.Validate].
-	addrSpace, _ := newIPRange(conf.RangeStart, conf.RangeEnd)
+	addrSpace, err := newIPRange(conf.RangeStart, conf.RangeEnd)
+	if err != nil {
+		// Don't wrap the error since it's informative enough as is.
+		return nil, err
+	}
 
 	iface = &dhcpInterfaceV4{
 		gateway: conf.GatewayIP,
@@ -206,7 +209,7 @@ func (srv *DHCPServer) newDHCPInterfaceV4(
 	}
 	iface.implicitOpts, iface.explicitOpts = conf.options(ctx, baseLogger)
 
-	return iface
+	return iface, nil
 }
 
 // updateLease updates lease in the database.  lease must be valid and not

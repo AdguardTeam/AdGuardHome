@@ -157,17 +157,21 @@ func (srv *DHCPServer) newDHCPInterfaceV6(
 	l *slog.Logger,
 	name string,
 	conf *IPv6Config,
-) (iface *dhcpInterfaceV6) {
+) (iface *dhcpInterfaceV6, err error) {
 	if !conf.Enabled {
 		l.DebugContext(ctx, "disabled")
 
-		return nil
+		return nil, nil
 	}
 
 	rangeEndData := conf.RangeStart.As16()
-	rangeEndData[15] = 0xff
+	rangeEndData[net.IPv6len-1] = 0xff
 
-	addrSpace, _ := newIPRange(conf.RangeStart, netip.AddrFrom16(rangeEndData))
+	addrSpace, err := newIPRange(conf.RangeStart, netip.AddrFrom16(rangeEndData))
+	if err != nil {
+		// Don't wrap the error since it's informative enough as is.
+		return nil, err
+	}
 
 	iface = &dhcpInterfaceV6{
 		common: &netInterface{
@@ -197,7 +201,7 @@ func (srv *DHCPServer) newDHCPInterfaceV6(
 	}
 	iface.implicitOpts, iface.explicitOpts = conf.options(ctx, l)
 
-	return iface
+	return iface, nil
 }
 
 // dhcpInterfacesV6 is a slice of network interfaces of IPv6 address family.

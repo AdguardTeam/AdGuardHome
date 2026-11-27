@@ -14,6 +14,32 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestNew_databaseLoadError(t *testing.T) {
+	t.Parallel()
+
+	db := &testDatabase{
+		onLoad: func(_ context.Context) (leases []*dhcpsvc.Lease, err error) {
+			return nil, assert.AnError
+		},
+	}
+
+	srv, err := dhcpsvc.New(
+		testutil.ContextWithTimeout(t, testTimeout),
+		&dhcpsvc.Config{
+			AddressChecker:       dhcpsvc.EmptyAddressChecker{},
+			Database:             db,
+			Interfaces:           testInterfaceConf,
+			NetworkDeviceManager: dhcpsvc.EmptyNetworkDeviceManager{},
+			Logger:               testLogger,
+			LocalDomainName:      testLocalTLD,
+			Enabled:              true,
+		},
+	)
+
+	assert.ErrorIs(t, err, assert.AnError)
+	assert.Nil(t, srv)
+}
+
 func TestDHCPServer_AddLease(t *testing.T) {
 	t.Parallel()
 
@@ -30,7 +56,7 @@ func TestDHCPServer_AddLease(t *testing.T) {
 			IP:       outOfRangeAddr,
 			HWAddr:   testHWUnknown,
 		},
-		wantErrMsg: "adding lease: no interface for ip " + outOfRangeAddr.String(),
+		wantErrMsg: "adding lease: no interface for ip " + outOfRangeAddr.String() + ": out of range",
 	}, {
 		name: "duplicate_ip",
 		want: &dhcpsvc.Lease{
@@ -174,7 +200,7 @@ func TestDHCPServer_UpdateStaticLease(t *testing.T) {
 			IsStatic: true,
 		},
 		wantErrMsg: "updating static lease: no interface for ip " +
-			testIPv4Conf.RangeEnd.Next().String(),
+			testIPv4Conf.RangeEnd.Next().String() + ": out of range",
 	}, {
 		name: "not_found",
 		lease: &dhcpsvc.Lease{
