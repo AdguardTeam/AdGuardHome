@@ -7,6 +7,7 @@ import (
 
 	"github.com/AdguardTeam/AdGuardHome/internal/dhcpsvc"
 	"github.com/AdguardTeam/golibs/testutil"
+	"github.com/gopacket/gopacket/layers"
 )
 
 // TODO(e.burkov):  Move string IP address representations into constants and
@@ -14,6 +15,26 @@ import (
 
 func TestIPv4Config_Validate(t *testing.T) {
 	t.Parallel()
+
+	// TODO(e.burkov):  Move other configs into variables.
+
+	badMaskConf := *testIPv4Conf
+	badMaskConf.SubnetMask = netip.MustParseAddr("255.0.255.0")
+
+	zeroMaskConf := *testIPv4Conf
+	zeroMaskConf.SubnetMask = netip.MustParseAddr("0.0.0.0")
+
+	badOptionLengthConf := *testIPv4Conf
+	badOptionLengthConf.Options = layers.DHCPOptions{{
+		Type:   layers.DHCPOptHostname,
+		Length: 3,
+		Data:   []byte{1},
+	}}
+
+	badOptionCodeConf := *testIPv4Conf
+	badOptionCodeConf.Options = layers.DHCPOptions{{
+		Type: layers.DHCPOptPad,
+	}}
 
 	testCases := []struct {
 		name       string
@@ -106,6 +127,22 @@ func TestIPv4Config_Validate(t *testing.T) {
 			"range end " + testRangeStartV6Str + " is not within " + testGatewayIPv4Str + "/24" +
 			"\n" + "invalid ip range: " + testRangeStartV4Str + " and " + testRangeStartV6Str +
 			" must be within the same address family",
+	}, {
+		name:       "bad_subnet_mask_contiguity",
+		conf:       &badMaskConf,
+		wantErrMsg: "subnet mask: 255.0.255.0: must be a valid ipv4 cidr mask",
+	}, {
+		name:       "zero_subnet_mask",
+		conf:       &zeroMaskConf,
+		wantErrMsg: "",
+	}, {
+		name:       "bad_option_length",
+		conf:       &badOptionLengthConf,
+		wantErrMsg: "options: at index: 0: length: 3: must be 1",
+	}, {
+		name:       "bad_option_code",
+		conf:       &badOptionCodeConf,
+		wantErrMsg: "options: at index: 0: code: out of range: must be no less than 1, got 0",
 	}}
 
 	for _, tc := range testCases {
@@ -119,6 +156,31 @@ func TestIPv4Config_Validate(t *testing.T) {
 
 func TestIPv6Config_Validate(t *testing.T) {
 	t.Parallel()
+
+	badRangeEndConf := *testIPv6Conf
+	badRangeEndConf.RangeEnd = netip.MustParseAddr("2001:db8::1")
+
+	badRangeEndFamilyConf := *testIPv6Conf
+	badRangeEndFamilyConf.RangeEnd = testIPv4Conf.GatewayIP
+
+	badPrefixConf := *testIPv6Conf
+	badPrefixConf.SubnetPrefix = netip.MustParsePrefix("2001:db9::/64")
+
+	badPrefixFamilyConf := *testIPv6Conf
+	badPrefixFamilyConf.SubnetPrefix = netip.MustParsePrefix("192.168.0.0/24")
+
+	badOptionLengthConf := *testIPv6Conf
+	badOptionLengthConf.Options = layers.DHCPv6Options{{
+		Code:   layers.DHCPv6OptClientID,
+		Length: 3,
+		Data:   []byte{1},
+	}}
+
+	zeroRangeEndConf := *testIPv6Conf
+	zeroRangeEndConf.RangeEnd = netip.Addr{}
+
+	zeroSubnetPrefixConf := *testIPv6Conf
+	zeroSubnetPrefixConf.SubnetPrefix = netip.Prefix{}
 
 	testCases := []struct {
 		name       string
@@ -138,6 +200,8 @@ func TestIPv6Config_Validate(t *testing.T) {
 			Enabled:       true,
 			Clock:         nil,
 			RangeStart:    testIPv6Conf.RangeStart,
+			RangeEnd:      testIPv6Conf.RangeEnd,
+			SubnetPrefix:  testIPv6Conf.SubnetPrefix,
 			LeaseDuration: testIPv6Conf.LeaseDuration,
 		},
 		wantErrMsg: "clock: no value",
@@ -147,6 +211,8 @@ func TestIPv6Config_Validate(t *testing.T) {
 			Enabled:       true,
 			Clock:         testIPv6Conf.Clock,
 			RangeStart:    testIPv4Conf.GatewayIP,
+			RangeEnd:      testIPv6Conf.RangeEnd,
+			SubnetPrefix:  testIPv6Conf.SubnetPrefix,
 			LeaseDuration: 1 * time.Hour,
 		},
 		wantErrMsg: "range start: " + testGatewayIPv4Str + ": must be a valid ipv6",
@@ -156,17 +222,43 @@ func TestIPv6Config_Validate(t *testing.T) {
 			Enabled:       true,
 			Clock:         testIPv6Conf.Clock,
 			RangeStart:    netip.MustParseAddr(testRangeStartV6Str),
+			RangeEnd:      testIPv6Conf.RangeEnd,
+			SubnetPrefix:  testIPv6Conf.SubnetPrefix,
 			LeaseDuration: 0,
 		},
 		wantErrMsg: "lease duration: not positive: 0s",
 	}, {
-		name: "valid",
-		conf: &dhcpsvc.IPv6Config{
-			Enabled:       true,
-			Clock:         testIPv6Conf.Clock,
-			RangeStart:    netip.MustParseAddr(testRangeStartV6Str),
-			LeaseDuration: 1 * time.Hour,
-		},
+		name: "bad_range_end",
+		conf: &badRangeEndConf,
+		wantErrMsg: "range end: 2001:db8::1: must be greater than range start " +
+			testRangeStartV6Str,
+	}, {
+		name:       "bad_range_end_family",
+		conf:       &badRangeEndFamilyConf,
+		wantErrMsg: "range end: " + testGatewayIPv4Str + ": must be a valid ipv6",
+	}, {
+		name:       "zero_range_end",
+		conf:       &zeroRangeEndConf,
+		wantErrMsg: "range end: invalid IP: must be a valid ipv6",
+	}, {
+		name:       "zero_subnet_prefix",
+		conf:       &zeroSubnetPrefixConf,
+		wantErrMsg: "subnet prefix: invalid Prefix: must be a valid ipv6 prefix",
+	}, {
+		name:       "bad_prefix",
+		conf:       &badPrefixConf,
+		wantErrMsg: "range start " + testRangeStartV6Str + " is not within 2001:db9::/64",
+	}, {
+		name:       "bad_prefix_family",
+		conf:       &badPrefixFamilyConf,
+		wantErrMsg: "subnet prefix: 192.168.0.0/24: must be a valid ipv6 prefix",
+	}, {
+		name:       "bad_option_length",
+		conf:       &badOptionLengthConf,
+		wantErrMsg: "options: at index: 0: length: 3: must be 1",
+	}, {
+		name:       "valid",
+		conf:       testIPv6Conf,
 		wantErrMsg: "",
 	}}
 

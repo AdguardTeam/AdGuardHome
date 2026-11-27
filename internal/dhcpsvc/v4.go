@@ -66,8 +66,6 @@ type IPv4Config struct {
 
 	// Options is the list of explicitly configured DHCP options to send to
 	// clients.  Options with nil Data field are removed from responses.
-	//
-	// TODO(e.burkov):  Validate.
 	Options layers.DHCPOptions
 
 	// LeaseDuration is the TTL of a DHCP lease.  It should be positive.
@@ -97,32 +95,67 @@ func (c *IPv4Config) Validate() (err error) {
 
 	errs = c.validateSubnet(errs)
 
+	for i, opt := range c.Options {
+		err = validateOption(uint16(opt.Type), int(opt.Length), opt.Data)
+		if err != nil {
+			errs = append(errs, fmt.Errorf("options: at index: %d: %w", i, err))
+		}
+	}
+
 	return errors.Join(errs...)
 }
 
 // validateSubnet validates the subnet configuration.
 func (c *IPv4Config) validateSubnet(orig []error) (errs []error) {
+	errs = c.validateGateway(orig)
+	errs = c.validateSubnetMask(errs)
+	errs = c.validateRangeAddrs(errs)
+	errs = c.validateSubnetOverlap(errs)
+
+	return errs
+}
+
+// validateGateway validates the gateway address.
+func (c *IPv4Config) validateGateway(orig []error) (errs []error) {
 	errs = orig
-
 	if !c.GatewayIP.Is4() {
-		err := fmt.Errorf("gateway ip: %s: must be a valid ipv4", c.GatewayIP)
-		errs = append(errs, err)
+		errs = append(errs, fmt.Errorf("gateway ip: %s: must be a valid ipv4", c.GatewayIP))
 	}
 
+	return errs
+}
+
+// validateSubnetMask validates the subnet mask.
+func (c *IPv4Config) validateSubnetMask(orig []error) (errs []error) {
+	errs = orig
 	if !c.SubnetMask.Is4() {
-		err := fmt.Errorf("subnet mask: %s: must be a valid ipv4 cidr mask", c.SubnetMask)
-		errs = append(errs, err)
+		errs = append(errs, fmt.Errorf("subnet mask: %s: must be a valid ipv4 cidr mask", c.SubnetMask))
+	} else if _, bits := net.IPMask(c.SubnetMask.AsSlice()).Size(); bits == 0 &&
+		!c.SubnetMask.IsUnspecified() {
+		errs = append(errs, fmt.Errorf("subnet mask: %s: must be a valid ipv4 cidr mask", c.SubnetMask))
 	}
 
+	return errs
+}
+
+// validateRangeAddrs validates the address families of the range bounds.
+func (c *IPv4Config) validateRangeAddrs(orig []error) (errs []error) {
+	errs = orig
 	if !c.RangeStart.Is4() {
-		err := fmt.Errorf("range start: %s: must be a valid ipv4", c.RangeStart)
-		errs = append(errs, err)
+		errs = append(errs, fmt.Errorf("range start: %s: must be a valid ipv4", c.RangeStart))
 	}
 
 	if !c.RangeEnd.Is4() {
-		err := fmt.Errorf("range end: %s: must be a valid ipv4", c.RangeEnd)
-		errs = append(errs, err)
+		errs = append(errs, fmt.Errorf("range end: %s: must be a valid ipv4", c.RangeEnd))
 	}
+
+	return errs
+}
+
+// validateSubnetOverlap validates that the range belongs to the subnet and
+// doesn't contain the gateway.
+func (c *IPv4Config) validateSubnetOverlap(orig []error) (errs []error) {
+	errs = orig
 
 	maskLen, _ := net.IPMask(c.SubnetMask.AsSlice()).Size()
 	subnet := netip.PrefixFrom(c.GatewayIP, maskLen)

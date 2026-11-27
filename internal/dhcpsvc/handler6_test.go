@@ -118,8 +118,9 @@ func TestDHCPServer_ServeEther6_solicitExhausted(t *testing.T) {
 	t.Parallel()
 
 	var (
-		exhaustedRangeStart = netip.MustParseAddr("2001:db8::fe")
-		exhaustedRangeEnd   = netip.MustParseAddr("2001:db8::ff")
+		exhaustedRangeStart   = netip.MustParseAddr("2001:db8::fe")
+		exhaustedRangeEnd     = netip.MustParseAddr("2001:db8::ff")
+		exhaustedSubnetPrefix = netip.MustParsePrefix("2001:db8::/64")
 	)
 
 	ifacesConf := map[string]*dhcpsvc.InterfaceConfig{
@@ -129,6 +130,8 @@ func TestDHCPServer_ServeEther6_solicitExhausted(t *testing.T) {
 				Enabled:       true,
 				Clock:         testClock,
 				RangeStart:    exhaustedRangeStart,
+				RangeEnd:      exhaustedRangeEnd,
+				SubnetPrefix:  exhaustedSubnetPrefix,
 				LeaseDuration: testLeaseTTL,
 			},
 		},
