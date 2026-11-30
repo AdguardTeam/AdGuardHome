@@ -32,6 +32,16 @@ const DELETE_REWRITE: RewriteEntry = {
     answer: '192.168.1.103',
     enabled: true,
 };
+const SHARED_DOMAIN_FIRST: RewriteEntry = {
+    domain: 'e2e-shared-domain-example.org',
+    answer: '192.168.1.104',
+    enabled: true,
+};
+const SHARED_DOMAIN_SECOND: RewriteEntry = {
+    domain: 'e2e-shared-domain-example.org',
+    answer: '192.168.1.105',
+    enabled: true,
+};
 
 const openDnsRewritesPage = async (page: Page) => {
     await page.goto('/#dns_rewrites');
@@ -156,7 +166,7 @@ test.describe('DNS Rewrites', () => {
         await addRewriteViaApi(page, TOGGLE_REWRITE);
         await openDnsRewritesPage(page);
 
-        const toggleId = `rewrite_${TOGGLE_REWRITE.domain}`;
+        const toggleId = `rewrite_${TOGGLE_REWRITE.domain}_${TOGGLE_REWRITE.answer}`;
         const individualToggleInput = page.locator(`input[id="${toggleId}"]`);
         const individualToggleLabel = page.locator(`label[for="${toggleId}"]`);
 
@@ -176,12 +186,48 @@ test.describe('DNS Rewrites', () => {
         }
     });
 
+    test('should toggle only the clicked rewrite when two share a domain', async ({ page }) => {
+        await addRewriteViaApi(page, SHARED_DOMAIN_FIRST);
+
+        const addSecondResponse = await page.request.post('/control/rewrite/add', {
+            data: SHARED_DOMAIN_SECOND,
+        });
+        expect(addSecondResponse.ok()).toBeTruthy();
+
+        await openDnsRewritesPage(page);
+
+        const secondToggleId = `rewrite_${SHARED_DOMAIN_SECOND.domain}_${SHARED_DOMAIN_SECOND.answer}`;
+        const secondToggleInput = page.locator(`input[id="${secondToggleId}"]`);
+        const secondToggleLabel = page.locator(`label[for="${secondToggleId}"]`);
+
+        await expect(secondToggleInput).toBeAttached();
+        await expect(secondToggleLabel).toBeVisible({ timeout: 10_000 });
+
+        await secondToggleLabel.click();
+
+        await expect
+            .poll(async () => {
+                const rewrites = await listRewrites(page);
+
+                return rewrites
+                    .filter((rewrite) => rewrite.domain === SHARED_DOMAIN_FIRST.domain)
+                    .map((rewrite) => `${rewrite.answer}:${rewrite.enabled}`)
+                    .sort();
+            })
+            .toEqual([
+                `${SHARED_DOMAIN_FIRST.answer}:true`,
+                `${SHARED_DOMAIN_SECOND.answer}:false`,
+            ]);
+    });
+
     test('should update rewrite through ConfigureRewritesModal', async ({ page }) => {
         await removeRewriteIfPresent(page, UPDATED_REWRITE.domain);
         await addRewriteViaApi(page, SOURCE_REWRITE);
         await openDnsRewritesPage(page);
 
-        const editButton = page.getByTestId(`edit-rewrite-${SOURCE_REWRITE.domain}`);
+        const editButton = page.getByTestId(
+            `edit-rewrite-${SOURCE_REWRITE.domain}-${SOURCE_REWRITE.answer}`,
+        );
 
         await expect(editButton).toBeVisible({ timeout: 10_000 });
         await editButton.click();
@@ -213,7 +259,9 @@ test.describe('DNS Rewrites', () => {
         await addRewriteViaApi(page, DELETE_REWRITE);
         await openDnsRewritesPage(page);
 
-        const deleteButton = page.getByTestId(`delete-rewrite-${DELETE_REWRITE.domain}`);
+        const deleteButton = page.getByTestId(
+            `delete-rewrite-${DELETE_REWRITE.domain}-${DELETE_REWRITE.answer}`,
+        );
         await expect(deleteButton).toBeVisible({ timeout: 10_000 });
         await deleteButton.click();
 
