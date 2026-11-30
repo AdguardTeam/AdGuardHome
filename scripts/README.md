@@ -134,8 +134,6 @@ Optional environment:
 
 Optional environment:
 
-- `EXIT_ON_ERROR`: if set to `0`, don’t exit the script after the first encountered error. The default value is `1`.
-
 - `GO`: set an alternative name for the Go compiler.
 
 - `VERBOSE`: verbosity level. `1` shows every command that is run. `2` also shows subcommands. The default value is `0`, don’t be verbose.
@@ -227,7 +225,7 @@ Optional environment:
 - `go run ./scripts/translations summary`: show the current locales summary.
 
     > [!NOTE]
-    > The following script may produce false positives because JavaScript uses template literals like `servicesgroup.${group.id}.name`, so the actual key won't be found by substring search.
+    > The following script searches for labels as substrings.  A project whose keys are generated from the base locale, such as `hostlists-registry` whose group map holds every key, always looks complete, so it cannot report orphaned labels.
 
 - `go run ./scripts/translations unused`: show the list of unused strings.
 
