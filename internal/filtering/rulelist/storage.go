@@ -18,9 +18,6 @@ type Storage struct {
 	// protects closed.
 	refreshMu *sync.Mutex
 
-	// closed is true if s has been closed.  It is protected by refreshMu.
-	closed bool
-
 	allow    *Engine
 	block    *Engine
 	custom   *TextEngine
@@ -28,6 +25,9 @@ type Storage struct {
 	cacheDir string
 	parseBuf []byte
 	maxSize  datasize.ByteSize
+
+	// closed is true if s has been closed.  It is protected by refreshMu.
+	closed bool
 }
 
 // StorageConfig is the configuration for the filtering-engine storage.
