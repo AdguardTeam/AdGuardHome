@@ -9,17 +9,41 @@ import { copy } from 'panel/__tests__/helpers/copy';
 
 describe('validateHostname', () => {
     it('accepts hostnames up to the 253-char backend limit', () => {
-        expect(validateHostname('a'.repeat(253))).toBeUndefined();
+        const value = ['a'.repeat(63), 'b'.repeat(63), 'c'.repeat(63), 'd'.repeat(61)].join('.');
+
+        expect(value).toHaveLength(253);
+        expect(validateHostname(value)).toBeUndefined();
     });
 
     it('rejects hostnames longer than 253 chars', () => {
-        expect(validateHostname('a'.repeat(254))).toBe(
+        expect(validateHostname(`${'a'.repeat(63)}.${'a'.repeat(190)}`)).toBe(
             copy('form_error_hostname_length', { max: 253 }),
         );
     });
 
     it('keeps empty values valid', () => {
         expect(validateHostname('')).toBeUndefined();
+    });
+
+    it.each(['my-router', 'test.server', 'router.home.lan', '1-2.example'])(
+        'accepts the multi-label hostname %s',
+        (value) => {
+            expect(validateHostname(value)).toBeUndefined();
+        },
+    );
+
+    it.each([
+        '-host',
+        'host-',
+        '-',
+        'a..b',
+        '.a',
+        'a.',
+        'a'.repeat(64),
+        '192.168.1',
+        '123',
+    ])('rejects the malformed hostname %s', (value) => {
+        expect(validateHostname(value)).toBe(copy('form_error_hostname_format'));
     });
 });
 

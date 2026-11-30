@@ -10,7 +10,6 @@ import {
     R_DOMAIN,
     MAX_PASSWORD_LENGTH,
     MIN_PASSWORD_LENGTH,
-    R_HOSTNAME,
     UINT32_RANGE,
     MAX_HOSTNAME_LENGTH,
 } from './constants';
@@ -674,16 +673,21 @@ export const validateIdentifier = (
 };
 
 /**
- * Regex matching a hostname that consists only of digits.
+ * Regex matching a hostname label that consists only of digits.
  */
 const R_ALL_DIGITS = /^[0-9]+$/;
 
 /**
  * Validates a hostname format.  Empty values are considered valid.
  *
+ * Mirrors the backend's `netutil.ValidateHostname`: every dot-separated label
+ * must be a valid hostname label, and the last label must contain at least one
+ * non-digit.
+ *
  * @example validateHostname("my-router")          // undefined (valid)
+ * @example validateHostname("test.server")        // undefined (valid)
  * @example validateHostname("")                   // undefined (empty = valid)
- * @example validateHostname("123")                // "Use numbers …" (all-numeric)
+ * @example validateHostname("123")                // "Use numbers …" (all-numeric last label)
  * @example validateHostname("-")                  // "Use numbers …" (only hyphens)
  * @example validateHostname("-host")              // "Use numbers …" (starts with hyphen)
  */
@@ -696,12 +700,10 @@ export const validateHostname = (value?: string): ValidationResult => {
         return intl.getMessage('form_error_hostname_length', { max: MAX_HOSTNAME_LENGTH });
     }
 
-    if (
-        !R_HOSTNAME.test(value) ||
-        R_ALL_DIGITS.test(value) ||
-        value.startsWith('-') ||
-        value.endsWith('-')
-    ) {
+    const labels = value.split('.');
+    const lastLabel = labels[labels.length - 1];
+
+    if (!labels.every((label) => R_CLIENT_ID.test(label)) || R_ALL_DIGITS.test(lastLabel)) {
         return intl.getMessage('form_error_hostname_format');
     }
 
