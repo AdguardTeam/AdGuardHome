@@ -23,6 +23,7 @@ markdownlint \
 	./SECURITY.md \
 	./internal/next/changelog.md \
 	./internal/dhcpd/*.md \
+	./internal/dhcpsvc/*.md \
 	./openapi/*.md \
 	./scripts/*.md \
 	;
