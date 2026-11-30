@@ -14,7 +14,9 @@ import intl, {
     createSolidDefaultValues,
     solidMessageConstructor,
     getInitialLanguage,
+    type LocalesType,
 } from '../common/intl/index';
+import { LOCALE_CODES } from '../common/intl/locales.generated';
 
 /** Helper to create real DOM elements for test assertions (SolidJS has no h() export) */
 const h = (tag: string, props: Record<string, string> | null, children?: string) => {
@@ -226,15 +228,21 @@ describe('shipped locale plural values', () => {
     });
 
     // A value with the wrong number of pipe-separated forms makes the
-    // translator throw, and getPlural then renders the raw key in the UI.
-    it.each(['de', 'sk'] as const)('resolves last_days in %s instead of the key', async (locale) => {
-        await intl.changeLanguage(locale);
+    // translator throw, and getPlural then renders the raw key in the UI.  The
+    // required count comes from the locale's CLDR rules: a leading `|` is an
+    // empty zero form, so the two-form locales (ja, ko, zh-cn, …) must not have
+    // one, while de (3) and sk (4) need it.
+    it.each([...LOCALE_CODES])('resolves last_days in %s instead of the key', async (locale) => {
+        await intl.changeLanguage(locale as LocalesType);
 
         // changeLanguage swallows a load failure, leaving the English
         // translator active; without this the assertion could pass for the
         // wrong reason.
         expect(intl.getUILanguage()).toBe(locale);
-        expect(intl.getPlural('last_days', 7)).not.toBe('last_days');
+
+        for (const days of [0, 1, 7, 30, 90]) {
+            expect(intl.getPlural('last_days', days)).not.toBe('last_days');
+        }
     });
 });
 
