@@ -279,7 +279,7 @@ const (
 	bboltSessionNameLen = 2
 )
 
-// bboltDecode deserializes decodes a binary data into a session.
+// bboltDecode deserializes binary data into a session.
 func bboltDecode(data []byte) (s *Session, err error) {
 	if len(data) < bboltSessionExpireLen+bboltSessionNameLen {
 		return nil, fmt.Errorf("length of the data is less than expected: got %d", len(data))
@@ -405,7 +405,7 @@ func (ds *DefaultSessionStorage) DeleteByToken(ctx context.Context, t SessionTok
 	ds.mu.Lock()
 	defer ds.mu.Unlock()
 
-	// Don't wrap the error because it's informative enough as is.
+	// Don't wrap the error, because it's informative enough as is.
 	return ds.deleteByToken(ctx, t)
 }
 
