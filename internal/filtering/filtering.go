@@ -28,7 +28,9 @@ import (
 	"github.com/AdguardTeam/golibs/hostsfile"
 	"github.com/AdguardTeam/golibs/logutil/slogutil"
 	"github.com/AdguardTeam/golibs/mathutil"
+	"github.com/AdguardTeam/golibs/service"
 	"github.com/AdguardTeam/golibs/syncutil"
+	"github.com/AdguardTeam/golibs/timeutil"
 	"github.com/AdguardTeam/urlfilter"
 	"github.com/AdguardTeam/urlfilter/filterlist"
 	"github.com/AdguardTeam/urlfilter/rules"
@@ -270,11 +272,14 @@ type DNSFilter struct {
 	rulesStorageAllow    *filterlist.RuleStorage
 	filteringEngineAllow *urlfilter.DNSEngine
 
-	// storage is the rule-list storage built from the filters.  It is not used
-	// for matching yet.
+	// storage is the rule-list storage built from the filters.
 	//
 	// TODO(d.kolyshev): !! Use it for matching, remove legacy engines above.
 	storage *rulelist.Storage
+
+	// storageWorker is the rule-list storage update worker, if it has been
+	// started.
+	storageWorker *service.RefreshWorker
 
 	safeSearch SafeSearch
 
@@ -409,12 +414,23 @@ func (d *DNSFilter) Close() {
 		d.done <- struct{}{}
 	}
 
-	d.reset(context.TODO())
+	ctx := context.TODO()
+
+	d.reset(ctx)
+
+	if d.storageWorker != nil {
+		err := d.storageWorker.Shutdown(ctx)
+		if err != nil {
+			d.logger.ErrorContext(ctx, "shutting down storage worker", slogutil.KeyError, err)
+		}
+
+		d.storageWorker = nil
+	}
 
 	if d.storage != nil {
 		err := d.storage.Close()
 		if err != nil {
-			d.logger.ErrorContext(context.TODO(), "closing rule-list storage", slogutil.KeyError, err)
+			d.logger.ErrorContext(ctx, "closing rule-list storage", slogutil.KeyError, err)
 		}
 
 		d.storage = nil
@@ -1084,9 +1100,6 @@ func New(c *Config, blockFilters []Filter) (d *DNSFilter, err error) {
 
 	d.storage = storage
 
-	// TODO(d.kolyshev): !! Start the rule-list update worker after loading the
-	// storage from cache.
-
 	return d, nil
 }
 
@@ -1142,6 +1155,38 @@ func (d *DNSFilter) Start() {
 	d.RegisterFilteringHandlers()
 
 	go d.updatesLoop(context.TODO())
+
+	d.startStorageUpdateWorker(context.TODO())
+}
+
+// startStorageUpdateWorker starts a background worker that periodically updates
+// the rule-list storage from the filter lists.
+func (d *DNSFilter) startStorageUpdateWorker(ctx context.Context) {
+	if d.storage == nil {
+		return
+	}
+
+	ivl := time.Duration(d.conf.FiltersUpdateIntervalHours) * time.Hour
+	if ivl <= 0 {
+		return
+	}
+
+	d.storageWorker = service.NewRefreshWorker(&service.RefreshWorkerConfig{
+		Clock: timeutil.SystemClock{},
+		ErrorHandler: service.NewSlogErrorHandler(
+			d.logger,
+			slog.LevelError,
+			"refreshing storage",
+		),
+		Refresher:         d.storage,
+		Schedule:          timeutil.NewConstSchedule(ivl),
+		RefreshOnShutdown: false,
+	})
+
+	err := d.storageWorker.Start(ctx)
+	if err != nil {
+		d.logger.ErrorContext(ctx, "starting rule-list update worker", slogutil.KeyError, err)
+	}
 }
 
 // updatesLoop initializes new filters and checks for filters updates in a loop.

@@ -14,8 +14,12 @@ import (
 // Storage contains the main filtering engines, including the allowlist, the
 // blocklist, and the user's custom filtering rules.
 type Storage struct {
-	// refreshMu makes sure that only one update takes place at a time.
+	// refreshMu makes sure that only one update takes place at a time.  It also
+	// protects closed.
 	refreshMu *sync.Mutex
+
+	// closed is true if s has been closed.  It is protected by refreshMu.
+	closed bool
 
 	allow    *Engine
 	block    *Engine
@@ -92,6 +96,14 @@ func NewStorage(c *StorageConfig) (s *Storage, err error) {
 
 // Close closes the underlying rule-list engines.
 func (s *Storage) Close() (err error) {
+	s.refreshMu.Lock()
+	defer s.refreshMu.Unlock()
+
+	if s.closed {
+		return nil
+	}
+	s.closed = true
+
 	// Don't wrap the errors since they are informative enough as is.
 	return errors.Join(
 		s.allow.Close(),
@@ -106,6 +118,11 @@ func (s *Storage) Refresh(ctx context.Context) (err error) {
 	s.refreshMu.Lock()
 	defer s.refreshMu.Unlock()
 
+	if s.closed {
+		// The storage has already been closed, so there is nothing to update.
+		return nil
+	}
+
 	// Don't wrap the errors since they are informative enough as is.
 	return errors.Join(
 		s.allow.Refresh(ctx, s.parseBuf, s.httpCli, s.cacheDir, s.maxSize),
@@ -118,6 +135,11 @@ func (s *Storage) Refresh(ctx context.Context) (err error) {
 func (s *Storage) LoadFromCache(ctx context.Context) (err error) {
 	s.refreshMu.Lock()
 	defer s.refreshMu.Unlock()
+
+	if s.closed {
+		// The storage has already been closed, so there is nothing to load.
+		return nil
+	}
 
 	// Don't wrap the errors since they are informative enough as is.
 	return errors.Join(

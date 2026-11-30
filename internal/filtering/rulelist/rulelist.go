@@ -1,7 +1,5 @@
 // Package rulelist contains the implementation of the standard rule-list
 // filter that wraps an urlfilter filtering-engine.
-//
-// TODO(a.garipov): Add a new update worker.
 package rulelist
 
 import (
