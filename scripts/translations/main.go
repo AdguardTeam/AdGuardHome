@@ -147,16 +147,18 @@ func validateLanguageStr(str string, all languages) (langs []langCode, err error
 // readLocales reads file by name and returns a map, where the key is a text
 // label and the value is a localization.
 func readLocales(name string) (loc locales, err error) {
+	// #nosec G304 -- Trust the default path or the path explicitly given by the
+	// user.
 	b, err := os.ReadFile(name)
 	if err != nil {
-		// Don't wrap the error since it's informative enough as is.
+		// Don't wrap the error, because it's informative enough as is.
 		return nil, err
 	}
 
 	loc = make(locales)
 	err = json.Unmarshal(b, &loc)
 	if err != nil {
-		return nil, fmt.Errorf("unmarshalling %q: %w", name, err)
+		return nil, fmt.Errorf("unmarshaling %q: %w", name, err)
 	}
 
 	return loc, nil
@@ -274,6 +276,8 @@ func findUnused(fileNames []string, loc locales) (err error) {
 
 	for _, fn := range fileNames {
 		var buf []byte
+		// #nosec G304 -- Trust the default path or the path explicitly given by
+		// the user.
 		buf, err = os.ReadFile(fn)
 		if err != nil {
 			return fmt.Errorf("reading file: %w", err)
@@ -302,7 +306,7 @@ func (c *twoskyClient) autoAdd(ctx context.Context, l *slog.Logger) (err error) 
 
 	adds, dels, err := c.changedLocales(ctx, l, cmdCons)
 	if err != nil {
-		// Don't wrap the error since it's informative enough as is.
+		// Don't wrap the error, because it's informative enough as is.
 		return err
 	}
 
@@ -313,7 +317,7 @@ func (c *twoskyClient) autoAdd(ctx context.Context, l *slog.Logger) (err error) 
 
 	err = handleAdds(ctx, l, cmdCons, adds)
 	if err != nil {
-		// Don't wrap the error since it's informative enough as is.
+		// Don't wrap the error, because it's informative enough as is.
 		return err
 	}
 

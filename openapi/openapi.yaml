@@ -203,16 +203,27 @@
       - 'name': 'offset'
         'in': 'query'
         'description': >
-          Specify the ranking number of the first item on the page.  Even
-          though it is possible to use "offset" and "older_than", we recommend
-          choosing one of them and sticking to it.
+          Specify the ranking number of the first item on the page.  Even though
+          it is possible to use "offset" and "older_than", we recommend choosing
+          one of them and sticking to it.  The sum of offset and limit should
+          not exceed 2147483647.  If the given offset is invalid, the default
+          value will be used instead.
         'schema':
           'type': 'integer'
+          'minimum': 0
+          'maximum': 2147483647
+          'default': 0
       - 'name': 'limit'
         'in': 'query'
-        'description': 'Limit the number of records to be returned'
+        'description': >
+          Limit the number of records to be returned.  The sum of offset and
+          limit should not exceed 2147483647.  If the given limit is invalid,
+          the default value will be used instead.
         'schema':
           'type': 'integer'
+          'minimum': 0
+          'maximum': 2147483647
+          'default': 500
       - 'name': 'search'
         'in': 'query'
         'description': 'Filter by domain name or client IP'
@@ -695,21 +706,44 @@
             'application/json':
               'schema':
                 '$ref': '#/components/schemas/FilterCheckHostResponse'
+  '/safebrowsing':
+    'put':
+      'tags':
+      - 'safebrowsing'
+      'operationId': 'safebrowsingSettings'
+      'summary': 'Replace safebrowsing settings'
+      'requestBody':
+        'required': true
+        'content':
+          'application/json':
+            'schema':
+              '$ref': '#/components/schemas/SafeBrowsingConfig'
+      'responses':
+        '200':
+          'description': 'Updated settings.'
+          'content':
+            'application/json':
+              'schema':
+                '$ref': '#/components/schemas/SafeBrowsingConfig'
   '/safebrowsing/enable':
     'post':
+      'deprecated': true
       'tags':
       - 'safebrowsing'
       'operationId': 'safebrowsingEnable'
       'summary': 'Enable safebrowsing'
+      'description': 'Deprecated: Use `PUT /control/safebrowsing` instead.'
       'responses':
         '200':
           'description': 'OK.'
   '/safebrowsing/disable':
     'post':
+      'deprecated': true
       'tags':
       - 'safebrowsing'
       'operationId': 'safebrowsingDisable'
       'summary': 'Disable safebrowsing'
+      'description': 'Deprecated: Use `PUT /control/safebrowsing` instead.'
       'responses':
         '200':
           'description': 'OK.'
@@ -733,21 +767,44 @@
                 'response':
                   'value':
                     'enabled': false
+  '/parental':
+    'put':
+      'tags':
+      - 'parental'
+      'operationId': 'parentalSettings'
+      'summary': 'Replace parental filtering settings'
+      'requestBody':
+        'required': true
+        'content':
+          'application/json':
+            'schema':
+              '$ref': '#/components/schemas/ParentalConfig'
+      'responses':
+        '200':
+          'description': 'Updated settings.'
+          'content':
+            'application/json':
+              'schema':
+                '$ref': '#/components/schemas/ParentalConfig'
   '/parental/enable':
     'post':
+      'deprecated': true
       'tags':
       - 'parental'
       'operationId': 'parentalEnable'
       'summary': 'Enable parental filtering'
+      'description': 'Deprecated: Use `PUT /control/parental` instead.'
       'responses':
         '200':
           'description': 'OK.'
   '/parental/disable':
     'post':
+      'deprecated': true
       'tags':
       - 'parental'
       'operationId': 'parentalDisable'
       'summary': 'Disable parental filtering'
+      'description': 'Deprecated: Use `PUT /control/parental` instead.'
       'responses':
         '200':
           'description': 'OK.'
@@ -1248,6 +1305,22 @@
             '$ref': '#/components/schemas/RewriteUpdate'
       'required': true
   'schemas':
+    'SafeBrowsingConfig':
+      'type': 'object'
+      'required':
+      - 'enabled'
+      'properties':
+        'enabled':
+          'type': 'boolean'
+          'description': 'Enables or disables safe browsing.'
+    'ParentalConfig':
+      'type': 'object'
+      'required':
+      - 'enabled'
+      'properties':
+        'enabled':
+          'type': 'boolean'
+          'description': 'Enables or disables parental control.'
     'FilteringReason':
       'type': 'string'
       'description': 'Request filtering status.'

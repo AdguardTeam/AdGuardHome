@@ -575,6 +575,7 @@ var blockedServices = []blockedService{{
 	Rules: []string{
 		"||anthropic.com^",
 		"||claude.ai^",
+		"||claude.com^",
 	},
 	GroupID: "ai",
 }, {
@@ -643,6 +644,7 @@ var blockedServices = []blockedService{{
 		"||copilot.com^",
 		"||copilot.microsoft.com^",
 		"||copilotstudio.microsoft.com^",
+		"||securitycopilot.microsoft.com^",
 	},
 	GroupID: "ai",
 }, {
@@ -1687,6 +1689,8 @@ var blockedServices = []blockedService{{
 	IconSVG: []byte("<svg xmlns=\"http://www.w3.org/2000/svg\" fill=\"currentColor\" viewBox=\"0 0 50 50\"><path d=\"M49 24h-1A23 23 0 0 1 26 2V1a1 1 0 0 0-2 0v1A23 23 0 0 1 2 24H1a1 1 0 0 0 0 2h1a23 23 0 0 1 22 22v1a1 1 0 0 0 2 0v-1a23 23 0 0 1 22-22h1a1 1 0 0 0 0-2\"/></svg>"),
 	Rules: []string{
 		"||gemini.google.com^",
+		"||gemini.google^",
+		"||secgemini.google^",
 	},
 	GroupID: "ai",
 }, {
@@ -2182,7 +2186,9 @@ var blockedServices = []blockedService{{
 	Name:    "Meta AI",
 	IconSVG: []byte("<svg xmlns=\"http://www.w3.org/2000/svg\" fill=\"currentColor\" viewBox=\"0 0 24 24\"><path d=\"M12 0a12 12 0 1 1 0 24 12 12 0 0 1 0-24m0 3.6a8.4 8.4 0 1 0 0 16.8 8.4 8.4 0 0 0 0-16.8\"/></svg>"),
 	Rules: []string{
+		"||ai.meta.com^",
 		"||meta.ai^",
+		"||muse.ai^",
 	},
 	GroupID: "ai",
 }, {
@@ -2757,7 +2763,7 @@ var blockedServices = []blockedService{{
 	IconSVG: []byte("<svg xmlns=\"http://www.w3.org/2000/svg\" fill=\"currentColor\" viewBox=\"0 0 54 54\"><path fill-rule=\"evenodd\" d=\"M19.71.13a5.38 5.38 0 0 0-5.37 5.39 5.38 5.38 0 0 0 5.37 5.39h5.38V5.52A5.38 5.38 0 0 0 19.7.13m0 14.37H5.38A5.38 5.38 0 0 0 0 19.88a5.38 5.38 0 0 0 5.38 5.4H19.7a5.38 5.38 0 0 0 5.38-5.4 5.38 5.38 0 0 0-5.38-5.38m34.06 5.38a5.38 5.38 0 0 0-5.38-5.38 5.38 5.38 0 0 0-5.37 5.38v5.4h5.37a5.38 5.38 0 0 0 5.38-5.4m-14.34 0V5.52A5.38 5.38 0 0 0 34.05.13a5.38 5.38 0 0 0-5.38 5.39v14.36a5.38 5.38 0 0 0 5.38 5.4 5.38 5.38 0 0 0 5.37-5.4M34.05 54a5.38 5.38 0 0 0 5.37-5.39 5.38 5.38 0 0 0-5.37-5.38h-5.38v5.38A5.38 5.38 0 0 0 34.05 54m0-14.37h14.33a5.38 5.38 0 0 0 5.38-5.38 5.38 5.38 0 0 0-5.38-5.39H34.05a5.38 5.38 0 0 0-5.38 5.39 5.38 5.38 0 0 0 5.38 5.38M0 34.25a5.38 5.38 0 0 0 5.38 5.39 5.38 5.38 0 0 0 5.37-5.4v-5.38H5.38A5.38 5.38 0 0 0 0 34.25m14.34 0V48.6A5.38 5.38 0 0 0 19.7 54a5.38 5.38 0 0 0 5.38-5.39V34.25a5.38 5.38 0 0 0-5.38-5.39 5.38 5.38 0 0 0-5.37 5.39\"/></svg>"),
 	Rules: []string{
 		"||slack-edge.com^",
-		"||slack-files.com ^",
+		"||slack-files.com^",
 		"||slack-imgs.com^",
 		"||slack.com^",
 		"||slackb.com^",

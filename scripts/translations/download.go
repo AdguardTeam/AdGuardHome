@@ -15,7 +15,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/AdguardTeam/golibs/errors"
 	"github.com/AdguardTeam/golibs/ioutil"
 	"github.com/AdguardTeam/golibs/logutil/slogutil"
 	"github.com/AdguardTeam/golibs/netutil"
@@ -75,8 +74,8 @@ func parseDownloadArgs() (numWorker int, err error) {
 
 	err = flagSet.Parse(os.Args[2:])
 	if err != nil {
-		// Don't wrap the error since it's informative enough as is.
-		return 0, err
+		// Should not happen, see [flag.ExitOnError] above.
+		panic(err)
 	}
 
 	return numWorker, validate.Positive("count", numWorker)
@@ -136,8 +135,7 @@ func (w *downloadWorker) run() {
 	}
 }
 
-// saveToFile downloads translation by url and saves it to a file, or returns
-// error.
+// saveToFile downloads translation by url and saves it to a file.
 func saveToFile(
 	ctx context.Context,
 	l *slog.Logger,
@@ -148,7 +146,7 @@ func saveToFile(
 ) (err error) {
 	data, err := getTranslation(ctx, l, client, uri.String())
 	if err != nil {
-		return fmt.Errorf("getting translation %q: %s", code, err)
+		return fmt.Errorf("getting translation %q: %w", code, err)
 	}
 
 	buf := &bytes.Buffer{}
@@ -162,7 +160,8 @@ func saveToFile(
 	}
 
 	name := filepath.Join(localesDir, code+".json")
-	err = os.WriteFile(name, buf.Bytes(), 0o664)
+	// #nosec G306 -- Use the default source file permissions.
+	err = os.WriteFile(name, buf.Bytes(), 0o644)
 	if err != nil {
 		return fmt.Errorf("writing file: %w", err)
 	}
@@ -172,38 +171,39 @@ func saveToFile(
 	return nil
 }
 
-// getTranslation returns received translation data and error.  If err is not
-// nil, data may contain a response from server for inspection.  Otherwise, the
-// data is guaranteed to be non-empty.
+// getTranslation returns received translation data and error.  l and c must not
+// be nil.
 func getTranslation(
 	ctx context.Context,
 	l *slog.Logger,
-	client *http.Client,
-	url string,
+	c *http.Client,
+	urlStr string,
 ) (data map[string]any, err error) {
-	resp, err := client.Get(url)
+	resp, err := c.Get(urlStr)
 	if err != nil {
 		return nil, fmt.Errorf("requesting: %w", err)
 	}
-
 	defer slogutil.CloseAndLog(ctx, l, resp.Body, slog.LevelError)
 
 	if resp.StatusCode != http.StatusOK {
-		err = fmt.Errorf("url: %q; status code: %s", url, http.StatusText(resp.StatusCode))
-
-		// Go on and download the body for inspection.
+		// TODO(a.garipov):  Consider downloading the body within a limit and
+		// inspecting it.
+		return nil, fmt.Errorf("url: %q; status code: %s", urlStr, http.StatusText(resp.StatusCode))
 	}
 
 	limitReader := ioutil.LimitReader(resp.Body, readLimit.Bytes())
-
-	dec := json.NewDecoder(limitReader)
-
-	decodeErr := dec.Decode(&data)
-	if decodeErr != nil {
-		return nil, errors.WithDeferred(err, decodeErr)
+	err = json.NewDecoder(limitReader).Decode(&data)
+	if err != nil {
+		return nil, fmt.Errorf("url: %q; decoding: %w", urlStr, err)
 	}
 
-	return data, validate.NotEmpty("response", len(data))
+	err = validate.NotEmpty("response", len(data))
+	if err != nil {
+		// Don't wrap the error, because it's informative enough as is.
+		return nil, err
+	}
+
+	return data, nil
 }
 
 // translationURL returns a new url.URL with provided query parameters.

@@ -42,13 +42,14 @@ const ErrNoStaticIPInfo errors.Error = "no information about static ip"
 
 // IfaceHasStaticIP reports whether the interface has a static IP.  If the
 // status is indeterminate, it returns false with an error matching
-// [ErrNoStaticIPInfo].  cmdCons must not be nil.
+// [ErrNoStaticIPInfo].  l and cmdCons must not be nil.
 func IfaceHasStaticIP(
 	ctx context.Context,
+	l *slog.Logger,
 	cmdCons executil.CommandConstructor,
 	ifaceName string,
 ) (has bool, err error) {
-	return ifaceHasStaticIP(ctx, cmdCons, ifaceName)
+	return ifaceHasStaticIP(ctx, l, cmdCons, ifaceName)
 }
 
 // IfaceSetStaticIP sets a static IP address for network interface.  l and
@@ -329,7 +330,7 @@ func CollectAllIfacesAddrs() (addrs []netip.Addr, err error) {
 		var p netip.Prefix
 		p, err = netip.ParsePrefix(addr.String())
 		if err != nil {
-			// Don't wrap the error since it's informative enough as is.
+			// Don't wrap the error, because it's informative enough as is.
 			return nil, err
 		}
 
@@ -385,24 +386,55 @@ func ParseSubnet(s string) (p netip.Prefix, err error) {
 }
 
 // ParseBootstraps returns the slice of upstream resolvers parsed from addrs.
-// It additionally returns the closers for each resolver, that should be closed
-// after use.
+// boots should be closed after use.
 func ParseBootstraps(
 	addrs []string,
 	opts *upstream.Options,
 ) (boots []*upstream.UpstreamResolver, err error) {
-	boots = make([]*upstream.UpstreamResolver, 0, len(boots))
-	for i, b := range addrs {
+	boots = make([]*upstream.UpstreamResolver, 0, len(addrs))
+
+	for _, b := range addrs {
 		var r *upstream.UpstreamResolver
 		r, err = upstream.NewUpstreamResolver(b, opts)
 		if err != nil {
-			return nil, fmt.Errorf("bootstrap at index %d: %w", i, err)
+			return nil, cleanupBootstraps(err, r, boots)
 		}
 
 		boots = append(boots, r)
 	}
 
 	return boots, nil
+}
+
+// cleanupBootstraps closes all bootstraps, collects their errors, and returns a
+// properly joined error including orig.  All elements of prev must not be nil.
+func cleanupBootstraps(
+	orig error,
+	current *upstream.UpstreamResolver,
+	prev []*upstream.UpstreamResolver,
+) (err error) {
+	idx := len(prev)
+	errs := []error{
+		fmt.Errorf("bootstrap at index %d: %w", idx, orig),
+	}
+
+	toClose := slices.Clip(prev)
+	if current != nil {
+		toClose = append(toClose, current)
+	}
+
+	for i, u := range toClose {
+		err = u.Close()
+		if err != nil {
+			errs = append(errs, fmt.Errorf("closing bootstrap at index %d: %w", i, err))
+		}
+	}
+
+	if len(errs) == 1 {
+		return errs[0]
+	}
+
+	return errors.Join(errs...)
 }
 
 // BroadcastFromPref calculates the broadcast IP address for p.

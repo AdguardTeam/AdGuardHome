@@ -429,7 +429,7 @@ func (mgr *DefaultManager) SetExtendedTLSConfig(
 	if err != nil {
 		mgr.logger.ErrorContext(ctx, "updating tls certificate", slogutil.KeyError, err)
 
-		// Don't wrap the error, because it is informative enough as is.
+		// Don't wrap the error, because it's informative enough as is.
 		return false, err
 	}
 
@@ -817,7 +817,7 @@ func validateCertificates(
 			serverName,
 		)
 		if !ok {
-			// Don't wrap the error, since it's informative enough as is.
+			// Don't wrap the error, because it's informative enough as is.
 			return err
 		}
 	}
@@ -827,7 +827,7 @@ func validateCertificates(
 		var keyErr error
 		status.KeyType, keyErr = validatePKey(pkey)
 		if keyErr != nil {
-			// Don't wrap the error, since it's informative enough as is.
+			// Don't wrap the error, because it's informative enough as is.
 			return keyErr
 		}
 
@@ -869,7 +869,7 @@ func validateCertificate(
 	// certificate opens successfully and certificate chain is valid.
 	certs, status.ValidCert, parseErr = parseCertChain(ctx, logger, certChain)
 	if !status.ValidCert {
-		// Don't wrap the error, since it's informative enough as is.
+		// Don't wrap the error, because it's informative enough as is.
 		return false, parseErr
 	}
 
