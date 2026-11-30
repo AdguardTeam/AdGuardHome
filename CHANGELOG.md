@@ -29,6 +29,12 @@ See also the [v1.0.1 GitHub milestone][ms-v1.0.1].
 NOTE: Add new changes BELOW THIS COMMENT.
 -->
 
+### Security
+
+- Web API authentication has been hardened against timing attacks.
+
+    We thank Christopher Bohn (Protectstar Inc.) for reporting this security issue.
+
 ### Changed
 
 - Dark theme colors in the new web interface have been aligned with the design system, including dashboard charts, notifications, dropdowns, and tooltips.

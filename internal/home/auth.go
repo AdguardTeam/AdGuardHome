@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
+	"sync/atomic"
 	"time"
 
 	"github.com/AdguardTeam/AdGuardHome/internal/aghuser"
@@ -33,19 +34,24 @@ type webUser struct {
 	UserID aghuser.UserID `yaml:"-"`
 }
 
-// toUser returns the new properly initialized *aghuser.User using stored
-// properties.  It panics if there is an error generating the user ID.
-func (wu *webUser) toUser() (u *aghuser.User) {
+// toUser converts wu to a new properly initialized *aghuser.User.
+func (wu *webUser) toUser() (u *aghuser.User, err error) {
 	uid := wu.UserID
 	if uid == (aghuser.UserID{}) {
 		uid = aghuser.NewUserID()
 	}
 
+	l, err := aghuser.NewLogin(wu.Name)
+	if err != nil {
+		// Don't wrap the error, because it's informative enough as is.
+		return nil, err
+	}
+
 	return &aghuser.User{
 		Password: aghuser.NewDefaultPassword(wu.PasswordHash),
-		Login:    aghuser.Login(wu.Name),
+		Login:    l,
 		ID:       uid,
-	}
+	}, nil
 }
 
 // authConfig is the configuration structure for [auth].
@@ -80,12 +86,20 @@ type authConfig struct {
 
 // auth stores web user information and handles authentication.
 type auth struct {
-	// logger is used to log the operation of the auth module.
-	logger *slog.Logger
-
 	// gliNetTokenRoot is the root where GLiNet tokens are stored.  It must not
 	// be nil if isGLiNet is true.
 	gliNetTokenRoot *os.Root
+
+	// isUserless indicates that there are no users defined in the configuration
+	// file.  It is an *atomic.Bool to prevent a possible race between POST
+	// /control/install/configure and GET /control/profile during the
+	// installation.
+	//
+	// TODO(a.garipov):  Improve the logic and/or revert to a simple bool.
+	isUserless *atomic.Bool
+
+	// logger is used to log the operation of the auth module.
+	logger *slog.Logger
 
 	// rateLimiter manages rate limiting for login attempts.
 	rateLimiter loginRateLimiter
@@ -101,19 +115,23 @@ type auth struct {
 
 	// isGLiNet indicates whether GLiNet mode is enabled.
 	isGLiNet bool
-
-	// isUserless indicates that there are no users defined in the configuration
-	// file.
-	isUserless bool
 }
 
-// newAuth returns the new properly initialized *auth.
+// newAuth returns the new properly initialized *auth.  conf must be valid.
+//
+// TODO(a.garipov):  Add a test constructor.
 func newAuth(ctx context.Context, conf *authConfig) (a *auth, err error) {
 	userDB := aghuser.NewDefaultDB()
 	for i, u := range conf.users {
-		err = userDB.Create(ctx, u.toUser())
+		var dbUser *aghuser.User
+		dbUser, err = u.toUser()
 		if err != nil {
-			return nil, fmt.Errorf("users: at index %d: %w", i, err)
+			return nil, fmt.Errorf("users: at index %d: converting: %w", i, err)
+		}
+
+		err = userDB.Create(ctx, dbUser)
+		if err != nil {
+			return nil, fmt.Errorf("users: at index %d: creating: %w", i, err)
 		}
 	}
 
@@ -128,15 +146,18 @@ func newAuth(ctx context.Context, conf *authConfig) (a *auth, err error) {
 		return nil, fmt.Errorf("creating session storage: %w", err)
 	}
 
+	isUserless := &atomic.Bool{}
+	isUserless.Store(len(conf.users) == 0)
+
 	return &auth{
+		gliNetTokenRoot: conf.gliNetTokenRoot,
+		isUserless:      isUserless,
 		logger:          conf.baseLogger.With(slogutil.KeyPrefix, "auth"),
 		rateLimiter:     conf.rateLimiter,
 		trustedProxies:  conf.trustedProxies,
-		gliNetTokenRoot: conf.gliNetTokenRoot,
 		sessions:        s,
 		users:           userDB,
 		isGLiNet:        conf.isGLiNet,
-		isUserless:      len(conf.users) == 0,
 	}, nil
 }
 
@@ -184,7 +205,7 @@ func (a *auth) usersList(ctx context.Context) (webUsers []webUser) {
 // addUser adds a new user with the given password.  u must not be nil.
 func (a *auth) addUser(ctx context.Context, u *webUser, password string) (err error) {
 	if len(password) == 0 {
-		return errors.Error("empty password")
+		return fmt.Errorf("password: %w", errors.ErrEmptyValue)
 	}
 
 	hash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
@@ -194,13 +215,17 @@ func (a *auth) addUser(ctx context.Context, u *webUser, password string) (err er
 
 	u.PasswordHash = string(hash)
 
-	err = a.users.Create(ctx, u.toUser())
+	dbUser, err := u.toUser()
 	if err != nil {
-		// Should not happen.
-		panic(err)
+		return fmt.Errorf("converting user: %w", err)
 	}
 
-	a.isUserless = false
+	err = a.users.Create(ctx, dbUser)
+	if err != nil {
+		return fmt.Errorf("creating user: %w", err)
+	}
+
+	a.isUserless.Store(false)
 
 	a.logger.DebugContext(ctx, "added user", "login", u.Name)
 

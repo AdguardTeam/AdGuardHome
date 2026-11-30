@@ -93,7 +93,7 @@ type DefaultSessionStorage struct {
 const dbOpenTimeout = 1 * time.Second
 
 // NewDefaultSessionStorage returns the new properly initialized
-// *DefaultSessionStorage.
+// *DefaultSessionStorage.  s should be closed once it's not necessary anymore.
 func NewDefaultSessionStorage(
 	ctx context.Context,
 	conf *DefaultSessionStorageConfig,
@@ -125,7 +125,7 @@ func NewDefaultSessionStorage(
 
 	err = ds.loadSessions(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("loading sessions: %w", err)
+		return nil, errors.WithDeferred(fmt.Errorf("loading sessions: %w", err), ds.Close())
 	}
 
 	return ds, nil
@@ -296,9 +296,15 @@ func bboltDecode(data []byte) (s *Session, err error) {
 
 	expire := binary.BigEndian.Uint32(expireData)
 
+	// NOTE:  Currently unlikely, as it only checks for emptiness and length.
+	l, err := NewLogin(string(nameData))
+	if err != nil {
+		return nil, fmt.Errorf("login: %w", err)
+	}
+
 	return &Session{
 		Expire:    time.Unix(int64(expire), 0),
-		UserLogin: Login(nameData),
+		UserLogin: l,
 	}, nil
 }
 

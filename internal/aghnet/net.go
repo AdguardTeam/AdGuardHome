@@ -156,7 +156,7 @@ func NetInterfaceFrom(iface *net.Interface) (niface *NetInterface, err error) {
 
 	for i, addr := range addrs {
 		if err = populateAddrs(addr, niface); err != nil {
-			return nil, fmt.Errorf("populating at index %d: %w", i, err)
+			return nil, fmt.Errorf("populating: at index %d: %w", i, err)
 		}
 	}
 
@@ -415,7 +415,7 @@ func cleanupBootstraps(
 ) (err error) {
 	idx := len(prev)
 	errs := []error{
-		fmt.Errorf("bootstrap at index %d: %w", idx, orig),
+		fmt.Errorf("bootstrap: at index %d: %w", idx, orig),
 	}
 
 	toClose := slices.Clip(prev)
@@ -426,7 +426,7 @@ func cleanupBootstraps(
 	for i, u := range toClose {
 		err = u.Close()
 		if err != nil {
-			errs = append(errs, fmt.Errorf("closing bootstrap at index %d: %w", i, err))
+			errs = append(errs, fmt.Errorf("closing bootstrap: at index %d: %w", i, err))
 		}
 	}
 

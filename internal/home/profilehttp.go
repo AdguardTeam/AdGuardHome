@@ -47,13 +47,13 @@ type profileJSON struct {
 	Theme    Theme  `json:"theme"`
 }
 
-// handleGetProfile is the handler for GET /control/profile endpoint.
+// handleGetProfile is the handler for the GET /control/profile HTTP API.
 func (web *webAPI) handleGetProfile(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 
 	var name string
 
-	if !web.auth.isGLiNet && !web.auth.isUserless {
+	if !web.auth.isGLiNet && !web.auth.isUserless.Load() {
 		u, ok := webUserFromContext(ctx)
 		if !ok {
 			w.WriteHeader(http.StatusUnauthorized)

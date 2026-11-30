@@ -37,8 +37,10 @@ type loginJSON struct {
 	Password string `json:"password"`
 }
 
-// realIP extracts the real IP address of the client from an HTTP request using
-// the known HTTP headers.
+// realIPFromRequest extracts the real IP address of the client from an HTTP
+// request using the known HTTP headers.
+//
+// NOTE:  It does not take trusted proxies into account.  Check that separately.
 //
 // TODO(a.garipov): Currently, this is basically a copy of a similar function in
 // module dnsproxy.  This should really become a part of module golibs and be
@@ -46,7 +48,7 @@ type loginJSON struct {
 // a well-maintained third-party module.
 //
 // TODO(a.garipov): Support header Forwarded from RFC 7329.
-func realIP(r *http.Request) (ip netip.Addr, err error) {
+func realIPFromRequest(r *http.Request) (ip netip.Addr, err error) {
 	proxyHeaders := []string{
 		httphdr.CFConnectingIP,
 		httphdr.TrueClientIP,
@@ -80,30 +82,6 @@ func realIP(r *http.Request) (ip netip.Addr, err error) {
 	return netip.ParseAddr(ipStr)
 }
 
-// writeErrorWithIP is like [aghhttp.Error], but includes the remote IP address
-// when it writes to the log.  r, w and err must not be nil.
-func (web *webAPI) writeErrorWithIP(
-	ctx context.Context,
-	err error,
-	r *http.Request,
-	w http.ResponseWriter,
-	code int,
-	remoteIP string,
-) {
-	web.logger.ErrorContext(
-		ctx,
-		"http error",
-		"host", r.Host,
-		"method", r.Method,
-		"url", r.URL,
-		"status", code,
-		"ip", remoteIP,
-		slogutil.KeyError, err,
-	)
-
-	http.Error(w, err.Error(), code)
-}
-
 // handleLogin is the handler for the POST /control/login HTTP API.
 func (web *webAPI) handleLogin(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
@@ -116,116 +94,157 @@ func (web *webAPI) handleLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	var remoteIPStr string
-	// The real IP address of the client [realIP] cannot be used here without
-	// taking trusted proxies into account due to security issues:
-	//
-	// See https://github.com/AdguardTeam/AdGuardHome/issues/2799.
-	if remoteIPStr, err = netutil.SplitHost(r.RemoteAddr); err != nil {
-		web.writeErrorWithIP(
-			ctx,
-			fmt.Errorf("auth: getting remote address: %w", err),
-			r,
-			w,
-			http.StatusBadRequest,
-			r.RemoteAddr,
-		)
+	login, err := aghuser.NewLogin(req.Name)
+	if err != nil {
+		aghhttp.ErrorAndLog(ctx, web.logger, r, w, http.StatusBadRequest, "name: %s", err)
 
 		return
 	}
 
-	if rateLimiter := web.auth.rateLimiter; rateLimiter != nil {
-		if left := rateLimiter.check(remoteIPStr); left > 0 {
-			w.Header().Set(httphdr.RetryAfter, strconv.Itoa(int(left.Seconds())))
-			web.writeErrorWithIP(
-				ctx,
-				fmt.Errorf("auth: blocked for %s", left),
-				r,
-				w,
-				http.StatusTooManyRequests,
-				remoteIPStr,
-			)
+	// Consider logins used in authentication attempts relatively sensitive
+	// information and don't add to the logger.
+	l := web.logger
 
-			return
-		}
+	// The real IP address of the client cannot be used here without taking
+	// trusted proxies into account due to security issues:
+	//
+	// See https://github.com/AdguardTeam/AdGuardHome/issues/2799.
+	remoteIPStr, err := netutil.SplitHost(r.RemoteAddr)
+	if err != nil {
+		err = fmt.Errorf("auth: getting remote address: %w", err)
+		web.respondError(ctx, l, r, w, http.StatusBadRequest, err)
+
+		return
 	}
 
-	ip, err := realIP(r)
-	if err != nil {
-		web.logger.ErrorContext(
-			ctx,
-			"getting real ip",
-			"remote_ip", remoteIPStr,
-			slogutil.KeyError, err,
-		)
+	// Assume remoteIPStr is valid here.  See [http.Request.RemoteAddr].
+	if blocked := web.handleRateLimit(ctx, l, w, r, remoteIPStr); blocked {
+		return
 	}
 
 	remoteIP, err := netip.ParseAddr(remoteIPStr)
 	if err != nil {
-		web.writeErrorWithIP(
-			ctx,
-			fmt.Errorf("auth: parsing remote address: %w", err),
-			r,
-			w,
-			http.StatusInternalServerError,
-			r.RemoteAddr,
-		)
+		// Unlikely.
+		err = fmt.Errorf("auth: parsing remote address: %w", err)
+		web.respondError(ctx, l, r, w, http.StatusInternalServerError, err)
 
 		return
 	}
 
-	logIP := remoteIPStr
-	if web.auth.trustedProxies.Contains(remoteIP.Unmap()) {
-		logIP = ip.String()
-	}
+	l = web.addRealIP(ctx, l, r, remoteIP)
 
-	cookie, err := newCookie(ctx, web.auth, req, remoteIPStr)
+	cookie, err := newCookie(ctx, l, web.auth, login, req.Password, remoteIPStr)
 	if err != nil {
-		web.writeErrorWithIP(ctx, err, r, w, http.StatusForbidden, logIP)
+		web.respondError(ctx, l, r, w, http.StatusForbidden, err)
 
 		return
 	}
 
-	web.logger.InfoContext(ctx, "successful login", "user", req.Name, "ip", logIP)
+	l.InfoContext(ctx, "successful login")
 
 	http.SetCookie(w, cookie)
 
-	aghhttp.OK(ctx, web.logger, w)
+	aghhttp.OK(ctx, l, w)
 }
 
-// newCookie creates a new authentication cookie.  rateLimiter must not be nil.
+// handleRateLimit checks userID against the ratelimiter.  If the user is
+// ratelimited, it writes the corresponding response and returns true.  l, w,
+// and r must not be nil.
+func (web *webAPI) handleRateLimit(
+	ctx context.Context,
+	l *slog.Logger,
+	w http.ResponseWriter,
+	r *http.Request,
+	userID string,
+) (blocked bool) {
+	rateLimiter := web.auth.rateLimiter
+	if rateLimiter == nil {
+		return false
+	}
+
+	left := rateLimiter.check(userID)
+	if left <= 0 {
+		return false
+	}
+
+	w.Header().Set(httphdr.RetryAfter, strconv.FormatUint(uint64(left.Seconds()), 10))
+
+	err := fmt.Errorf("auth: blocked for %s", left)
+	web.respondError(ctx, l, r, w, http.StatusTooManyRequests, err)
+
+	return true
+}
+
+// addRealIP adds the real IP information to baseLogger, if it is available, and
+// returns it.  baseLogger and r must not be nil.
+func (web *webAPI) addRealIP(
+	ctx context.Context,
+	baseLogger *slog.Logger,
+	r *http.Request,
+	remoteIP netip.Addr,
+) (l *slog.Logger) {
+	l = baseLogger
+
+	realIP, err := realIPFromRequest(r)
+	if err != nil {
+		writeWebLog(ctx, l, slog.LevelError, r, "getting real ip", slogutil.KeyError, err)
+
+		return l
+	}
+
+	if !web.auth.trustedProxies.Contains(remoteIP.Unmap()) {
+		writeWebLog(ctx, l, slog.LevelDebug, r, "ignoring client ip from untrusted proxy")
+
+		return l
+	}
+
+	if realIP == remoteIP {
+		return l
+	}
+
+	l = l.With("real_ip", realIP)
+
+	writeWebLog(ctx, l, slog.LevelDebug, r, "using client ip from headers from trusted proxy")
+
+	return l
+}
+
+// newCookie creates a new authentication cookie.  l and auth must not be nil.
 func newCookie(
 	ctx context.Context,
+	l *slog.Logger,
 	auth *auth,
-	req loginJSON,
+	login aghuser.Login,
+	pass string,
 	addr string,
 ) (c *http.Cookie, err error) {
-	user, err := auth.users.ByLogin(ctx, aghuser.Login(req.Name))
-	if err != nil {
-		// Should not happen.
-		panic(err)
-	}
-
 	rateLimiter := auth.rateLimiter
+
+	user, err := auth.users.ByLoginPass(ctx, login, pass)
+	if err != nil {
+		l.DebugContext(ctx, "user unauthenticated", slogutil.KeyError, err)
+
+		rateLimiter.inc(addr)
+
+		return nil, errInvalidLogin
+	}
+
 	if user == nil {
+		l.DebugContext(ctx, "user not found")
+
 		rateLimiter.inc(addr)
 
 		return nil, errInvalidLogin
 	}
-
-	ok := user.Password.Authenticate(ctx, req.Password)
-	if !ok {
-		rateLimiter.inc(addr)
-
-		return nil, errInvalidLogin
-	}
-
-	rateLimiter.remove(addr)
 
 	sess, err := auth.sessions.New(ctx, user)
 	if err != nil {
-		return nil, err
+		rateLimiter.inc(addr)
+
+		return nil, fmt.Errorf("creating session: %w", err)
 	}
+
+	rateLimiter.remove(addr)
 
 	return &http.Cookie{
 		Name:     sessionCookieName,
@@ -416,6 +435,8 @@ func (mw *authMiddlewareDefault) handleAuthenticatedUser(
 ) (ok bool) {
 	u, err := mw.userFromRequest(ctx, r)
 	if err != nil {
+		// TODO(a.garipov):  Consider not logging errors from this method at
+		// error level to not spam logs.
 		mw.logger.ErrorContext(ctx, "retrieving user from request", slogutil.KeyError, err)
 	}
 
@@ -507,6 +528,7 @@ func (mw *authMiddlewareDefault) userFromCookie(
 		return nil, nil
 	}
 
+	// TODO(a.garipov):  Replace with [aghuser.Storage.ByUUID].
 	u, err = mw.users.ByLogin(ctx, s.UserLogin)
 	if err != nil {
 		return nil, fmt.Errorf("searching user by login %q: %w", s.UserLogin, err)
@@ -522,9 +544,8 @@ func sessionTokenFromHex(val string) (token aghuser.SessionToken, err error) {
 		return token, fmt.Errorf("decoding value: %w", err)
 	}
 
-	l := aghuser.SessionTokenLength
-
-	err = validate.Equal("token length", l, len(sess))
+	tokLen := aghuser.SessionTokenLength
+	err = validate.Equal("token length", tokLen, len(sess))
 	if err != nil {
 		// Don't wrap the error because it's informative enough as is.
 		return token, err
@@ -533,16 +554,26 @@ func sessionTokenFromHex(val string) (token aghuser.SessionToken, err error) {
 	return aghuser.SessionToken(sess), nil
 }
 
-// userFromRequestBasicAuth searches for a user using Basic Auth credentials.  r
-// must not be nil.
+// userFromRequestBasicAuth searches for a user using Basic Auth credentials.
+// If there is no basic auth, it returns nil with no error.  r must not be nil.
 func (mw *authMiddlewareDefault) userFromRequestBasicAuth(
 	ctx context.Context,
 	r *http.Request,
 ) (user *aghuser.User, err error) {
-	login, pass, ok := r.BasicAuth()
+	loginStr, pass, ok := r.BasicAuth()
 	if !ok {
 		return nil, nil
 	}
+
+	login, err := aghuser.NewLogin(loginStr)
+	if err != nil {
+		return nil, fmt.Errorf("basic auth login: %w", err)
+	}
+
+	// Consider logins used in authentication attempts relatively sensitive
+	// information and don't add to the logger.
+
+	// TODO(a.garipov):  Deduplicate with another authentication methods.
 
 	var remoteIP string
 	// The real IP address of the client [realIP] cannot be used here without
@@ -561,20 +592,21 @@ func (mw *authMiddlewareDefault) userFromRequestBasicAuth(
 	defer func() {
 		if err != nil {
 			rateLimiter.inc(remoteIP)
-
-			return
+		} else {
+			rateLimiter.remove(remoteIP)
 		}
-
-		rateLimiter.remove(remoteIP)
 	}()
 
-	user, _ = mw.users.ByLogin(ctx, aghuser.Login(login))
-	if user == nil {
-		return nil, errInvalidLogin
-	}
+	user, err = mw.users.ByLoginPass(ctx, login, pass)
+	if err != nil {
+		const msg = "basic auth: user unauthenticated"
+		writeWebLog(ctx, mw.logger, slog.LevelDebug, r, msg, slogutil.KeyError, err)
 
-	ok = user.Password.Authenticate(ctx, pass)
-	if !ok {
+		return nil, errInvalidLogin
+	} else if user == nil {
+		const msg = "basic auth: user not found"
+		writeWebLog(ctx, mw.logger, slog.LevelDebug, r, msg, slogutil.KeyError, err)
+
 		return nil, errInvalidLogin
 	}
 

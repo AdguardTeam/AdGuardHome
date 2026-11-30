@@ -26,10 +26,7 @@ var testTrustedProxies = netutil.SliceSubnetSet([]netip.Prefix{})
 
 // newTestWeb is a helper that creates new webAPI and fills it's config with
 // given values.  If conf is nil, the default configuration will be used.
-func newTestWeb(
-	tb testing.TB,
-	conf *webConfig,
-) (web *webAPI) {
+func newTestWeb(tb testing.TB, conf *webConfig) (web *webAPI) {
 	tb.Helper()
 
 	ctx := testutil.ContextWithTimeout(tb, testTimeout)

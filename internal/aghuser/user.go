@@ -20,7 +20,7 @@ type User struct {
 	// be nil.
 	Password Password
 
-	// Login is the login name of the web user.  It must not be empty.
+	// Login is the login name of the web user.  It must be valid.
 	Login Login
 
 	// ID is the unique identifier for the web user.  It must not be empty.

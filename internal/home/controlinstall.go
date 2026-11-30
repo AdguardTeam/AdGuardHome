@@ -438,9 +438,9 @@ func shutdownSrv3(ctx context.Context, l *slog.Logger, srv *http3.Server) {
 // PasswordMinRunes is the minimum length of user's password in runes.
 const PasswordMinRunes = 8
 
-// handleInstallConfigure handles the installation configuration request.  It
-// validates the request and then finalizes the installation by applying the
-// provided settings.
+// handleInstallConfigure is the handler for the POST /control/install/configure
+// HTTP API.  It validates the request and then finalizes the installation by
+// applying the provided settings.
 func (web *webAPI) handleInstallConfigure(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	l := web.logger

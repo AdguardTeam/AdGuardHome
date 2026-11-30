@@ -2,21 +2,34 @@ package aghuser
 
 import (
 	"context"
+	"math"
 
 	"github.com/AdguardTeam/golibs/errors"
+	"github.com/AdguardTeam/golibs/validate"
 	"golang.org/x/crypto/bcrypt"
 )
 
+// ErrUnauthenticated is returned when a user could not be authenticated with
+// the provided credentials.
+const ErrUnauthenticated errors.Error = "unauthenticated"
+
 // Login is the type for web user logins.
+//
+// Strings should not be converted to Login directly.  Use [NewLogin] to create
+// valid Logins.
 type Login string
 
-// NewLogin returns a web user login.  The length of s must not be greater than
-// [math.MaxUint16].
-//
-// TODO(s.chzhen): Add more constraints as needed.
+// NewLogin returns a valid web user login.  This should be preferred to a
+// simple type conversion.
 func NewLogin(s string) (l Login, err error) {
 	if s == "" {
 		return "", errors.ErrEmptyValue
+	}
+
+	err = validate.NoGreaterThan("login length", len(s), math.MaxUint16)
+	if err != nil {
+		// Don't wrap the error, because it's informative enough as is.
+		return "", err
 	}
 
 	return Login(s), nil

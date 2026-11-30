@@ -1,17 +1,20 @@
 package aghuser_test
 
 import (
+	"slices"
 	"testing"
+	"time"
 
 	"github.com/AdguardTeam/AdGuardHome/internal/aghuser"
 	"github.com/AdguardTeam/golibs/errors"
 	"github.com/AdguardTeam/golibs/testutil"
+	"github.com/AdguardTeam/golibs/version"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"golang.org/x/crypto/bcrypt"
 )
 
-func TestDB(t *testing.T) {
+func TestDefaultDB(t *testing.T) {
 	db := aghuser.NewDefaultDB()
 
 	const (
@@ -80,4 +83,80 @@ func TestDB(t *testing.T) {
 
 	assert.Len(t, users, 2)
 	assert.Equal(t, []*aghuser.User{userSecond, userWithID}, users)
+}
+
+func TestDefaultDB_ByLoginPass_timing(t *testing.T) {
+	// NOTE:  This test measures wall-clock time.  Do not run it in parallel
+	// with other tests, since CPU contention adds noise to the measurements.
+
+	const (
+		login = aghuser.Login("user")
+		pass  = "password"
+	)
+
+	cost := bcrypt.DefaultCost
+	deltaFactor := 0.1
+	numIter := 25
+	if version.RaceEnabled {
+		cost = bcrypt.MinCost
+		deltaFactor *= 2
+		numIter *= 4
+	}
+
+	// Use a lower cost to be able to have more samples
+	hash, err := bcrypt.GenerateFromPassword([]byte(pass), cost)
+	require.NoError(t, err)
+
+	db := aghuser.NewDefaultDB()
+	ctx := testutil.ContextWithTimeout(t, testTimeout)
+	require.NoError(t, db.Create(ctx, &aghuser.User{
+		ID:       aghuser.NewUserID(),
+		Login:    login,
+		Password: aghuser.NewDefaultPassword(string(hash)),
+	}))
+
+	measure := func(login aghuser.Login, pass string, wantErr error) (avg time.Duration) {
+		t.Helper()
+
+		results := make([]time.Duration, 0, numIter)
+		for range numIter {
+			ctx = testutil.ContextWithTimeout(t, testTimeout)
+
+			start := time.Now()
+			_, err = db.ByLoginPass(ctx, login, pass)
+			results = append(results, time.Since(start))
+
+			require.ErrorIs(t, err, wantErr)
+		}
+
+		// Remove 10 % of outliers from either side.
+		slices.Sort(results)
+		results = results[numIter/10 : len(results)-numIter/10]
+
+		var total time.Duration
+		for _, r := range results {
+			total += r
+		}
+
+		return total / time.Duration(len(results))
+	}
+
+	absent := measure("absent", pass, nil)
+	proper := measure(login, pass, nil)
+	wrong := measure(login, "wrong", aghuser.ErrUnauthenticated)
+
+	// Each path runs one bcrypt comparison.  Allow a few percent of the slowest
+	// measurement as the delta for scheduling noise.
+	delta := float64(max(absent, wrong, proper)) * deltaFactor
+	t.Logf(
+		"measurements: absent:%s proper:%s wrong:%s expected_delta:%s\n",
+		absent,
+		proper,
+		wrong,
+		time.Duration(delta),
+	)
+
+	assert.InDeltaf(t, float64(absent), float64(proper), delta, "absent vs. proper")
+	assert.InDeltaf(t, float64(absent), float64(wrong), delta, "absent vs. wrong")
+	assert.InDeltaf(t, float64(proper), float64(wrong), delta, "proper vs. wrong")
 }

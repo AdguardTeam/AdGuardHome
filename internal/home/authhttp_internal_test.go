@@ -12,6 +12,7 @@ import (
 	"net/http/httptest"
 	"net/netip"
 	"net/textproto"
+	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
@@ -23,6 +24,7 @@ import (
 	"github.com/AdguardTeam/AdGuardHome/internal/aghuser"
 	"github.com/AdguardTeam/golibs/httphdr"
 	"github.com/AdguardTeam/golibs/testutil"
+	"github.com/AdguardTeam/golibs/version"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"golang.org/x/crypto/bcrypt"
@@ -107,10 +109,15 @@ func (ts *testSessionStorage) Close() (err error) {
 
 // testUsersDB is the mock implementation of the [aghuser.DB] interface.
 type testUsersDB struct {
-	onAll     func(ctx context.Context) (users []*aghuser.User, err error)
-	onByLogin func(ctx context.Context, login aghuser.Login) (u *aghuser.User, err error)
-	onByUUID  func(ctx context.Context, id aghuser.UserID) (u *aghuser.User, err error)
-	onCreate  func(ctx context.Context, u *aghuser.User) (err error)
+	onAll         func(ctx context.Context) (users []*aghuser.User, err error)
+	onByLogin     func(ctx context.Context, login aghuser.Login) (u *aghuser.User, err error)
+	onByLoginPass func(
+		ctx context.Context,
+		login aghuser.Login,
+		pass string,
+	) (u *aghuser.User, err error)
+	onByUUID func(ctx context.Context, id aghuser.UserID) (u *aghuser.User, err error)
+	onCreate func(ctx context.Context, u *aghuser.User) (err error)
 }
 
 // newTestUsersDB returns a new *testUsersDB all methods of which panic.
@@ -119,8 +126,15 @@ func newTestUsersDB() (ts *testUsersDB) {
 		onAll: func(ctx context.Context) (_ []*aghuser.User, _ error) {
 			panic(testutil.UnexpectedCall(ctx))
 		},
-		onByLogin: func(ctx context.Context, l aghuser.Login) (_ *aghuser.User, _ error) {
-			panic(testutil.UnexpectedCall(ctx, l))
+		onByLogin: func(ctx context.Context, login aghuser.Login) (_ *aghuser.User, _ error) {
+			panic(testutil.UnexpectedCall(ctx, login))
+		},
+		onByLoginPass: func(
+			ctx context.Context,
+			login aghuser.Login,
+			pass string,
+		) (_ *aghuser.User, _ error) {
+			panic(testutil.UnexpectedCall(ctx, login, pass))
 		},
 		onByUUID: func(ctx context.Context, id aghuser.UserID) (_ *aghuser.User, _ error) {
 			panic(testutil.UnexpectedCall(ctx, id))
@@ -145,6 +159,15 @@ func (db *testUsersDB) ByLogin(
 	login aghuser.Login,
 ) (u *aghuser.User, err error) {
 	return db.onByLogin(ctx, login)
+}
+
+// ByLoginPass implements the [aghuser.DB] interface for *testUsersDB.
+func (db *testUsersDB) ByLoginPass(
+	ctx context.Context,
+	login aghuser.Login,
+	pass string,
+) (u *aghuser.User, err error) {
+	return db.onByLoginPass(ctx, login, pass)
 }
 
 // ByUUID implements the [aghuser.DB] interface for *testUsersDB.
@@ -187,6 +210,13 @@ func TestAuthMiddlewareDefault(t *testing.T) {
 		return slices.Collect(maps.Values(users)), nil
 	}
 	usersDB.onByLogin = func(_ context.Context, login aghuser.Login) (u *aghuser.User, err error) {
+		return users[login], nil
+	}
+	usersDB.onByLoginPass = func(
+		_ context.Context,
+		login aghuser.Login,
+		pass string,
+	) (u *aghuser.User, err error) {
 		return users[login], nil
 	}
 
@@ -758,10 +788,234 @@ func TestRealIP(t *testing.T) {
 				RemoteAddr: tc.remoteAddr,
 			}
 
-			ip, err := realIP(r)
+			ip, err := realIPFromRequest(r)
 			assert.Equal(t, tc.wantIP, ip)
 
 			testutil.AssertErrorMsg(t, tc.wantErrMsg, err)
 		})
 	}
+}
+
+func TestWeb_HandleLogin_timing(t *testing.T) {
+	// NOTE:  This test measures wall-clock time.  Do not run it in parallel
+	// with other tests, since CPU contention adds noise to the measurements.
+
+	cost, deltaFactor, numIter := timingParams()
+	hash, err := bcrypt.GenerateFromPassword([]byte(testPassword), cost)
+	require.NoError(t, err)
+
+	a, err := newAuth(testutil.ContextWithTimeout(t, testTimeout), &authConfig{
+		baseLogger:     testLogger,
+		rateLimiter:    emptyRateLimiter{},
+		trustedProxies: testTrustedProxies,
+		dbFilename:     filepath.Join(t.TempDir(), "sessions.db"),
+		users:          []webUser{{Name: testUsername, PasswordHash: string(hash)}},
+		sessionTTL:     time.Hour,
+	})
+	require.NoError(t, err)
+	t.Cleanup(func() { a.close(testutil.ContextWithTimeout(t, testTimeout)) })
+
+	srv := newTimingServerLogin(t, a)
+
+	absent := measureLogin(t, srv.URL, "absent", testPassword, numIter)
+	proper := measureLogin(t, srv.URL, testUsername, testPassword, numIter)
+	wrong := measureLogin(t, srv.URL, testUsername, "wrong", numIter)
+
+	// Each path runs one comparison.  Allow a few percent of the slowest
+	// measurement as the delta for scheduling noise.
+	delta := float64(max(absent, proper, wrong)) * deltaFactor
+	t.Logf(
+		"measurements: absent:%s proper:%s wrong:%s expected_delta:%s\n",
+		absent,
+		proper,
+		wrong,
+		time.Duration(delta),
+	)
+
+	assert.InDeltaf(t, float64(absent), float64(proper), delta, "absent vs. proper")
+	assert.InDeltaf(t, float64(absent), float64(wrong), delta, "absent vs. wrong")
+	assert.InDeltaf(t, float64(proper), float64(wrong), delta, "proper vs. wrong")
+}
+
+// timingParams returns the timing parameters for timing-checking tests.
+func timingParams() (cost int, deltaFactor float64, numIter int) {
+	cost = bcrypt.DefaultCost
+	deltaFactor = 0.1
+	numIter = 25
+
+	if version.RaceEnabled {
+		cost = bcrypt.MinCost
+		deltaFactor *= 2
+		numIter *= 4
+	}
+
+	return cost, deltaFactor, numIter
+}
+
+// newTimingServerLogin returns a new started test server for timing-checking
+// login tests.
+func newTimingServerLogin(tb testing.TB, a *auth) (srv *httptest.Server) {
+	tb.Helper()
+
+	require.NotNil(tb, a)
+
+	mux := http.NewServeMux()
+	reg := aghhttp.NewDefaultRegistrar(mux, func(_ string, f http.HandlerFunc) (h http.Handler) {
+		return f
+	})
+
+	web := newTestWeb(tb, &webConfig{
+		auth:       a,
+		httpReg:    reg,
+		mux:        mux,
+		tlsManager: aghtls.EmptyManager{},
+		opts: options{
+			localFrontend: true,
+		},
+	})
+
+	srv = httptest.NewServer(web.wrapMux(testLogger))
+	tb.Cleanup(srv.Close)
+
+	return srv
+}
+
+// measureLogin performs a measurement of the login API.
+func measureLogin(tb testing.TB, urlStr, name, pass string, numIter int) (avg time.Duration) {
+	tb.Helper()
+
+	b, err := json.Marshal(&loginJSON{
+		Name:     name,
+		Password: pass,
+	})
+	require.NoError(tb, err)
+
+	c := &http.Client{
+		Timeout: testTimeout,
+	}
+
+	urlStr, err = url.JoinPath(urlStr, "/control/login")
+	require.NoError(tb, err)
+
+	results := make([]time.Duration, 0, numIter)
+	for range numIter {
+		body := bytes.NewReader(b)
+		start := time.Now()
+		var resp *http.Response
+		resp, err = c.Post(urlStr, aghhttp.HdrValApplicationJSON, body)
+		require.NoError(tb, err)
+
+		results = append(results, time.Since(start))
+		require.NoError(tb, resp.Body.Close())
+
+	}
+
+	// Remove 10 % of outliers from either side.
+	slices.Sort(results)
+	results = results[numIter/10 : len(results)-numIter/10]
+
+	var total time.Duration
+	for _, r := range results {
+		total += r
+	}
+
+	return total / time.Duration(len(results))
+}
+
+func TestWeb_BasicAuth_timing(t *testing.T) {
+	// NOTE:  This test measures wall-clock time.  Do not run it in parallel
+	// with other tests, since CPU contention adds noise to the measurements.
+
+	cost, deltaFactor, numIter := timingParams()
+	hash, err := bcrypt.GenerateFromPassword([]byte(testPassword), cost)
+	require.NoError(t, err)
+
+	a, err := newAuth(testutil.ContextWithTimeout(t, testTimeout), &authConfig{
+		baseLogger:     testLogger,
+		rateLimiter:    emptyRateLimiter{},
+		trustedProxies: testTrustedProxies,
+		dbFilename:     filepath.Join(t.TempDir(), "sessions.db"),
+		users:          []webUser{{Name: testUsername, PasswordHash: string(hash)}},
+		sessionTTL:     time.Hour,
+	})
+	require.NoError(t, err)
+	t.Cleanup(func() { a.close(context.Background()) })
+
+	srv := newTimingServerBasic(t, a)
+
+	absent := measureBasicAuth(t, srv.URL, "absent", testPassword, numIter)
+	proper := measureBasicAuth(t, srv.URL, testUsername, testPassword, numIter)
+	wrong := measureBasicAuth(t, srv.URL, testUsername, "wrong", numIter)
+
+	// Each path runs one comparison.  Allow a few percent of the slowest
+	// measurement as the delta for scheduling noise.
+	delta := float64(max(absent, proper, wrong)) * deltaFactor
+	t.Logf(
+		"measurements: absent:%s proper:%s wrong:%s expected_delta:%s\n",
+		absent,
+		proper,
+		wrong,
+		time.Duration(delta),
+	)
+
+	assert.InDeltaf(t, float64(absent), float64(proper), delta, "absent vs. proper")
+	assert.InDeltaf(t, float64(absent), float64(wrong), delta, "absent vs. wrong")
+	assert.InDeltaf(t, float64(proper), float64(wrong), delta, "proper vs. wrong")
+}
+
+// newTimingServerBasic returns a new started test server for timing-checking
+// basic-auth tests.
+func newTimingServerBasic(tb testing.TB, a *auth) (srv *httptest.Server) {
+	tb.Helper()
+
+	require.NotNil(tb, a)
+
+	h := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	})
+
+	srv = httptest.NewServer(a.middleware().Wrap(h))
+
+	tb.Cleanup(srv.Close)
+
+	return srv
+}
+
+// measureBasicAuth performs a measurement of the API using HTTP Basic Auth.
+func measureBasicAuth(tb testing.TB, urlStr, login, pass string, numIter int) (avg time.Duration) {
+	tb.Helper()
+
+	urlStr, err := url.JoinPath(urlStr, "/control/profile")
+	require.NoError(tb, err)
+
+	results := make([]time.Duration, 0, numIter)
+	for range numIter {
+		ctx := testutil.ContextWithTimeout(tb, testTimeout)
+
+		var req *http.Request
+		req, err = http.NewRequestWithContext(ctx, http.MethodGet, urlStr, nil)
+		require.NoError(tb, err)
+
+		req.SetBasicAuth(login, pass)
+
+		start := time.Now()
+		var resp *http.Response
+		resp, err = http.DefaultClient.Do(req)
+		require.NoError(tb, err)
+
+		results = append(results, time.Since(start))
+
+		require.NoError(tb, resp.Body.Close())
+	}
+
+	// Remove 10 % of outliers from either side.
+	slices.Sort(results)
+	results = results[numIter/10 : len(results)-numIter/10]
+
+	var total time.Duration
+	for _, r := range results {
+		total += r
+	}
+
+	return total / time.Duration(len(results))
 }

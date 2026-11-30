@@ -123,10 +123,11 @@
         'run': |
           set -e -f -o pipefail -u -x
 
+          # TODO(a.garipov):  Find ways of optimizing go-os-check on Windows and
+          # run it here.
           make \
               VERBOSE=1 \
               go-deps \
-              go-os-check \
               go-lint \
               ;
 
@@ -137,11 +138,8 @@
               go-test \
               ;
 
-          make \
-              VERBOSE=1 \
-              go-bench \
-              go-fuzz \
-              ;
+          # TODO(a.garipov):  Find ways of optimizing go-bench and go-fuzz on
+          # Windows and run them here.
         'shell': 'bash'
 'name': 'Lint and test workflow (private)'
 'on':
