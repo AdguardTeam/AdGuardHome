@@ -30,10 +30,6 @@ func (wus WebUsers) Validate() (err error) {
 // ToInternal converts WebUsers to the internal []*aghuser.User representation.
 // wus must be valid.
 func (wus WebUsers) ToInternal() (u []*aghuser.User) {
-	if wus == nil {
-		return nil
-	}
-
 	for _, wu := range wus {
 		u = append(u, wu.ToInternal())
 	}
