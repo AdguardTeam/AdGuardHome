@@ -1092,6 +1092,8 @@ func New(c *Config, blockFilters []Filter) (d *DNSFilter, err error) {
 
 // initFilteringStorage returns new ready-to-use rule-list storage built from
 // the filters.
+//
+// TODO(d.kolyshev): !! Accept [rulelist.Storage] to in [filtering.Config].
 func (d *DNSFilter) initFilteringStorage(ctx context.Context) (s *rulelist.Storage, err error) {
 	storage, err := rulelist.NewStorage(&rulelist.StorageConfig{
 		Logger:              d.logger,
