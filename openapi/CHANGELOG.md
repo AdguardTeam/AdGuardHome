@@ -4,6 +4,8 @@
 
 ## v1.0.1: API changes
 
+- Properties `"port_dnscrypt"` and `"dnscrypt_config_file"` in `TlsConfig` are now marked as read-only. They can only be set through the configuration file and are ignored in `POST /control/tls/configure` and `POST /control/tls/validate`.
+
 - The new HTTP APIs `PUT /control/safebrowsing` and `PUT /control/parental`.
 
 - The following HTTP APIs are deprecated and will be removed in a future version:
@@ -42,8 +44,6 @@
     - Query parameter `response_status` in the `GET /control/querylog` HTTP API.
 
 - The deprecated usage of an empty value for the `"upstream_mode"` property in the `GET /control/dns_info` and `POST /control/dns_config` HTTP APIs has been removed.  Use `"load_balance"` instead.
-
-- Properties `"port_dnscrypt"` and `"dnscrypt_config_file"` in `TlsConfig` are now marked as read-only.  They can only be set through the configuration file and are ignored in `POST /control/tls/configure` and `POST /control/tls/validate`.
 
 ## v0.107.79: API changes
 
