@@ -96,7 +96,7 @@ func (c *IPv4Config) Validate() (err error) {
 	errs = c.validateSubnet(errs)
 
 	for i, opt := range c.Options {
-		err = validateOption(uint16(opt.Type), int(opt.Length), opt.Data)
+		err = validateOption(uint16(opt.Type), opt.Data, int(opt.Length))
 		if err != nil {
 			errs = append(errs, fmt.Errorf("options: at index: %d: %w", i, err))
 		}

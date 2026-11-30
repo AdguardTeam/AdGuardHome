@@ -167,7 +167,7 @@ func isValidIPv6Prefix(p netip.Prefix) (ok bool) {
 // validateOptions6 validates opts.
 func validateOptions6(opts layers.DHCPv6Options) (errs []error) {
 	for i, opt := range opts {
-		err := validateOption(uint16(opt.Code), int(opt.Length), opt.Data)
+		err := validateOption(uint16(opt.Code), opt.Data, int(opt.Length))
 		if err != nil {
 			errs = append(errs, fmt.Errorf("options: at index: %d: %w", i, err))
 		}
