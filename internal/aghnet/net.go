@@ -418,15 +418,13 @@ func cleanupBootstraps(
 		fmt.Errorf("bootstrap at index %d: %w", idx, orig),
 	}
 
+	toClose := slices.Clip(prev)
 	if current != nil {
-		err = current.Close()
-		if err != nil {
-			errs = append(errs, fmt.Errorf("closing bootstrap at index %d: %w", idx, err))
-		}
+		toClose = append(toClose, current)
 	}
 
-	for i, prevUps := range prev {
-		err = prevUps.Close()
+	for i, u := range toClose {
+		err = u.Close()
 		if err != nil {
 			errs = append(errs, fmt.Errorf("closing bootstrap at index %d: %w", i, err))
 		}
