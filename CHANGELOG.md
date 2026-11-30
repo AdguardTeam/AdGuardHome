@@ -35,6 +35,14 @@ NOTE: Add new changes BELOW THIS COMMENT.
 
 ### Fixed
 
+- DHCP static lease hostnames with multiple labels being rejected by the new web interface ([#8786]).
+
+- The per-row switch in *DNS rewrites* toggling the first row when two rewrites share a domain ([#8791]).
+
+- IP addresses in the DHCP lease tables being sorted as strings instead of numerically in the new web interface ([#8668]).
+
+- The *query log* and *statistics* exclusion switches being unreachable in a client's settings while *Use global settings* was enabled ([#8774]).
+
 - Query log error on shutdown ([#8770]).
 
 - The selected filter chips in the new web interface being hard to tell apart from the unselected ones ([#8745]).
@@ -64,6 +72,7 @@ NOTE: Add new changes BELOW THIS COMMENT.
 - Query log HTTP API panicking on invalid `limit` and `offset` query parameter values.
 
 [#8599]:       https://github.com/AdGuardTeam/AdGuardHome/issues/8599
+[#8668]:       https://github.com/AdguardTeam/AdGuardHome/issues/8668
 [#8726]:       https://github.com/AdguardTeam/AdGuardHome/issues/8726
 [#8727]:       https://github.com/AdguardTeam/AdGuardHome/issues/8727
 [#8728]:       https://github.com/AdguardTeam/AdGuardHome/issues/8728
@@ -76,6 +85,9 @@ NOTE: Add new changes BELOW THIS COMMENT.
 [#8754]:       https://github.com/AdguardTeam/AdGuardHome/issues/8754
 [#8763]:       https://github.com/AdguardTeam/AdGuardHome/issues/8763
 [#8770]:       https://github.com/AdguardTeam/AdGuardHome/issues/8770
+[#8774]:       https://github.com/AdguardTeam/AdGuardHome/issues/8774
+[#8786]:       https://github.com/AdguardTeam/AdGuardHome/issues/8786
+[#8791]:       https://github.com/AdguardTeam/AdGuardHome/issues/8791
 
 <!--
 NOTE: Add new changes ABOVE THIS COMMENT.
