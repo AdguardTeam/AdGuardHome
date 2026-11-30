@@ -63,7 +63,7 @@ func addCertsFromDir(
 		}
 
 		if !pool.AppendCertsFromPEM(certData) {
-			l.ErrorContext(ctx, "adding root cert", "file", rootFile, slogutil.KeyError, err)
+			l.ErrorContext(ctx, "adding root cert failed", "file", rootFile)
 
 			continue
 		}

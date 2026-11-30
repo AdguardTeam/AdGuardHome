@@ -53,7 +53,7 @@ func (f *pendingFile) Write(b []byte) (n int, err error) {
 
 // NewPendingFile is a wrapper around [os.CreateTemp].
 //
-// f.Close must be called to finish the renaming.
+// f.CloseReplace must be called to finish the renaming.
 func newPendingFile(filePath string, mode fs.FileMode) (f PendingFile, err error) {
 	// Use the same directory as the file itself, because moves across
 	// filesystems can be especially problematic.
@@ -64,9 +64,14 @@ func newPendingFile(filePath string, mode fs.FileMode) (f PendingFile, err error
 
 	// TODO(e.burkov):  The [os.Chmod] implementation is useless on Windows,
 	// investigate if it can be removed.
-	err = os.Chmod(file.Name(), mode)
+	n := file.Name()
+	err = os.Chmod(n, mode)
 	if err != nil {
-		return nil, fmt.Errorf("preparing pending file: %w", err)
+		return nil, errors.Join(
+			fmt.Errorf("preparing pending file: %w", err),
+			file.Close(),
+			os.Remove(n),
+		)
 	}
 
 	return &pendingFile{
