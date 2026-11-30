@@ -103,4 +103,31 @@ describe('StaticLeasesTable', () => {
         fireEvent.click(getByTestId('static-lease-delete-button'));
         expect(onDelete).toHaveBeenCalledWith(LEASES[0]);
     });
+
+    it('sorts IPv6 addresses numerically', () => {
+        const leases = ['2001:db8::10', '2001:db8::1', '2001:db8::2'].map((ip, index) => ({
+            mac: `AA:BB:CC:DD:EE:0${index}`,
+            ip,
+            hostname: `host${index}`,
+        }));
+
+        render(() => (
+            <StaticLeasesTable
+                staticLeases={leases}
+                processingDeleting={false}
+                processingUpdating={false}
+                onEdit={() => {}}
+                onDelete={() => {}}
+                onRefresh={() => {}}
+            />
+        ));
+
+        fireEvent.click(screen.getByTestId('table-header-ip'));
+
+        expect(screen.getAllByText(/^2001:db8::\d+$/).map((cell) => cell.textContent)).toEqual([
+            '2001:db8::1',
+            '2001:db8::2',
+            '2001:db8::10',
+        ]);
+    });
 });
