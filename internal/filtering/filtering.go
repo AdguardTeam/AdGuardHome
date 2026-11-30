@@ -1074,6 +1074,25 @@ func New(c *Config, blockFilters []Filter) (d *DNSFilter, err error) {
 	d.idGen.fix(d.conf.Filters)
 	d.idGen.fix(d.conf.WhitelistFilters)
 
+	storage, err := d.initFilteringStorage(ctx)
+	if err != nil {
+		d.Close()
+
+		// Do not wrap the error because it's informative enough as is.
+		return nil, err
+	}
+
+	d.storage = storage
+
+	// TODO(d.kolyshev): !! Start the rule-list update worker after loading the
+	// storage from cache.
+
+	return d, nil
+}
+
+// initFilteringStorage returns new ready-to-use rule-list storage built from
+// the filters.
+func (d *DNSFilter) initFilteringStorage(ctx context.Context) (s *rulelist.Storage, err error) {
 	storage, err := rulelist.NewStorage(&rulelist.StorageConfig{
 		Logger:              d.logger,
 		HTTPClient:          d.conf.HTTPClient,
@@ -1084,14 +1103,17 @@ func New(c *Config, blockFilters []Filter) (d *DNSFilter, err error) {
 		MaxRuleListTextSize: d.conf.MaxHTTPSize,
 	})
 	if err != nil {
-		d.Close()
-
 		return nil, fmt.Errorf("creating rule-list storage: %w", err)
 	}
 
-	d.storage = storage
+	err = storage.LoadFromCache(ctx)
+	if err != nil {
+		d.logger.ErrorContext(ctx, "loading rule-list storage from cache", slogutil.KeyError, err)
 
-	return d, nil
+		return nil, err
+	}
+
+	return storage, nil
 }
 
 // validateSafeFSPatterns validates and stores patterns for local filtering‑rule

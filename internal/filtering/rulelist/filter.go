@@ -117,7 +117,7 @@ func (f *Filter) Refresh(
 	cacheDir string,
 	maxSize datasize.ByteSize,
 ) (parseRes *ParseResult, err error) {
-	cachePath := filepath.Join(cacheDir, f.uid.String()+".txt")
+	cachePath := f.cachePath(cacheDir)
 
 	switch s := f.url.Scheme; s {
 	case "http", "https":
@@ -142,6 +142,55 @@ func (f *Filter) Refresh(
 	}
 
 	return parseRes, nil
+}
+
+// cachePath returns the path of the cache file for this rule-list filter.
+func (f *Filter) cachePath(cacheDir string) (p string) {
+	return filepath.Join(cacheDir, f.uid.String()+".txt")
+}
+
+// loadFromCache loads the rule-list filter's data from its cache file.
+func (f *Filter) loadFromCache(parseBuf []byte, cacheDir string) (ok bool, err error) {
+	defer func() { err = errors.Annotate(err, "loading %s from cache: %w", f.uid) }()
+
+	cachePath := f.cachePath(cacheDir)
+
+	// #nosec G304 -- Assume that cachePath is always within cacheDir.
+	file, err := os.Open(cachePath)
+	if errors.Is(err, os.ErrNotExist) {
+		return false, nil
+	} else if err != nil {
+		return false, fmt.Errorf("opening cache file: %w", err)
+	}
+	defer func() { err = errors.WithDeferred(err, file.Close()) }()
+
+	fi, err := file.Stat()
+	if err != nil {
+		return false, fmt.Errorf("getting cache file stat: %w", err)
+	}
+
+	parser := NewParser()
+	parseRes, err := parser.Parse(io.Discard, file, parseBuf)
+	if err != nil {
+		return false, fmt.Errorf("parsing cache file: %w", err)
+	}
+
+	rl, err := filterlist.NewFile(&filterlist.FileConfig{
+		ID:             f.urlFilterID,
+		Path:           cachePath,
+		IgnoreCosmetic: true,
+	})
+	if err != nil {
+		return false, fmt.Errorf("opening cached rule list: %w", err)
+	}
+
+	f.ruleList = rl
+	f.checksum = parseRes.Checksum
+	f.rulesCount = parseRes.RulesCount
+	f.setName(parseRes.Title)
+	f.updated = fi.ModTime()
+
+	return true, nil
 }
 
 // setFromHTTP sets the rule-list filter's data from its URL.  It also caches

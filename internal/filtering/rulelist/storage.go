@@ -112,3 +112,16 @@ func (s *Storage) Refresh(ctx context.Context) (err error) {
 		s.block.Refresh(ctx, s.parseBuf, s.httpCli, s.cacheDir, s.maxSize),
 	)
 }
+
+// LoadFromCache loads the rule lists from their cache files and updates the
+// engines.
+func (s *Storage) LoadFromCache(ctx context.Context) (err error) {
+	s.refreshMu.Lock()
+	defer s.refreshMu.Unlock()
+
+	// Don't wrap the errors since they are informative enough as is.
+	return errors.Join(
+		s.allow.loadFromCache(ctx, s.parseBuf, s.cacheDir),
+		s.block.loadFromCache(ctx, s.parseBuf, s.cacheDir),
+	)
+}
