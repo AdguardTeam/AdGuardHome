@@ -607,10 +607,7 @@ func (web *webAPI) handleTLSValidate(w http.ResponseWriter, r *http.Request) {
 	}
 
 	extTLSConf := web.tlsManager.ExtendedTLSConfig()
-
-	if setts.PrivateKeySaved {
-		setts.PrivateKey = extTLSConf.PrivateKey
-	}
+	setPrivateFields(setts, extTLSConf)
 
 	if err = web.validateTLSSettings(setts); err != nil {
 		web.logger.InfoContext(ctx, "validating tls settings", slogutil.KeyError, err)
@@ -845,10 +842,7 @@ func (web *webAPI) handleTLSConfigure(w http.ResponseWriter, r *http.Request) {
 	}()
 
 	extTLSConf := web.tlsManager.ExtendedTLSConfig()
-
-	if req.PrivateKeySaved {
-		req.PrivateKey = extTLSConf.PrivateKey
-	}
+	setPrivateFields(req, extTLSConf)
 
 	err = web.validateTLSSettings(req)
 	if err != nil {
@@ -908,6 +902,19 @@ func (web *webAPI) handleTLSConfigure(w http.ResponseWriter, r *http.Request) {
 			go web.tlsConfigChanged(context.Background())
 		}
 	}()
+}
+
+// setPrivateFields sets the settings that the frontend does not send directly
+// to their current values from the given curr.  This keeps the HTTP API
+// responses and the port checks consistent with the actual configuration.
+// setts and curr must not be nil.
+func setPrivateFields(setts *tlsConfigSettingsExt, curr *aghtls.ExtendedTLSConfig) {
+	if setts.PrivateKeySaved {
+		setts.PrivateKey = curr.PrivateKey
+	}
+
+	setts.PortDNSCrypt = curr.PortDNSCrypt
+	setts.DNSCryptConfigFile = curr.DNSCryptConfigFile
 }
 
 // setServePlainDNS updates the ServePlainDNS field of [config.DNS].
