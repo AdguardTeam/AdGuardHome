@@ -375,6 +375,19 @@ func (ifaces dhcpInterfacesV4) find(ip netip.Addr) (iface4 *netInterface, ok boo
 	return ifaces[i].common, true
 }
 
+// findBySubnet returns the first network interface within ifaces whose subnet
+// contains ip.  It returns false if there is no such interface.
+func (ifaces dhcpInterfacesV4) findBySubnet(ip netip.Addr) (iface4 *netInterface, ok bool) {
+	i := slices.IndexFunc(ifaces, func(iface *dhcpInterfaceV4) (contains bool) {
+		return iface.subnet.Contains(ip)
+	})
+	if i < 0 {
+		return nil, false
+	}
+
+	return ifaces[i].common, true
+}
+
 // FlagsBroadcast is the DHCPv4 message flags field with the broadcast bit set.
 const FlagsBroadcast uint16 = 1 << 15
 

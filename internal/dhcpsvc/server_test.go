@@ -102,6 +102,15 @@ func TestDHCPServer_AddLease(t *testing.T) {
 		},
 		wantErrMsg: "",
 	}, {
+		name: "valid_static_outside_range",
+		want: &dhcpsvc.Lease{
+			Hostname: testLease4HostnameUnknown,
+			IP:       outOfRangeAddr,
+			HWAddr:   testHWUnknown,
+			IsStatic: true,
+		},
+		wantErrMsg: "",
+	}, {
 		name: "valid_v6",
 		want: &dhcpsvc.Lease{
 			Hostname: testLease6HostnameUnknown,
@@ -186,6 +195,9 @@ func TestDHCPServer_index(t *testing.T) {
 func TestDHCPServer_UpdateStaticLease(t *testing.T) {
 	t.Parallel()
 
+	// outOfSubnetAddr is outside all the test interface subnets.
+	outOfSubnetAddr := netip.MustParseAddr("203.0.113.1")
+
 	testCases := []struct {
 		name       string
 		lease      *dhcpsvc.Lease
@@ -193,14 +205,14 @@ func TestDHCPServer_UpdateStaticLease(t *testing.T) {
 	}{{
 		name: "outside_range",
 		lease: &dhcpsvc.Lease{
-			IP:       testIPv4Conf.RangeEnd.Next(),
+			IP:       outOfSubnetAddr,
 			Expiry:   time.Time{},
 			Hostname: testLease4HostnameStatic,
 			HWAddr:   testHWStatic,
 			IsStatic: true,
 		},
 		wantErrMsg: "updating static lease: no interface for ip " +
-			testIPv4Conf.RangeEnd.Next().String() + ": out of range",
+			outOfSubnetAddr.String() + ": out of range",
 	}, {
 		name: "not_found",
 		lease: &dhcpsvc.Lease{
@@ -248,6 +260,16 @@ func TestDHCPServer_UpdateStaticLease(t *testing.T) {
 		name: "valid",
 		lease: &dhcpsvc.Lease{
 			IP:       testIPv4Unknown,
+			Expiry:   time.Time{},
+			Hostname: testLease4HostnameStatic,
+			HWAddr:   testHWStatic,
+			IsStatic: true,
+		},
+		wantErrMsg: "",
+	}, {
+		name: "valid_outside_range",
+		lease: &dhcpsvc.Lease{
+			IP:       testIPv4Conf.RangeEnd.Next(),
 			Expiry:   time.Time{},
 			Hostname: testLease4HostnameStatic,
 			HWAddr:   testHWStatic,

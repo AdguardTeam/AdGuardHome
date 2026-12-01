@@ -318,8 +318,7 @@ func (srv *DHCPServer) Reset(ctx context.Context) (err error) {
 func (srv *DHCPServer) AddLease(ctx context.Context, l *Lease) (err error) {
 	defer func() { err = errors.Annotate(err, "adding lease: %w") }()
 
-	addr := l.IP
-	iface, err := ifaceForAddr(addr, srv.interfaces4, srv.interfaces6)
+	iface, err := ifaceForLease(l, srv.interfaces4, srv.interfaces6)
 	if err != nil {
 		// Don't wrap the error since it's already informative enough as is.
 		return err
@@ -356,8 +355,7 @@ func (srv *DHCPServer) AddLease(ctx context.Context, l *Lease) (err error) {
 func (srv *DHCPServer) UpdateStaticLease(ctx context.Context, l *Lease) (err error) {
 	defer func() { err = errors.Annotate(err, "updating static lease: %w") }()
 
-	addr := l.IP
-	iface, err := ifaceForAddr(addr, srv.interfaces4, srv.interfaces6)
+	iface, err := ifaceForLease(l, srv.interfaces4, srv.interfaces6)
 	if err != nil {
 		// Don't wrap the error since it's already informative enough as is.
 		return err
@@ -387,8 +385,7 @@ func (srv *DHCPServer) UpdateStaticLease(ctx context.Context, l *Lease) (err err
 func (srv *DHCPServer) RemoveLease(ctx context.Context, l *Lease) (err error) {
 	defer func() { err = errors.Annotate(err, "removing lease: %w") }()
 
-	addr := l.IP
-	iface, err := ifaceForAddr(addr, srv.interfaces4, srv.interfaces6)
+	iface, err := ifaceForLease(l, srv.interfaces4, srv.interfaces6)
 	if err != nil {
 		// Don't wrap the error since it's already informative enough as is.
 		return err
@@ -488,6 +485,31 @@ func ifaceForAddr(
 	}
 	if !ok {
 		return nil, fmt.Errorf("no interface for ip %s: %w", addr, errors.ErrOutOfRange)
+	}
+
+	return iface, nil
+}
+
+// ifaceForLease returns the handled network interface for the given lease, or
+// an error if no such interface exists.  Static leases are looked up by subnet,
+// since they may lie outside the dynamic range.  l must not be nil.
+func ifaceForLease(
+	l *Lease,
+	ifaces4 dhcpInterfacesV4,
+	ifaces6 dhcpInterfacesV6,
+) (iface *netInterface, err error) {
+	if !l.IsStatic {
+		return ifaceForAddr(l.IP, ifaces4, ifaces6)
+	}
+
+	var ok bool
+	if l.IP.Is4() {
+		iface, ok = ifaces4.findBySubnet(l.IP)
+	} else {
+		iface, ok = ifaces6.findBySubnet(l.IP)
+	}
+	if !ok {
+		return nil, fmt.Errorf("no interface for ip %s: %w", l.IP, errors.ErrOutOfRange)
 	}
 
 	return iface, nil
