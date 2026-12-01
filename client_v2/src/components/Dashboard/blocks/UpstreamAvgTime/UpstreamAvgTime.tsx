@@ -19,7 +19,6 @@ type UpstreamInfo = {
 type Props = {
     topUpstreamsAvgTime: UpstreamInfo[];
     avgUpstreamResponseTime: number;
-    avgProcessingTime: number;
     period?: number;
 };
 

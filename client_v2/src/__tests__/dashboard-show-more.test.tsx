@@ -137,7 +137,7 @@ describe('Dashboard "Show more" links', () => {
                     { name: 'tls://x:853', count: 12 },
                     ...fillers(DOMAINS_VISIBLE_ITEMS),
                 ]}
-                avgProcessingTime={12}
+                avgUpstreamResponseTime={12}
             />
         ));
         expect(getLinkHref('show-more-upstream-avg-time')).toContain('/upstream_avg_time');
@@ -182,7 +182,7 @@ describe('Dashboard "Show more" links', () => {
         renderWithRouter(() => (
             <UpstreamAvgTime
                 topUpstreamsAvgTime={fillers(DOMAINS_VISIBLE_ITEMS)}
-                avgProcessingTime={12}
+                avgUpstreamResponseTime={12}
             />
         ));
         expect(screen.queryByTestId('show-more-upstream-avg-time')).toBeNull();
