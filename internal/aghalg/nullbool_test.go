@@ -84,7 +84,7 @@ func TestNullBool_UnmarshalJSON(t *testing.T) {
 		want:       aghalg.NBFalse,
 	}, {
 		name:       "invalid",
-		wantErrMsg: `unmarshalling json data into aghalg.NullBool: bad value "invalid"`,
+		wantErrMsg: `unmarshaling json data into aghalg.NullBool: bad value "invalid"`,
 		data:       []byte("invalid"),
 		want:       aghalg.NBNull,
 	}}

@@ -106,3 +106,15 @@ func (ic *InterfaceConfig) Validate() (err error) {
 
 	return errors.Join(errs...)
 }
+
+// validateOption validates the code and data length of a DHCP option from
+// configuration.  data is the option's data field.  validLen is the expected
+// length of the data.
+//
+// TODO(e.burkov):  Consider allowing custom codes beyond the range.
+func validateOption(code uint16, data []byte, validLen int) (err error) {
+	return errors.Join(
+		validate.InRange("code", code, 1, 254),
+		validate.Equal("length", validLen, len(data)),
+	)
+}

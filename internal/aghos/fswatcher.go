@@ -125,7 +125,7 @@ func (w *OSWatcher) Add(name string) (err error) {
 	}
 
 	// Watch the directory and filter the events by the file name, since the
-	// common recomendation to the fsnotify package is to watch the directory
+	// common recommendation to the fsnotify package is to watch the directory
 	// instead of the file itself.
 	//
 	// See https://pkg.go.dev/github.com/fsnotify/fsnotify@v1.7.0#readme-watching-a-file-doesn-t-work-well.

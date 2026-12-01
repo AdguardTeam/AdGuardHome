@@ -34,11 +34,11 @@ func (f pendingFile) Write(b []byte) (n int, err error) {
 
 // NewPendingFile is a wrapper around [renameio.NewPendingFile].
 //
-// f.Close must be called to finish the renaming.
+// f.CloseReplace must be called to finish the renaming.
 func newPendingFile(filePath string, mode fs.FileMode) (f PendingFile, err error) {
 	file, err := renameio.NewPendingFile(filePath, renameio.WithPermissions(mode))
 	if err != nil {
-		// Don't wrap the error since it's informative enough as is.
+		// Don't wrap the error, because it's informative enough as is.
 		return nil, err
 	}
 

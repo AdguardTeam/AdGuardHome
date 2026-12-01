@@ -25,8 +25,10 @@ func OK(ctx context.Context, l *slog.Logger, w http.ResponseWriter) {
 	}
 }
 
-// ErrorAndLog writes a formatted HTTP error response and logs it at
-// [slog.LevelError] level.  l, r, and w must not be nil.
+// ErrorAndLog writes a formatted HTTP error response and logs it at the
+// [slog.LevelWarn] level.  l, r, and w must not be nil.
+//
+// TODO(a.garipov):  Deduplicate with other helpers.
 func ErrorAndLog(
 	ctx context.Context,
 	l *slog.Logger,
