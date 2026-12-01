@@ -281,6 +281,19 @@ func (ifaces dhcpInterfacesV6) find(ip netip.Addr) (iface6 *netInterface, ok boo
 	return ifaces[i].common, true
 }
 
+// findBySubnet returns the first network interface within ifaces whose subnet
+// prefix contains ip.  It returns false if there is no such interface.
+func (ifaces dhcpInterfacesV6) findBySubnet(ip netip.Addr) (iface6 *netInterface, ok bool) {
+	i := slices.IndexFunc(ifaces, func(iface *dhcpInterfaceV6) (contains bool) {
+		return iface.subnetPrefix.Contains(ip)
+	})
+	if i < 0 {
+		return nil, false
+	}
+
+	return ifaces[i].common, true
+}
+
 // options returns the implicit and explicit options for the interface.  The two
 // lists are disjoint and the implicit options are initialized with default
 // values.

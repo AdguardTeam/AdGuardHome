@@ -2,15 +2,18 @@ package dhcpsvc
 
 import (
 	"bytes"
+	"fmt"
 	"net"
 	"net/netip"
 	"slices"
 	"time"
+
+	"github.com/AdguardTeam/golibs/errors"
+	"github.com/AdguardTeam/golibs/netutil"
+	"github.com/AdguardTeam/golibs/validate"
 )
 
 // Lease is a DHCP lease.
-//
-// TODO(e.burkov):  Add validation method.
 //
 // BUG(e.burkov):  The implementation currently relies on the client's hardware
 // address for client identification.  This approach is not recommended by RFC
@@ -35,6 +38,39 @@ type Lease struct {
 	IsStatic bool
 }
 
+// type check
+var _ validate.Interface = (*Lease)(nil)
+
+// Validate implements the [validate.Interface] for *Lease.
+func (l *Lease) Validate() (err error) {
+	if l == nil {
+		return errors.ErrNoValue
+	}
+
+	var errs []error
+	if !l.IP.IsValid() {
+		errs = append(errs, fmt.Errorf("IP: %s: must be valid", l.IP))
+	}
+
+	err = netutil.ValidateMAC(l.HWAddr)
+	if err != nil {
+		errs = append(errs, fmt.Errorf("HWAddr: %w", err))
+	}
+
+	if l.IsStatic && l.Hostname == "" {
+		return errors.Join(errs...)
+	}
+
+	// Use [errors.Annotate] to avoid the style issue warning about capitalizing
+	// errors.
+	err = errors.Annotate(netutil.ValidateHostname(l.Hostname), "Hostname: %w")
+	if err != nil {
+		errs = append(errs, err)
+	}
+
+	return errors.Join(errs...)
+}
+
 // Clone returns a deep copy of l.
 func (l *Lease) Clone() (clone *Lease) {
 	if l == nil {
@@ -42,10 +78,10 @@ func (l *Lease) Clone() (clone *Lease) {
 	}
 
 	return &Lease{
+		IP:       l.IP,
 		Expiry:   l.Expiry,
 		Hostname: l.Hostname,
 		HWAddr:   slices.Clone(l.HWAddr),
-		IP:       l.IP,
 		IsStatic: l.IsStatic,
 	}
 }
