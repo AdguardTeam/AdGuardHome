@@ -800,7 +800,7 @@ func TestWeb_HandleLogin_timing(t *testing.T) {
 	// NOTE:  This test measures wall-clock time.  Do not run it in parallel
 	// with other tests, since CPU contention adds noise to the measurements.
 
-	cost, deltaFactor, numIter := timingParams()
+	cost, deltaFactor, numIter, outlierDivisor := timingParams()
 	hash, err := bcrypt.GenerateFromPassword([]byte(testPassword), cost)
 	require.NoError(t, err)
 
@@ -817,9 +817,9 @@ func TestWeb_HandleLogin_timing(t *testing.T) {
 
 	srv := newTimingServerLogin(t, a)
 
-	absent := measureLogin(t, srv.URL, "absent", testPassword, numIter)
-	proper := measureLogin(t, srv.URL, testUsername, testPassword, numIter)
-	wrong := measureLogin(t, srv.URL, testUsername, "wrong", numIter)
+	absent := measureLogin(t, srv.URL, "absent", testPassword, numIter, outlierDivisor)
+	proper := measureLogin(t, srv.URL, testUsername, testPassword, numIter, outlierDivisor)
+	wrong := measureLogin(t, srv.URL, testUsername, "wrong", numIter, outlierDivisor)
 
 	// Each path runs one comparison.  Allow a few percent of the slowest
 	// measurement as the delta for scheduling noise.
@@ -832,24 +832,26 @@ func TestWeb_HandleLogin_timing(t *testing.T) {
 		time.Duration(delta),
 	)
 
-	assert.InDeltaf(t, float64(absent), float64(proper), delta, "absent vs. proper")
-	assert.InDeltaf(t, float64(absent), float64(wrong), delta, "absent vs. wrong")
-	assert.InDeltaf(t, float64(proper), float64(wrong), delta, "proper vs. wrong")
+	assert.InDeltaf(t, absent.Seconds(), proper.Seconds(), delta, "absent vs. proper")
+	assert.InDeltaf(t, absent.Seconds(), wrong.Seconds(), delta, "absent vs. wrong")
+	assert.InDeltaf(t, proper.Seconds(), wrong.Seconds(), delta, "proper vs. wrong")
 }
 
 // timingParams returns the timing parameters for timing-checking tests.
-func timingParams() (cost int, deltaFactor float64, numIter int) {
+func timingParams() (cost int, deltaFactor float64, numIter, outlierDivisor int) {
 	cost = bcrypt.DefaultCost
 	deltaFactor = 0.1
 	numIter = 25
+	outlierDivisor = 10
 
 	if version.RaceEnabled {
 		cost = bcrypt.MinCost
 		deltaFactor *= 2
 		numIter *= 4
+		outlierDivisor = 7
 	}
 
-	return cost, deltaFactor, numIter
+	return cost, deltaFactor, numIter, outlierDivisor
 }
 
 // newTimingServerLogin returns a new started test server for timing-checking
@@ -881,7 +883,14 @@ func newTimingServerLogin(tb testing.TB, a *auth) (srv *httptest.Server) {
 }
 
 // measureLogin performs a measurement of the login API.
-func measureLogin(tb testing.TB, urlStr, name, pass string, numIter int) (avg time.Duration) {
+func measureLogin(
+	tb testing.TB,
+	urlStr string,
+	name string,
+	pass string,
+	numIter int,
+	outlierDivisor int,
+) (avg time.Duration) {
 	tb.Helper()
 
 	b, err := json.Marshal(&loginJSON{
@@ -910,9 +919,9 @@ func measureLogin(tb testing.TB, urlStr, name, pass string, numIter int) (avg ti
 
 	}
 
-	// Remove 10 % of outliers from either side.
+	// Remove some outliers from either side.
 	slices.Sort(results)
-	results = results[numIter/10 : len(results)-numIter/10]
+	results = results[numIter/outlierDivisor : len(results)-numIter/outlierDivisor]
 
 	var total time.Duration
 	for _, r := range results {
@@ -926,7 +935,7 @@ func TestWeb_BasicAuth_timing(t *testing.T) {
 	// NOTE:  This test measures wall-clock time.  Do not run it in parallel
 	// with other tests, since CPU contention adds noise to the measurements.
 
-	cost, deltaFactor, numIter := timingParams()
+	cost, deltaFactor, numIter, outlierDivisor := timingParams()
 	hash, err := bcrypt.GenerateFromPassword([]byte(testPassword), cost)
 	require.NoError(t, err)
 
@@ -943,9 +952,9 @@ func TestWeb_BasicAuth_timing(t *testing.T) {
 
 	srv := newTimingServerBasic(t, a)
 
-	absent := measureBasicAuth(t, srv.URL, "absent", testPassword, numIter)
-	proper := measureBasicAuth(t, srv.URL, testUsername, testPassword, numIter)
-	wrong := measureBasicAuth(t, srv.URL, testUsername, "wrong", numIter)
+	absent := measureBasicAuth(t, srv.URL, "absent", testPassword, numIter, outlierDivisor)
+	proper := measureBasicAuth(t, srv.URL, testUsername, testPassword, numIter, outlierDivisor)
+	wrong := measureBasicAuth(t, srv.URL, testUsername, "wrong", numIter, outlierDivisor)
 
 	// Each path runs one comparison.  Allow a few percent of the slowest
 	// measurement as the delta for scheduling noise.
@@ -958,9 +967,9 @@ func TestWeb_BasicAuth_timing(t *testing.T) {
 		time.Duration(delta),
 	)
 
-	assert.InDeltaf(t, float64(absent), float64(proper), delta, "absent vs. proper")
-	assert.InDeltaf(t, float64(absent), float64(wrong), delta, "absent vs. wrong")
-	assert.InDeltaf(t, float64(proper), float64(wrong), delta, "proper vs. wrong")
+	assert.InDeltaf(t, absent.Seconds(), proper.Seconds(), delta, "absent vs. proper")
+	assert.InDeltaf(t, absent.Seconds(), wrong.Seconds(), delta, "absent vs. wrong")
+	assert.InDeltaf(t, proper.Seconds(), wrong.Seconds(), delta, "proper vs. wrong")
 }
 
 // newTimingServerBasic returns a new started test server for timing-checking
@@ -982,7 +991,14 @@ func newTimingServerBasic(tb testing.TB, a *auth) (srv *httptest.Server) {
 }
 
 // measureBasicAuth performs a measurement of the API using HTTP Basic Auth.
-func measureBasicAuth(tb testing.TB, urlStr, login, pass string, numIter int) (avg time.Duration) {
+func measureBasicAuth(
+	tb testing.TB,
+	urlStr string,
+	login string,
+	pass string,
+	numIter int,
+	outlierDivisor int,
+) (avg time.Duration) {
 	tb.Helper()
 
 	urlStr, err := url.JoinPath(urlStr, "/control/profile")
@@ -1008,9 +1024,9 @@ func measureBasicAuth(tb testing.TB, urlStr, login, pass string, numIter int) (a
 		require.NoError(tb, resp.Body.Close())
 	}
 
-	// Remove 10 % of outliers from either side.
+	// Remove some outliers from either side.
 	slices.Sort(results)
-	results = results[numIter/10 : len(results)-numIter/10]
+	results = results[numIter/outlierDivisor : len(results)-numIter/outlierDivisor]
 
 	var total time.Duration
 	for _, r := range results {

@@ -93,7 +93,7 @@ type DefaultSessionStorage struct {
 const dbOpenTimeout = 1 * time.Second
 
 // NewDefaultSessionStorage returns the new properly initialized
-// *DefaultSessionStorage.  s should be closed once it's not necessary anymore.
+// *DefaultSessionStorage.  ds should be closed once it's not necessary anymore.
 func NewDefaultSessionStorage(
 	ctx context.Context,
 	conf *DefaultSessionStorageConfig,

@@ -126,15 +126,24 @@ func (db *DefaultDB) ByLoginPass(
 	login Login,
 	pass string,
 ) (u *User, err error) {
+	var random *User
 	func() {
 		db.mu.Lock()
 		defer db.mu.Unlock()
 
 		u = db.byLogin(login)
+		for _, random = range db.userIDToUser {
+			break
+		}
 	}()
 
 	if u == nil {
-		db.authRandom(ctx, u, pass)
+		if random != nil {
+			// Mitigate timing attacks by authenticating a random user, if there
+			// is one.  If there are no users, the timing attacks don't work,
+			// since the result is always the same.
+			_ = random.Password.Authenticate(ctx, pass)
+		}
 
 		return nil, nil
 	}
@@ -144,25 +153,6 @@ func (db *DefaultDB) ByLoginPass(
 	}
 
 	return u, nil
-}
-
-// authRandom is a helper method for mitigating timing attacks.  If random is
-// not nil, it authenticates it and discards the result.  If random is nil,
-// authRandom chooses a (non-cryptographically) random user and does the same.
-// At least one user must be added to db using [DefaultDB.Create].  db.mu must
-// be locked.
-func (db *DefaultDB) authRandom(ctx context.Context, random *User, pass string) {
-	if random != nil {
-		_ = random.Password.Authenticate(ctx, pass)
-
-		return
-	}
-
-	for _, random = range db.userIDToUser {
-		_ = random.Password.Authenticate(ctx, pass)
-
-		break
-	}
 }
 
 // ByUUID implements the [DB] interface for *DefaultDB.

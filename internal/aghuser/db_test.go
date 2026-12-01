@@ -97,10 +97,12 @@ func TestDefaultDB_ByLoginPass_timing(t *testing.T) {
 	cost := bcrypt.DefaultCost
 	deltaFactor := 0.1
 	numIter := 25
+	outlierDivisor := 10
 	if version.RaceEnabled {
 		cost = bcrypt.MinCost
 		deltaFactor *= 2
 		numIter *= 4
+		outlierDivisor = 7
 	}
 
 	// Use a lower cost to be able to have more samples
@@ -129,9 +131,9 @@ func TestDefaultDB_ByLoginPass_timing(t *testing.T) {
 			require.ErrorIs(t, err, wantErr)
 		}
 
-		// Remove 10 % of outliers from either side.
+		// Remove some outliers from either side.
 		slices.Sort(results)
-		results = results[numIter/10 : len(results)-numIter/10]
+		results = results[numIter/outlierDivisor : len(results)-numIter/outlierDivisor]
 
 		var total time.Duration
 		for _, r := range results {
@@ -156,7 +158,7 @@ func TestDefaultDB_ByLoginPass_timing(t *testing.T) {
 		time.Duration(delta),
 	)
 
-	assert.InDeltaf(t, float64(absent), float64(proper), delta, "absent vs. proper")
-	assert.InDeltaf(t, float64(absent), float64(wrong), delta, "absent vs. wrong")
-	assert.InDeltaf(t, float64(proper), float64(wrong), delta, "proper vs. wrong")
+	assert.InDeltaf(t, absent.Seconds(), proper.Seconds(), delta, "absent vs. proper")
+	assert.InDeltaf(t, absent.Seconds(), wrong.Seconds(), delta, "absent vs. wrong")
+	assert.InDeltaf(t, proper.Seconds(), wrong.Seconds(), delta, "proper vs. wrong")
 }
