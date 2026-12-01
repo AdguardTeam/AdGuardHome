@@ -58,7 +58,7 @@ func (nb *NullBool) UnmarshalJSON(b []byte) (err error) {
 	} else if bytes.Equal(b, []byte("false")) {
 		*nb = NBFalse
 	} else {
-		return fmt.Errorf("unmarshalling json data into aghalg.NullBool: bad value %q", b)
+		return fmt.Errorf("unmarshaling json data into aghalg.NullBool: bad value %q", b)
 	}
 
 	return nil

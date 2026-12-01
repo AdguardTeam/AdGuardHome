@@ -35,6 +35,12 @@ NOTE: Add new changes BELOW THIS COMMENT.
 
 ### Fixed
 
+- Interactive cards in the new web interface becoming unreachable when the pointer crossed the gap between a row and its card ([#8779]).
+
+- The query log search in the new web interface being reset to a lone quote by a stale response ([#8776]).
+
+- DNS rewrites to the same domain being rejected by the new web interface ([#8775]).
+
 - DHCP static lease hostnames with multiple labels being rejected by the new web interface ([#8786]).
 
 - The per-row switch in *DNS rewrites* toggling the first row when two rewrites share a domain ([#8791]).
@@ -44,6 +50,8 @@ NOTE: Add new changes BELOW THIS COMMENT.
 - The *query log* and *statistics* exclusion switches being unreachable in a client's settings while *Use global settings* was enabled ([#8774]).
 
 - Query log error on shutdown ([#8770]).
+
+- Rapid changes to global blocked services in the new web interface silently overwriting each other ([#8769]).
 
 - The selected filter chips in the new web interface being hard to tell apart from the unselected ones ([#8745]).
 
@@ -84,8 +92,12 @@ NOTE: Add new changes BELOW THIS COMMENT.
 [#8748]:       https://github.com/AdguardTeam/AdGuardHome/issues/8748
 [#8754]:       https://github.com/AdguardTeam/AdGuardHome/issues/8754
 [#8763]:       https://github.com/AdguardTeam/AdGuardHome/issues/8763
+[#8769]:       https://github.com/AdguardTeam/AdGuardHome/issues/8769
 [#8770]:       https://github.com/AdguardTeam/AdGuardHome/issues/8770
 [#8774]:       https://github.com/AdguardTeam/AdGuardHome/issues/8774
+[#8775]:       https://github.com/AdguardTeam/AdGuardHome/issues/8775
+[#8776]:       https://github.com/AdguardTeam/AdGuardHome/issues/8776
+[#8779]:       https://github.com/AdguardTeam/AdGuardHome/issues/8779
 [#8786]:       https://github.com/AdguardTeam/AdGuardHome/issues/8786
 [#8791]:       https://github.com/AdguardTeam/AdGuardHome/issues/8791
 

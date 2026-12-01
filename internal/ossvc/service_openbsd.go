@@ -314,7 +314,7 @@ func (s *openbsdRunComService) Run() (err error) {
 func (s *openbsdRunComService) runCom(cmd string) (out string, err error) {
 	var scriptPath string
 	if scriptPath, err = s.scriptPath(); err != nil {
-		// Don't wrap the error because it is informative as is.
+		// Don't wrap the error, because it's informative enough as is.
 		return "", err
 	}
 
@@ -376,7 +376,7 @@ func (s *openbsdRunComService) Stop() (err error) {
 // Restart implements the [service.Service] interface for *openbsdRunComService.
 func (s *openbsdRunComService) Restart() (err error) {
 	if err = s.Stop(); err != nil {
-		// Don't wrap the error because it is informative as is.
+		// Don't wrap the error, because it's informative enough as is.
 		return err
 	}
 
