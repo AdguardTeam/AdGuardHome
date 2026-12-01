@@ -77,8 +77,6 @@ func (conf *Config) Validate() (err error) {
 
 // validateInterfaces appends the validation errors for the interface
 // configurations within conf.
-//
-// TODO(e.burkov):  !! Reduce cognitive complexity.
 func (conf *Config) validateInterfaces(orig []error) (errs []error) {
 	errs = orig
 
@@ -93,17 +91,9 @@ func (conf *Config) validateInterfaces(orig []error) (errs []error) {
 
 	for _, name := range slices.Sorted(maps.Keys(conf.Interfaces)) {
 		ifaceConf := conf.Interfaces[name]
-		confName := fmt.Sprintf("conf.Interfaces: %q", name)
 
-		// TODO(e.burkov):  Consider improving interface name validation.
-		if name == "" {
-			errs = append(errs, fmt.Errorf("%s: %w", confName, errors.ErrEmptyValue))
-
-			continue
-		}
-
-		if err := ifaceConf.Validate(); err != nil {
-			errs = append(errs, fmt.Errorf("%q: %w", confName, err))
+		if err := validateNamedInterface(name, ifaceConf); err != nil {
+			errs = append(errs, fmt.Errorf("conf.Interfaces: %q: %w", name, err))
 
 			continue
 		}
@@ -126,12 +116,29 @@ func (conf *Config) validateInterfaces(orig []error) (errs []error) {
 	return conf.validateOverlaps(errs, enabledNames4, enabledNames6)
 }
 
+// validateNamedInterface checks the validity of a single interface
+// configuration along with its name.
+func validateNamedInterface(name string, ifaceConf *InterfaceConfig) (err error) {
+	// TODO(e.burkov):  Consider improving interface name validation.
+	if name == "" {
+		return errors.ErrEmptyValue
+	}
+
+	err = ifaceConf.Validate()
+	if err != nil {
+		// Don't wrap the error, because it's wrapped by the caller.
+		return err
+	}
+
+	return nil
+}
+
 // InterfaceConfig is the configuration of a single DHCP interface.
 type InterfaceConfig struct {
-	// IPv4 is the configuration of DHCP protocol for IPv4.
+	// IPv4 is the configuration of DHCP protocol for IPv4 address family.
 	IPv4 *IPv4Config
 
-	// IPv6 is the configuration of DHCP protocol for IPv6.
+	// IPv6 is the configuration of DHCP protocol for IPv6 address family.
 	IPv6 *IPv6Config
 }
 
@@ -157,36 +164,53 @@ func (ic *InterfaceConfig) Validate() (err error) {
 }
 
 // validateOverlaps returns errors for overlapping address ranges of the
-// configured interfaces.
-//
-// TODO(e.burkov):  !! Reduce cognitive complexity.
+// configured interfaces.  names4 and names6 must only contain names of valid
+// and enabled interfaces.
 func (conf *Config) validateOverlaps(orig []error, names4, names6 []string) (errs []error) {
 	errs = orig
 
 	for i, nameA := range names4 {
-		ifaceA := conf.Interfaces[nameA]
-
 		for _, nameB := range names4[i+1:] {
-			ifaceB := conf.Interfaces[nameB]
-
-			if overlaps4(ifaceA.IPv4, ifaceB.IPv4) {
-				err := fmt.Errorf("conf.Interfaces: %q: ipv4 range overlaps with %q", nameB, nameA)
-				errs = append(errs, err)
-			}
+			errs = conf.validateOverlap4(errs, nameA, nameB)
 		}
 	}
 
 	for i, nameA := range names6 {
-		ifaceA := conf.Interfaces[nameA]
-
 		for _, nameB := range names6[i+1:] {
-			ifaceB := conf.Interfaces[nameB]
-
-			if overlaps6(ifaceA.IPv6, ifaceB.IPv6) {
-				err := fmt.Errorf("conf.Interfaces: %q: ipv6 range overlaps with %q", nameB, nameA)
-				errs = append(errs, err)
-			}
+			errs = conf.validateOverlap6(errs, nameA, nameB)
 		}
+	}
+
+	return errs
+}
+
+// validateOverlap4 checks if the IPv4 ranges of two interfaces overlap and
+// appends an error if they do.  nameA and nameB must be names of valid and
+// enabled interfaces.
+func (conf *Config) validateOverlap4(orig []error, nameA, nameB string) (errs []error) {
+	errs = orig
+
+	ifaceA, ifaceB := conf.Interfaces[nameA], conf.Interfaces[nameB]
+
+	if overlaps4(ifaceA.IPv4, ifaceB.IPv4) {
+		err := fmt.Errorf("conf.Interfaces: %q: ipv4 range overlaps with %q", nameB, nameA)
+		errs = append(errs, err)
+	}
+
+	return errs
+}
+
+// validateOverlap6 checks if the IPv6 ranges of two interfaces overlap and
+// appends an error if they do.  nameA and nameB must be names of valid and
+// enabled interfaces.
+func (conf *Config) validateOverlap6(orig []error, nameA, nameB string) (errs []error) {
+	errs = orig
+
+	ifaceA, ifaceB := conf.Interfaces[nameA], conf.Interfaces[nameB]
+
+	if overlaps6(ifaceA.IPv6, ifaceB.IPv6) {
+		err := fmt.Errorf("conf.Interfaces: %q: ipv6 range overlaps with %q", nameB, nameA)
+		errs = append(errs, err)
 	}
 
 	return errs
@@ -202,7 +226,8 @@ func (ic *InterfaceConfig) isIPv6Enabled() (ok bool) {
 	return ic != nil && ic.IPv6 != nil && ic.IPv6.Enabled
 }
 
-// overlaps4 returns true if the IPv4 ranges of the two interfaces overlap.
+// overlaps4 returns true if the IPv4 ranges of the two interfaces overlap.  a
+// and b must be valid IPv4 configurations.
 func overlaps4(a, b *IPv4Config) (ok bool) {
 	switch {
 	case
@@ -216,7 +241,8 @@ func overlaps4(a, b *IPv4Config) (ok bool) {
 	}
 }
 
-// overlaps6 returns true if the IPv6 ranges of the two interfaces overlap.
+// overlaps6 returns true if the IPv6 ranges of the two interfaces overlap.  a
+// and b must be valid IPv6 configurations.
 func overlaps6(a, b *IPv6Config) (ok bool) {
 	switch {
 	case
