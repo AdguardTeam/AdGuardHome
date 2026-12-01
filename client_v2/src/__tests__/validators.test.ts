@@ -25,12 +25,18 @@ describe('validateHostname', () => {
         expect(validateHostname('')).toBeUndefined();
     });
 
-    it.each(['my-router', 'test.server', 'router.home.lan', '1-2.example'])(
+    it.each(['my-router', 'test.server', 'router.home.lan', '1-2.example', 'MyRouter.Home.LAN'])(
         'accepts the multi-label hostname %s',
         (value) => {
             expect(validateHostname(value)).toBeUndefined();
         },
     );
+
+    // The backend punycodes such a name before storing it; the form has no IDN
+    // conversion, so it rejects it instead of submitting a punycoded label.
+    it('rejects an internationalized hostname instead of punycoding it', () => {
+        expect(validateHostname('роутер.local')).toBe(copy('form_error_hostname_format'));
+    });
 
     it.each([
         '-host',
@@ -64,6 +70,10 @@ describe('validateHostnameNotDuplicate', () => {
 
     it('excludes the lease being edited', () => {
         expect(validateHostnameNotDuplicate(leases, 'router')('router')).toBeUndefined();
+    });
+
+    it('excludes the lease being edited when only the case changed', () => {
+        expect(validateHostnameNotDuplicate(leases, 'router')('Router')).toBeUndefined();
     });
 
     it('accepts a new hostname', () => {

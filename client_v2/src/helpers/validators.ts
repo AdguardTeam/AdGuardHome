@@ -7,6 +7,7 @@ import {
     R_URL_REQUIRES_PROTOCOL,
     UNSAFE_PORTS,
     R_CLIENT_ID,
+    R_HOSTNAME_LABEL,
     R_DOMAIN,
     MAX_PASSWORD_LENGTH,
     MIN_PASSWORD_LENGTH,
@@ -680,12 +681,15 @@ const R_ALL_DIGITS = /^[0-9]+$/;
 /**
  * Validates a hostname format.  Empty values are considered valid.
  *
- * Mirrors the backend's `netutil.ValidateHostname`: every dot-separated label
- * must be a valid hostname label, and the last label must contain at least one
- * non-digit.
+ * Follows the backend's `netutil.ValidateHostname`: the value is lowercased
+ * first, as the backend's `normalizeHostname` does, then every dot-separated
+ * label must be a valid hostname label and the last label must contain at
+ * least one non-digit.  Internationalized names are rejected, since the
+ * backend punycodes them and this form does no IDN conversion.
  *
  * @example validateHostname("my-router")          // undefined (valid)
  * @example validateHostname("test.server")        // undefined (valid)
+ * @example validateHostname("MyRouter.Home")      // undefined (valid)
  * @example validateHostname("")                   // undefined (empty = valid)
  * @example validateHostname("123")                // "Use numbers …" (all-numeric last label)
  * @example validateHostname("-")                  // "Use numbers …" (only hyphens)
@@ -700,10 +704,10 @@ export const validateHostname = (value?: string): ValidationResult => {
         return intl.getMessage('form_error_hostname_length', { max: MAX_HOSTNAME_LENGTH });
     }
 
-    const labels = value.split('.');
+    const labels = value.toLowerCase().split('.');
     const lastLabel = labels[labels.length - 1];
 
-    if (!labels.every((label) => R_CLIENT_ID.test(label)) || R_ALL_DIGITS.test(lastLabel)) {
+    if (!labels.every((label) => R_HOSTNAME_LABEL.test(label)) || R_ALL_DIGITS.test(lastLabel)) {
         return intl.getMessage('form_error_hostname_format');
     }
 
@@ -785,7 +789,7 @@ export const validateHostnameNotDuplicate =
     (value) => {
         if (
             value &&
-            value !== editHostname &&
+            value.toLowerCase() !== editHostname?.toLowerCase() &&
             existingLeases.some(
                 (lease) => lease.hostname && lease.hostname.toLowerCase() === value.toLowerCase(),
             )
