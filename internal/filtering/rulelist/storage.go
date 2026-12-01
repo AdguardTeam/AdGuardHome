@@ -8,6 +8,7 @@ import (
 	"sync"
 
 	"github.com/AdguardTeam/golibs/errors"
+	"github.com/AdguardTeam/urlfilter"
 	"github.com/c2h5oh/datasize"
 )
 
@@ -94,6 +95,24 @@ func NewStorage(c *StorageConfig) (s *Storage, err error) {
 	}, nil
 }
 
+// FilterRequest returns the result of filtering req using the allowlist, the
+// custom rules, and the blocklist.  req must not be nil.
+func (s *Storage) FilterRequest(
+	req *urlfilter.DNSRequest,
+) (res *urlfilter.DNSResult, matched bool) {
+	if res, matched = s.allow.FilterRequest(req); matched {
+		return res, true
+	}
+
+	if res, matched = s.custom.FilterRequest(req); matched {
+		return res, true
+	}
+
+	// Return the blocklist result even if it has not matched, so that DNS
+	// rewrites are taken into account.
+	return s.block.FilterRequest(req)
+}
+
 // Close closes the underlying rule-list engines.
 func (s *Storage) Close() (err error) {
 	s.refreshMu.Lock()
@@ -131,19 +150,19 @@ func (s *Storage) Refresh(ctx context.Context) (err error) {
 }
 
 // LoadFromCache loads the rule lists from their cache files and updates the
-// engines.
-func (s *Storage) LoadFromCache(ctx context.Context) (err error) {
+// engines.  returns true if at least one rule list has been loaded.
+func (s *Storage) LoadFromCache(ctx context.Context) (ok bool, err error) {
 	s.refreshMu.Lock()
 	defer s.refreshMu.Unlock()
 
 	if s.closed {
 		// The storage has already been closed, so there is nothing to load.
-		return nil
+		return false, nil
 	}
 
+	aOk, aErr := s.allow.loadFromCache(ctx, s.parseBuf, s.cacheDir)
+	bOk, bErr := s.block.loadFromCache(ctx, s.parseBuf, s.cacheDir)
+
 	// Don't wrap the errors since they are informative enough as is.
-	return errors.Join(
-		s.allow.loadFromCache(ctx, s.parseBuf, s.cacheDir),
-		s.block.loadFromCache(ctx, s.parseBuf, s.cacheDir),
-	)
+	return aOk || bOk, errors.Join(aErr, bErr)
 }

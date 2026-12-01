@@ -266,6 +266,7 @@ type DNSFilter struct {
 	// bufPool is a pool of buffers used for filtering-rule list parsing.
 	bufPool *syncutil.Pool[[]byte]
 
+	// TODO(d.kolyshev): !! Remove legacy filtering engines.
 	rulesStorage    *filterlist.RuleStorage
 	filteringEngine *urlfilter.DNSEngine
 
@@ -273,8 +274,6 @@ type DNSFilter struct {
 	filteringEngineAllow *urlfilter.DNSEngine
 
 	// storage is the rule-list storage built from the filters.
-	//
-	// TODO(d.kolyshev): !! Use it for matching, remove legacy engines above.
 	storage *rulelist.Storage
 
 	// storageWorker is the rule-list storage update worker, if it has been
@@ -826,35 +825,6 @@ func hostRulesToRules(netRules []*rules.HostRule) (res []rules.Rule) {
 	return res
 }
 
-// matchHostProcessAllowList processes the allowlist logic of host matching.
-func (d *DNSFilter) matchHostProcessAllowList(
-	ctx context.Context,
-	host string,
-	dnsres *urlfilter.DNSResult,
-) (res Result, err error) {
-	var matchedRules []rules.Rule
-	if dnsres.NetworkRule != nil {
-		matchedRules = []rules.Rule{dnsres.NetworkRule}
-	} else if len(dnsres.HostRulesV4) > 0 {
-		matchedRules = hostRulesToRules(dnsres.HostRulesV4)
-	} else if len(dnsres.HostRulesV6) > 0 {
-		matchedRules = hostRulesToRules(dnsres.HostRulesV6)
-	}
-
-	if len(matchedRules) == 0 {
-		return Result{}, fmt.Errorf("invalid dns result: rules are empty")
-	}
-
-	d.logger.DebugContext(
-		ctx,
-		"allowlist rules for host",
-		"host", host,
-		"rules", matchedRules,
-	)
-
-	return makeResult(matchedRules, NotFilteredAllowList), nil
-}
-
 // matchHostProcessDNSResult processes the matched DNS filtering result.
 func (d *DNSFilter) matchHostProcessDNSResult(
 	qtype uint16,
@@ -936,41 +906,24 @@ func (d *DNSFilter) matchHost(
 		DNSType:           rrtype,
 	}
 
-	// TODO(d.kolyshev): !! Match using d.storage.
-	d.engineLock.RLock()
-	// Keep in mind that this lock must be held no just when calling Match() but
-	// also while using the rules returned by it.
-	//
-	// TODO(e.burkov):  Inspect if the above is true.
-	defer d.engineLock.RUnlock()
+	strg := d.storage
+	if strg == nil {
+		return Result{}, nil
+	}
 
-	if setts.ProtectionEnabled && d.filteringEngineAllow != nil {
-		dnsres, ok := d.filteringEngineAllow.MatchRequest(ufReq)
-		if ok {
-			return d.matchHostProcessAllowList(ctx, host, dnsres)
+	dnsRes, matched := strg.FilterRequest(ufReq)
+	if dnsRes != nil {
+		rwRes := d.processDNSResultRewrites(dnsRes, host)
+		if rwRes.Reason != NotFilteredNotFound {
+			return rwRes, nil
 		}
 	}
 
-	if d.filteringEngine == nil {
+	if !matched || !setts.ProtectionEnabled {
 		return Result{}, nil
 	}
 
-	dnsres, matchedEngine := d.filteringEngine.MatchRequest(ufReq)
-
-	// Check DNS rewrites first, because the API there is a bit awkward.
-	dnsRWRes := d.processDNSResultRewrites(dnsres, host)
-	if dnsRWRes.Reason != NotFilteredNotFound {
-		return dnsRWRes, nil
-	} else if !matchedEngine {
-		return Result{}, nil
-	}
-
-	if !setts.ProtectionEnabled {
-		// Don't check non-dnsrewrite filtering results.
-		return Result{}, nil
-	}
-
-	res = d.matchHostProcessDNSResult(rrtype, dnsres)
+	res = d.matchHostProcessDNSResult(rrtype, dnsRes)
 	for _, r := range res.Rules {
 		d.logger.DebugContext(
 			ctx,
@@ -1121,11 +1074,20 @@ func (d *DNSFilter) initFilteringStorage(ctx context.Context) (s *rulelist.Stora
 		return nil, fmt.Errorf("creating rule-list storage: %w", err)
 	}
 
-	err = storage.LoadFromCache(ctx)
+	ok, err := storage.LoadFromCache(ctx)
 	if err != nil {
 		d.logger.ErrorContext(ctx, "loading rule-list storage from cache", slogutil.KeyError, err)
 
 		return nil, err
+	}
+
+	// Populate the storage from the network only when it has not been loaded
+	// from cache.
+	if !ok {
+		err = storage.Refresh(ctx)
+		if err != nil {
+			d.logger.ErrorContext(ctx, "refreshing rule-list storage", slogutil.KeyError, err)
+		}
 	}
 
 	return storage, nil
