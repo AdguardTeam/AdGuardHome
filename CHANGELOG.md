@@ -42,6 +42,14 @@ See also the [v1.0.1 GitHub milestone][ms-v1.0.1].
 
 ### Fixed
 
+- Interactive cards in the new web interface becoming unreachable when the pointer crossed the gap between a row and its card ([#8779]).
+
+- The query log search in the new web interface being reset to a lone quote by a stale response ([#8776]).
+
+- DNS rewrites to the same domain being rejected by the new web interface ([#8775]).
+
+- Rapid changes to global blocked services in the new web interface silently overwriting each other ([#8769]).
+
 - Query log error on shutdown ([#8770]).
 
 - The selected filter chips in the new web interface being hard to tell apart from the unselected ones ([#8745]).
@@ -82,7 +90,11 @@ See also the [v1.0.1 GitHub milestone][ms-v1.0.1].
 [#8748]:     https://github.com/AdguardTeam/AdGuardHome/issues/8748
 [#8754]:     https://github.com/AdguardTeam/AdGuardHome/issues/8754
 [#8763]:     https://github.com/AdguardTeam/AdGuardHome/issues/8763
+[#8769]:     https://github.com/AdguardTeam/AdGuardHome/issues/8769
 [#8770]:     https://github.com/AdguardTeam/AdGuardHome/issues/8770
+[#8775]:     https://github.com/AdguardTeam/AdGuardHome/issues/8775
+[#8776]:     https://github.com/AdguardTeam/AdGuardHome/issues/8776
+[#8779]:     https://github.com/AdguardTeam/AdGuardHome/issues/8779
 [ms-v1.0.1]: https://github.com/AdguardTeam/AdGuardHome/milestone/117?closed=1
 
 ## [v1.0.0] - 2026-11-19
