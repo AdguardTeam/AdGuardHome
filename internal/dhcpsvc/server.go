@@ -116,15 +116,11 @@ func (srv *DHCPServer) newInterfaces(
 
 	for _, name := range slices.Sorted(maps.Keys(ifaces)) {
 		iface := ifaces[name]
-		ifaceLogger := baseLogger.With(keyInterface, name)
+		v4Logger := baseLogger.With(keyInterface, name, keyFamily, netutil.AddrFamilyIPv4)
+		v6Logger := baseLogger.With(keyInterface, name, keyFamily, netutil.AddrFamilyIPv6)
 
 		var iface4 *dhcpInterfaceV4
-		iface4, err = srv.newDHCPInterfaceV4(
-			ctx,
-			ifaceLogger.With(keyFamily, netutil.AddrFamilyIPv4),
-			name,
-			iface.IPv4,
-		)
+		iface4, err = srv.newDHCPInterfaceV4(ctx, v4Logger, name, iface.IPv4)
 		if err != nil {
 			return nil, nil, fmt.Errorf("ipv4: %w", err)
 		}
@@ -134,12 +130,7 @@ func (srv *DHCPServer) newInterfaces(
 		}
 
 		var iface6 *dhcpInterfaceV6
-		iface6, err = srv.newDHCPInterfaceV6(
-			ctx,
-			ifaceLogger.With(keyFamily, netutil.AddrFamilyIPv6),
-			name,
-			iface.IPv6,
-		)
+		iface6, err = srv.newDHCPInterfaceV6(ctx, v6Logger, name, iface.IPv6)
 		if err != nil {
 			return nil, nil, fmt.Errorf("ipv6: %w", err)
 		}

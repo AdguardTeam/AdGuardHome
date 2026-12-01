@@ -274,7 +274,7 @@ func TestIPv6Config_Validate(t *testing.T) {
 func TestConfig_Validate(t *testing.T) {
 	t.Parallel()
 
-	valid := &dhcpsvc.Config{
+	confValid := &dhcpsvc.Config{
 		AddressChecker:       dhcpsvc.EmptyAddressChecker{},
 		Interfaces:           testInterfaceConf,
 		NetworkDeviceManager: dhcpsvc.EmptyNetworkDeviceManager{},
@@ -282,6 +282,56 @@ func TestConfig_Validate(t *testing.T) {
 		LocalDomainName:      testLocalTLD,
 		Database:             dhcpsvc.EmptyDatabase{},
 		Enabled:              true,
+	}
+
+	confV4Only := *confValid
+	confV4Only.Interfaces = map[string]*dhcpsvc.InterfaceConfig{
+		testIfaceName: {IPv4: testIPv4Conf},
+	}
+
+	confV6Only := *confValid
+	confV6Only.Interfaces = map[string]*dhcpsvc.InterfaceConfig{
+		testIfaceName: {IPv6: testIPv6Conf},
+	}
+
+	confDisabled := *confValid
+	confDisabled.Interfaces = map[string]*dhcpsvc.InterfaceConfig{
+		testIfaceName: {
+			IPv4: disabledIPv4Conf,
+			IPv6: disabledIPv6Conf,
+		},
+	}
+
+	confEmptyName := *confValid
+	confEmptyName.Interfaces = map[string]*dhcpsvc.InterfaceConfig{
+		"":            {IPv4: testIPv4Conf},
+		testIfaceName: {IPv4: testIPv4Conf},
+	}
+
+	confOverlapping4 := *confValid
+	ifaceConfOverlap4 := *testIPv4Conf
+	ifaceConfOverlap4.RangeEnd = testIPv4Conf.RangeEnd.Next()
+	confOverlapping4.Interfaces = map[string]*dhcpsvc.InterfaceConfig{
+		"iface0": {IPv4: testIPv4Conf},
+		"iface1": {IPv4: &ifaceConfOverlap4},
+	}
+
+	confNonOverlapping4 := *confValid
+	ifaceConfNonOverlap4 := *testIPv4Conf
+	ifaceConfNonOverlap4.RangeStart = netip.MustParseAddr("192.0.2.20")
+	ifaceConfNonOverlap4.RangeEnd = netip.MustParseAddr("192.0.2.30")
+	confNonOverlapping4.Interfaces = map[string]*dhcpsvc.InterfaceConfig{
+		"iface0": {IPv4: testIPv4Conf},
+		"iface1": {IPv4: &ifaceConfNonOverlap4},
+	}
+
+	ifaceConfOverlap6 := *testIPv6Conf
+	ifaceConfOverlap6.RangeStart = netip.MustParseAddr("2001:db8::80")
+
+	confOverlapping6 := *confValid
+	confOverlapping6.Interfaces = map[string]*dhcpsvc.InterfaceConfig{
+		"iface0": {IPv6: testIPv6Conf},
+		"iface1": {IPv6: &ifaceConfOverlap6},
 	}
 
 	testCases := []struct {
@@ -298,66 +348,94 @@ func TestConfig_Validate(t *testing.T) {
 		wantErrMsg: "no value",
 	}, {
 		name:       "valid",
-		conf:       valid,
+		conf:       confValid,
 		wantErrMsg: "",
+	}, {
+		name:       "v4_only",
+		conf:       &confV4Only,
+		wantErrMsg: "",
+	}, {
+		name:       "v6_only",
+		conf:       &confV6Only,
+		wantErrMsg: "",
+	}, {
+		name:       "both_disabled",
+		conf:       &confDisabled,
+		wantErrMsg: "conf.Interfaces: no enabled interfaces",
+	}, {
+		name:       "empty_name",
+		conf:       &confEmptyName,
+		wantErrMsg: `conf.Interfaces: "": empty value`,
+	}, {
+		name:       "overlapping_ipv4",
+		conf:       &confOverlapping4,
+		wantErrMsg: `conf.Interfaces: "iface1": ipv4 range overlaps with "iface0"`,
+	}, {
+		name:       "non_overlapping_ipv4",
+		conf:       &confNonOverlapping4,
+		wantErrMsg: "",
+	}, {
+		name:       "overlapping_ipv6",
+		conf:       &confOverlapping6,
+		wantErrMsg: `conf.Interfaces: "iface1": ipv6 range overlaps with "iface0"`,
 	}, {
 		name: "bad_db_filepath",
 		conf: &dhcpsvc.Config{
-			AddressChecker:       valid.AddressChecker,
-			Interfaces:           valid.Interfaces,
-			NetworkDeviceManager: valid.NetworkDeviceManager,
-			Logger:               valid.Logger,
-			LocalDomainName:      valid.LocalDomainName,
+			AddressChecker:       confValid.AddressChecker,
+			Interfaces:           confValid.Interfaces,
+			NetworkDeviceManager: confValid.NetworkDeviceManager,
+			Logger:               confValid.Logger,
+			LocalDomainName:      confValid.LocalDomainName,
 			Database:             nil,
-			Enabled:              valid.Enabled,
+			Enabled:              confValid.Enabled,
 		},
 		wantErrMsg: "conf.Database: no value",
 	}, {
 		name: "no_interfaces",
 		conf: &dhcpsvc.Config{
-			AddressChecker:       valid.AddressChecker,
+			AddressChecker:       confValid.AddressChecker,
 			Interfaces:           nil,
-			NetworkDeviceManager: valid.NetworkDeviceManager,
-			Logger:               valid.Logger,
-			LocalDomainName:      valid.LocalDomainName,
-			Database:             valid.Database,
-			Enabled:              valid.Enabled,
+			NetworkDeviceManager: confValid.NetworkDeviceManager,
+			Logger:               confValid.Logger,
+			LocalDomainName:      confValid.LocalDomainName,
+			Database:             confValid.Database,
+			Enabled:              confValid.Enabled,
 		},
 		wantErrMsg: "conf.Interfaces: empty value",
 	}, {
 		name: "nil_network_manager",
 		conf: &dhcpsvc.Config{
-			AddressChecker:       valid.AddressChecker,
-			Interfaces:           valid.Interfaces,
+			AddressChecker:       confValid.AddressChecker,
+			Interfaces:           confValid.Interfaces,
 			NetworkDeviceManager: nil,
-			Logger:               valid.Logger,
-			LocalDomainName:      valid.LocalDomainName,
-			Database:             valid.Database,
-			Enabled:              valid.Enabled,
+			Logger:               confValid.Logger,
+			LocalDomainName:      confValid.LocalDomainName,
+			Database:             confValid.Database,
+			Enabled:              confValid.Enabled,
 		},
 		wantErrMsg: "conf.NetworkDeviceManager: no value",
 	}, {
 		name: "no_logger",
 		conf: &dhcpsvc.Config{
-			AddressChecker:       valid.AddressChecker,
-			Interfaces:           valid.Interfaces,
-			NetworkDeviceManager: valid.NetworkDeviceManager,
+			AddressChecker:       confValid.AddressChecker,
+			Interfaces:           confValid.Interfaces,
+			NetworkDeviceManager: confValid.NetworkDeviceManager,
 			Logger:               nil,
-			LocalDomainName:      valid.LocalDomainName,
-			Database:             valid.Database,
-			Enabled:              valid.Enabled,
+			LocalDomainName:      confValid.LocalDomainName,
+			Database:             confValid.Database,
+			Enabled:              confValid.Enabled,
 		},
 		wantErrMsg: "conf.Logger: no value",
 	}, {
 		name: "nil_address_checker",
 		conf: &dhcpsvc.Config{
 			AddressChecker:       nil,
-			Interfaces:           valid.Interfaces,
-			NetworkDeviceManager: valid.NetworkDeviceManager,
-			Logger:               valid.Logger,
-			LocalDomainName:      valid.LocalDomainName,
-			Database:             valid.Database,
-			Enabled:              valid.Enabled,
+			Interfaces:           confValid.Interfaces,
+			NetworkDeviceManager: confValid.NetworkDeviceManager,
+			Logger:               confValid.Logger,
+			LocalDomainName:      confValid.LocalDomainName,
+			Database:             confValid.Database,
+			Enabled:              confValid.Enabled,
 		},
 		wantErrMsg: "conf.AddressChecker: no value",
 	}}

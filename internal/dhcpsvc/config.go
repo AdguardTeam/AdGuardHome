@@ -45,6 +45,10 @@ type Config struct {
 // type check
 var _ validate.Interface = (*Config)(nil)
 
+// errAllInterfacesDisabled is returned when no interfaces are enabled within
+// the configuration of an enabled DHCP service.
+const errAllInterfacesDisabled errors.Error = "no enabled interfaces"
+
 // Validate implements the [validate.Interface] for *Config.
 func (conf *Config) Validate() (err error) {
 	switch {
@@ -66,19 +70,60 @@ func (conf *Config) Validate() (err error) {
 		errs = append(errs, fmt.Errorf("conf.LocalDomainName: %w", err))
 	}
 
-	if len(conf.Interfaces) == 0 {
-		err = fmt.Errorf("conf.Interfaces: %w", errors.ErrEmptyValue)
-		errs = append(errs, err)
-
-		return errors.Join(errs...)
-	}
-
-	for _, iface := range slices.Sorted(maps.Keys(conf.Interfaces)) {
-		ifaceConf := conf.Interfaces[iface]
-		errs = validate.Append(errs, "conf.Interfaces."+iface, ifaceConf)
-	}
+	errs = conf.validateInterfaces(errs)
 
 	return errors.Join(errs...)
+}
+
+// validateInterfaces appends the validation errors for the interface
+// configurations within conf.
+//
+// TODO(e.burkov):  !! Reduce cognitive complexity.
+func (conf *Config) validateInterfaces(orig []error) (errs []error) {
+	errs = orig
+
+	if len(conf.Interfaces) == 0 {
+		err := fmt.Errorf("conf.Interfaces: %w", errors.ErrEmptyValue)
+		errs = append(errs, err)
+
+		return errs
+	}
+
+	var enabledNames4, enabledNames6 []string
+
+	for _, name := range slices.Sorted(maps.Keys(conf.Interfaces)) {
+		ifaceConf := conf.Interfaces[name]
+		confName := fmt.Sprintf("conf.Interfaces: %q", name)
+
+		// TODO(e.burkov):  Consider improving interface name validation.
+		if name == "" {
+			errs = append(errs, fmt.Errorf("%s: %w", confName, errors.ErrEmptyValue))
+
+			continue
+		}
+
+		if err := ifaceConf.Validate(); err != nil {
+			errs = append(errs, fmt.Errorf("%q: %w", confName, err))
+
+			continue
+		}
+
+		if ifaceConf.isIPv4Enabled() {
+			enabledNames4 = append(enabledNames4, name)
+		}
+
+		if ifaceConf.isIPv6Enabled() {
+			enabledNames6 = append(enabledNames6, name)
+		}
+	}
+
+	if len(enabledNames4) == 0 && len(enabledNames6) == 0 {
+		errs = append(errs, fmt.Errorf("conf.Interfaces: %w", errAllInterfacesDisabled))
+
+		return errs
+	}
+
+	return conf.validateOverlaps(errs, enabledNames4, enabledNames6)
 }
 
 // InterfaceConfig is the configuration of a single DHCP interface.
@@ -99,12 +144,90 @@ func (ic *InterfaceConfig) Validate() (err error) {
 		return errors.ErrNoValue
 	}
 
-	errs := []error{
-		errors.Annotate(ic.IPv4.Validate(), "ipv4: %w"),
-		errors.Annotate(ic.IPv6.Validate(), "ipv6: %w"),
+	var errs []error
+	if ic.IPv4 != nil {
+		errs = append(errs, errors.Annotate(ic.IPv4.Validate(), "ipv4: %w"))
+	}
+
+	if ic.IPv6 != nil {
+		errs = append(errs, errors.Annotate(ic.IPv6.Validate(), "ipv6: %w"))
 	}
 
 	return errors.Join(errs...)
+}
+
+// validateOverlaps returns errors for overlapping address ranges of the
+// configured interfaces.
+//
+// TODO(e.burkov):  !! Reduce cognitive complexity.
+func (conf *Config) validateOverlaps(orig []error, names4, names6 []string) (errs []error) {
+	errs = orig
+
+	for i, nameA := range names4 {
+		ifaceA := conf.Interfaces[nameA]
+
+		for _, nameB := range names4[i+1:] {
+			ifaceB := conf.Interfaces[nameB]
+
+			if overlaps4(ifaceA.IPv4, ifaceB.IPv4) {
+				err := fmt.Errorf("conf.Interfaces: %q: ipv4 range overlaps with %q", nameB, nameA)
+				errs = append(errs, err)
+			}
+		}
+	}
+
+	for i, nameA := range names6 {
+		ifaceA := conf.Interfaces[nameA]
+
+		for _, nameB := range names6[i+1:] {
+			ifaceB := conf.Interfaces[nameB]
+
+			if overlaps6(ifaceA.IPv6, ifaceB.IPv6) {
+				err := fmt.Errorf("conf.Interfaces: %q: ipv6 range overlaps with %q", nameB, nameA)
+				errs = append(errs, err)
+			}
+		}
+	}
+
+	return errs
+}
+
+// isIPv4Enabled returns true if the IPv4 configuration of ic is enabled.
+func (ic *InterfaceConfig) isIPv4Enabled() (ok bool) {
+	return ic != nil && ic.IPv4 != nil && ic.IPv4.Enabled
+}
+
+// isIPv6Enabled returns true if the IPv6 configuration of ic is enabled.
+func (ic *InterfaceConfig) isIPv6Enabled() (ok bool) {
+	return ic != nil && ic.IPv6 != nil && ic.IPv6.Enabled
+}
+
+// overlaps4 returns true if the IPv4 ranges of the two interfaces overlap.
+func overlaps4(a, b *IPv4Config) (ok bool) {
+	switch {
+	case
+		!a.RangeStart.Is4(),
+		!a.RangeEnd.Is4(),
+		!b.RangeStart.Is4(),
+		!b.RangeEnd.Is4():
+		return false
+	default:
+		return a.RangeStart.Compare(b.RangeEnd) <= 0 && b.RangeStart.Compare(a.RangeEnd) <= 0
+	}
+}
+
+// overlaps6 returns true if the IPv6 ranges of the two interfaces overlap.
+func overlaps6(a, b *IPv6Config) (ok bool) {
+	switch {
+	case
+		!a.RangeStart.Is6(),
+		!a.RangeEnd.Is6(),
+		!b.RangeStart.Is6(),
+		!b.RangeEnd.Is6():
+		return false
+	default:
+		return a.RangeStart.Compare(b.RangeEnd) <= 0 && b.RangeStart.Compare(a.RangeEnd) <= 0
+	}
 }
 
 // validateOption validates the code and data length of a DHCP option from
