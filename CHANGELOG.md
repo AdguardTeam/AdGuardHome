@@ -20,14 +20,21 @@ The information about older versions may be migrated into a separate document in
 <!--
 ## [v1.1.0] – TBA
 
-## [v1.0.1] - 2026-12-01 (APPROX.)
+## [v1.0.2] - 2026-12-03 (APPROX.)
 
-See also the [v1.0.1 GitHub milestone][ms-v1.0.1].
+See also the [v1.0.2 GitHub milestone][ms-v1.0.2].
 
-[ms-v1.0.1]: https://github.com/AdguardTeam/AdGuardHome/milestone/117?closed=1
+[ms-v1.0.2]: https://github.com/AdguardTeam/AdGuardHome/milestone/118?closed=1
 
 NOTE: Add new changes BELOW THIS COMMENT.
 -->
+<!--
+NOTE: Add new changes ABOVE THIS COMMENT.
+-->
+
+## [v1.0.1] - 2026-12-01
+
+See also the [v1.0.1 GitHub milestone][ms-v1.0.1].
 
 ### Changed
 
@@ -41,9 +48,9 @@ NOTE: Add new changes BELOW THIS COMMENT.
 
 - DNS rewrites to the same domain being rejected by the new web interface ([#8775]).
 
-- Query log error on shutdown ([#8770]).
-
 - Rapid changes to global blocked services in the new web interface silently overwriting each other ([#8769]).
+
+- Query log error on shutdown ([#8770]).
 
 - The selected filter chips in the new web interface being hard to tell apart from the unselected ones ([#8745]).
 
@@ -71,27 +78,26 @@ NOTE: Add new changes BELOW THIS COMMENT.
 
 - Query log HTTP API panicking on invalid `limit` and `offset` query parameter values.
 
-[#8599]:       https://github.com/AdGuardTeam/AdGuardHome/issues/8599
-[#8726]:       https://github.com/AdguardTeam/AdGuardHome/issues/8726
-[#8727]:       https://github.com/AdguardTeam/AdGuardHome/issues/8727
-[#8728]:       https://github.com/AdguardTeam/AdGuardHome/issues/8728
-[#8730]:       https://github.com/AdguardTeam/AdGuardHome/issues/8730
-[#8736]:       https://github.com/AdguardTeam/AdGuardHome/issues/8736
-[#8738]:       https://github.com/AdguardTeam/AdGuardHome/issues/8738
-[#8745]:       https://github.com/AdguardTeam/AdGuardHome/issues/8745
-[#8746]:       https://github.com/AdguardTeam/AdGuardHome/issues/8746
-[#8748]:       https://github.com/AdguardTeam/AdGuardHome/issues/8748
-[#8754]:       https://github.com/AdguardTeam/AdGuardHome/issues/8754
-[#8763]:       https://github.com/AdguardTeam/AdGuardHome/issues/8763
-[#8769]:       https://github.com/AdguardTeam/AdGuardHome/issues/8769
-[#8770]:       https://github.com/AdguardTeam/AdGuardHome/issues/8770
-[#8775]:       https://github.com/AdguardTeam/AdGuardHome/issues/8775
-[#8776]:       https://github.com/AdguardTeam/AdGuardHome/issues/8776
-[#8779]:       https://github.com/AdguardTeam/AdGuardHome/issues/8779
+- The new web interface blanking out or silently reloading itself when the DNS server was not running or its status check failed; it now explains the state, lists the likely causes of a stopped DNS server, and offers a retry when the check itself failed.
 
-<!--
-NOTE: Add new changes ABOVE THIS COMMENT.
--->
+[#8599]:     https://github.com/AdGuardTeam/AdGuardHome/issues/8599
+[#8726]:     https://github.com/AdguardTeam/AdGuardHome/issues/8726
+[#8727]:     https://github.com/AdguardTeam/AdGuardHome/issues/8727
+[#8728]:     https://github.com/AdguardTeam/AdGuardHome/issues/8728
+[#8730]:     https://github.com/AdguardTeam/AdGuardHome/issues/8730
+[#8736]:     https://github.com/AdguardTeam/AdGuardHome/issues/8736
+[#8738]:     https://github.com/AdguardTeam/AdGuardHome/issues/8738
+[#8745]:     https://github.com/AdguardTeam/AdGuardHome/issues/8745
+[#8746]:     https://github.com/AdguardTeam/AdGuardHome/issues/8746
+[#8748]:     https://github.com/AdguardTeam/AdGuardHome/issues/8748
+[#8754]:     https://github.com/AdguardTeam/AdGuardHome/issues/8754
+[#8763]:     https://github.com/AdguardTeam/AdGuardHome/issues/8763
+[#8769]:     https://github.com/AdguardTeam/AdGuardHome/issues/8769
+[#8770]:     https://github.com/AdguardTeam/AdGuardHome/issues/8770
+[#8775]:     https://github.com/AdguardTeam/AdGuardHome/issues/8775
+[#8776]:     https://github.com/AdguardTeam/AdGuardHome/issues/8776
+[#8779]:     https://github.com/AdguardTeam/AdGuardHome/issues/8779
+[ms-v1.0.1]: https://github.com/AdguardTeam/AdGuardHome/milestone/117?closed=1
 
 ## [v1.0.0] - 2026-11-19
 
@@ -112,8 +118,6 @@ See also the [v1.0.0 GitHub milestone][ms-v1.0.0].
 - Client settings in the new web interface: *Use global settings* now applies to Protection only, blocked services have a separate *Use global blocked services* switch, and upstream DNS servers and the DNS cache are always editable.
 
 ### Fixed
-
-- The new web interface blanking out or silently reloading itself when the DNS server was not running or its status check failed; it now explains the state, lists the likely causes of a stopped DNS server, and offers a retry when the check itself failed.
 
 - The new web interface install wizard counting the minimum password length in UTF-8 bytes and letting the server reject a password it had accepted; the minimum is now counted in characters, as the server does.
 
@@ -3972,11 +3976,12 @@ See also the [v0.104.2 GitHub milestone][ms-v0.104.2].
 [ms-v0.104.2]: https://github.com/AdguardTeam/AdGuardHome/milestone/28?closed=1
 
 <!--
-[Unreleased]: https://github.com/AdguardTeam/AdGuardHome/compare/v1.0.1...HEAD
-[v1.0.1]:     https://github.com/AdguardTeam/AdGuardHome/compare/v1.0.0...v1.0.1
+[Unreleased]: https://github.com/AdguardTeam/AdGuardHome/compare/v1.0.2...HEAD
+[v1.0.2]:     https://github.com/AdguardTeam/AdGuardHome/compare/v1.0.1...v1.0.2
 -->
 
-[Unreleased]: https://github.com/AdguardTeam/AdGuardHome/compare/v1.0.0...HEAD
+[Unreleased]: https://github.com/AdguardTeam/AdGuardHome/compare/v1.0.1...HEAD
+[v1.0.1]:     https://github.com/AdguardTeam/AdGuardHome/compare/v1.0.0...v1.0.1
 [v1.0.0]:     https://github.com/AdguardTeam/AdGuardHome/compare/v0.107.80...v1.0.0
 [v0.107.80]:  https://github.com/AdguardTeam/AdGuardHome/compare/v0.107.79...v0.107.80
 [v0.107.79]:  https://github.com/AdguardTeam/AdGuardHome/compare/v0.107.78...v0.107.79
