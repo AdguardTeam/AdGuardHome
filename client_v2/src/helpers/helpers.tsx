@@ -1017,9 +1017,9 @@ export const sortIpOrString = (a: string, b: string): number => {
         return sortIp(a, b);
     }
 
-            // Pairing numeric and lexical comparisons is not transitive, so ip
-            // addresses are grouped before names.
-            if (aIsIp !== bIsIp) {
+    // Pairing numeric and lexical comparisons is not transitive, so ip
+    // addresses are grouped before names.
+    if (aIsIp !== bIsIp) {
         return aIsIp ? -1 : 1;
     }
 

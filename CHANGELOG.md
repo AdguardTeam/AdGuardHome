@@ -41,7 +41,7 @@ NOTE: Add new changes BELOW THIS COMMENT.
 
 - DNS rewrites to the same domain being rejected by the new web interface ([#8775]).
 
-- DHCP static lease hostnames with multiple labels being rejected by the new web interface ([#8786]).
+- DHCP static lease hostnames with multiple labels or uppercase letters being rejected by the new web interface, and a case-only hostname change being reported as a duplicate ([#8786]).
 
 - The per-row switch in *DNS rewrites* toggling the first row when two rewrites share a domain ([#8791]).
 
