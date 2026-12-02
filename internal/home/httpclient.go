@@ -48,15 +48,24 @@ func (t *customUserAgentTransport) RoundTrip(req *http.Request) (resp *http.Resp
 }
 
 // httpClient returns a new HTTP client that uses the AdGuard Home's own DNS
-// server for resolving hostnames.  The resulting client should not be used
-// until [Context.dnsServer] is initialized.  tlsMgr must not be nil.
+// server for resolving hostnames.  Until [Context.dnsServer] is initialized,
+// the resulting client falls back to the system resolver.  tlsMgr must not be
+// nil.
 //
 // TODO(a.garipov, e.burkov): This is rather messy.  Refactor.
 func httpClient(tlsMgr aghtls.Manager) (c *http.Client) {
 	// Do not use Context.dnsServer.DialContext directly in the struct literal
 	// below, since Context.dnsServer may be nil when this function is called.
 	dialContext := func(ctx context.Context, network, addr string) (conn net.Conn, err error) {
-		return globalContext.dnsServer.DialContext(ctx, network, addr)
+		dnsSrv := globalContext.dnsServer
+		if dnsSrv == nil {
+			// The DNS server is not initialized yet, e.g. during the initial
+			// update of the filtering storage.  Fall back to the system
+			// resolver.
+			return (&net.Dialer{}).DialContext(ctx, network, addr)
+		}
+
+		return dnsSrv.DialContext(ctx, network, addr)
 	}
 
 	tr := newCustomUserAgentTransport(&http.Transport{
