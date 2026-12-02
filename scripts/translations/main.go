@@ -151,14 +151,14 @@ func readLocales(name string) (loc locales, err error) {
 	// user.
 	b, err := os.ReadFile(name)
 	if err != nil {
-		// Don't wrap the error since it's informative enough as is.
+		// Don't wrap the error, because it's informative enough as is.
 		return nil, err
 	}
 
 	loc = make(locales)
 	err = json.Unmarshal(b, &loc)
 	if err != nil {
-		return nil, fmt.Errorf("unmarshalling %q: %w", name, err)
+		return nil, fmt.Errorf("unmarshaling %q: %w", name, err)
 	}
 
 	return loc, nil
@@ -306,7 +306,7 @@ func (c *twoskyClient) autoAdd(ctx context.Context, l *slog.Logger) (err error) 
 
 	adds, dels, err := c.changedLocales(ctx, l, cmdCons)
 	if err != nil {
-		// Don't wrap the error since it's informative enough as is.
+		// Don't wrap the error, because it's informative enough as is.
 		return err
 	}
 
@@ -317,7 +317,7 @@ func (c *twoskyClient) autoAdd(ctx context.Context, l *slog.Logger) (err error) 
 
 	err = handleAdds(ctx, l, cmdCons, adds)
 	if err != nil {
-		// Don't wrap the error since it's informative enough as is.
+		// Don't wrap the error, because it's informative enough as is.
 		return err
 	}
 

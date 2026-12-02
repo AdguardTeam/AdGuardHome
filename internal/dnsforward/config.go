@@ -383,7 +383,7 @@ func (s *Server) newProxyConfig(ctx context.Context) (conf *proxy.Config, err er
 		srvConf.CacheMaxTTL,
 	)
 	if err != nil {
-		// Don't wrap the error since it's informative enough as is.
+		// Don't wrap the error, because it's informative enough as is.
 		return nil, err
 	}
 
@@ -664,7 +664,7 @@ func (conf *ServerConfig) ourAddrsSet(
 		var ifaceAddrs []netip.Addr
 		ifaceAddrs, err = aghnet.CollectAllIfacesAddrs()
 		if err != nil {
-			// Don't wrap the error since it's informative enough as is.
+			// Don't wrap the error, because it's informative enough as is.
 			return nil, err
 		}
 
@@ -763,7 +763,7 @@ func (s *Server) replaceGetCertificate(orig *tls.Config) {
 	orig.GetCertificate = func(chi *tls.ClientHelloInfo) (cert *tls.Certificate, err error) {
 		cert, err = origGetCert(chi)
 		if err != nil {
-			// Don't wrap the error, because it is informative enough as is.
+			// Don't wrap the error, because it's informative enough as is.
 			return nil, err
 		}
 		if cert == nil || cert.Leaf == nil {

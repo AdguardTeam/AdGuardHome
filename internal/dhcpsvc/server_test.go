@@ -14,6 +14,32 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestNew_databaseLoadError(t *testing.T) {
+	t.Parallel()
+
+	db := &testDatabase{
+		onLoad: func(_ context.Context) (leases []*dhcpsvc.Lease, err error) {
+			return nil, assert.AnError
+		},
+	}
+
+	srv, err := dhcpsvc.New(
+		testutil.ContextWithTimeout(t, testTimeout),
+		&dhcpsvc.Config{
+			AddressChecker:       dhcpsvc.EmptyAddressChecker{},
+			Database:             db,
+			Interfaces:           testInterfaceConf,
+			NetworkDeviceManager: dhcpsvc.EmptyNetworkDeviceManager{},
+			Logger:               testLogger,
+			LocalDomainName:      testLocalTLD,
+			Enabled:              true,
+		},
+	)
+
+	assert.ErrorIs(t, err, assert.AnError)
+	assert.Nil(t, srv)
+}
+
 func TestDHCPServer_AddLease(t *testing.T) {
 	t.Parallel()
 
@@ -30,7 +56,7 @@ func TestDHCPServer_AddLease(t *testing.T) {
 			IP:       outOfRangeAddr,
 			HWAddr:   testHWUnknown,
 		},
-		wantErrMsg: "adding lease: no interface for ip " + outOfRangeAddr.String(),
+		wantErrMsg: "adding lease: no interface for ip " + outOfRangeAddr.String() + ": out of range",
 	}, {
 		name: "duplicate_ip",
 		want: &dhcpsvc.Lease{
@@ -124,30 +150,36 @@ func TestDHCPServer_index(t *testing.T) {
 	t.Run("ip_idx", func(t *testing.T) {
 		t.Parallel()
 
-		assert.Equal(t, testIPv4Static, srv.IPByHost(testLease4HostnameStatic))
-		assert.Equal(t, testIPv4Dynamic, srv.IPByHost(testLease4HostnameDynamic))
-		assert.Equal(t, netip.Addr{}, srv.IPByHost(testLease4HostnameExpired))
-		assert.Zero(t, srv.IPByHost(testLease4HostnameUnknown))
+		ctx := testutil.ContextWithTimeout(t, testTimeout)
+
+		assert.Equal(t, testIPv4Static, srv.IPByHost(ctx, testLease4HostnameStatic))
+		assert.Equal(t, testIPv4Dynamic, srv.IPByHost(ctx, testLease4HostnameDynamic))
+		assert.Equal(t, netip.Addr{}, srv.IPByHost(ctx, testLease4HostnameExpired))
+		assert.Zero(t, srv.IPByHost(ctx, testLease4HostnameUnknown))
 	})
 
 	t.Run("name_idx", func(t *testing.T) {
 		t.Parallel()
 
-		assert.Equal(t, testLease4HostnameStatic, srv.HostByIP(testIPv4Static))
-		assert.Equal(t, testLease4HostnameDynamic, srv.HostByIP(testIPv4Dynamic))
-		assert.Equal(t, "", srv.HostByIP(testIPv4Expired))
-		assert.Zero(t, srv.HostByIP(testIPv4Unknown))
-		assert.Zero(t, srv.HostByIP(netip.Addr{}))
+		ctx := testutil.ContextWithTimeout(t, testTimeout)
+
+		assert.Equal(t, testLease4HostnameStatic, srv.HostByIP(ctx, testIPv4Static))
+		assert.Equal(t, testLease4HostnameDynamic, srv.HostByIP(ctx, testIPv4Dynamic))
+		assert.Equal(t, "", srv.HostByIP(ctx, testIPv4Expired))
+		assert.Zero(t, srv.HostByIP(ctx, testIPv4Unknown))
+		assert.Zero(t, srv.HostByIP(ctx, netip.Addr{}))
 	})
 
 	t.Run("mac_idx", func(t *testing.T) {
 		t.Parallel()
 
-		assert.Equal(t, testHWStatic, srv.MACByIP(testIPv4Static))
-		assert.Equal(t, testHWDynamic, srv.MACByIP(testIPv4Dynamic))
-		assert.Equal(t, net.HardwareAddr(nil), srv.MACByIP(testIPv4Expired))
-		assert.Zero(t, srv.MACByIP(testIPv4Unknown))
-		assert.Zero(t, srv.MACByIP(netip.Addr{}))
+		ctx := testutil.ContextWithTimeout(t, testTimeout)
+
+		assert.Equal(t, testHWStatic, srv.MACByIP(ctx, testIPv4Static))
+		assert.Equal(t, testHWDynamic, srv.MACByIP(ctx, testIPv4Dynamic))
+		assert.Equal(t, net.HardwareAddr(nil), srv.MACByIP(ctx, testIPv4Expired))
+		assert.Zero(t, srv.MACByIP(ctx, testIPv4Unknown))
+		assert.Zero(t, srv.MACByIP(ctx, netip.Addr{}))
 	})
 }
 
@@ -168,7 +200,7 @@ func TestDHCPServer_UpdateStaticLease(t *testing.T) {
 			IsStatic: true,
 		},
 		wantErrMsg: "updating static lease: no interface for ip " +
-			testIPv4Conf.RangeEnd.Next().String(),
+			testIPv4Conf.RangeEnd.Next().String() + ": out of range",
 	}, {
 		name: "not_found",
 		lease: &dhcpsvc.Lease{
