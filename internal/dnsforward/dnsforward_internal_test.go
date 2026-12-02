@@ -25,6 +25,7 @@ import (
 	"time"
 
 	"github.com/AdguardTeam/AdGuardHome/internal/agh"
+	"github.com/AdguardTeam/AdGuardHome/internal/aghhttp"
 	"github.com/AdguardTeam/AdGuardHome/internal/aghnet"
 	"github.com/AdguardTeam/AdGuardHome/internal/aghos"
 	"github.com/AdguardTeam/AdGuardHome/internal/aghtest"
@@ -152,6 +153,7 @@ func newTestDNSFilter(
 	require.NoError(tb, os.WriteFile(rulesPath, []byte(rules), 0o644))
 
 	conf.DataDir = cmp.Or(conf.DataDir, tempDir)
+	conf.HTTPReg = cmp.Or[aghhttp.Registrar](conf.HTTPReg, aghhttp.EmptyRegistrar{})
 	conf.Filters = []filtering.FilterYAML{{
 		ID:      1,
 		Enabled: true,
@@ -162,6 +164,7 @@ func newTestDNSFilter(
 	f, err := filtering.New(conf, nil)
 	require.NoError(tb, err)
 
+	f.Start()
 	tb.Cleanup(f.Close)
 
 	return f
@@ -191,6 +194,7 @@ func createTestServer(
 	require.NoError(tb, os.WriteFile(rulesPath, []byte(rules), 0o644))
 
 	filterConf.DataDir = cmp.Or(filterConf.DataDir, dir)
+	filterConf.HTTPReg = cmp.Or[aghhttp.Registrar](filterConf.HTTPReg, aghhttp.EmptyRegistrar{})
 	filterConf.Filters = []filtering.FilterYAML{{ID: 1, Enabled: true, URL: rulesPath}}
 	filterConf.MaxHTTPSize = cmp.Or(filterConf.MaxHTTPSize, rulelist.DefaultMaxRuleListSize)
 
@@ -202,6 +206,8 @@ func createTestServer(
 
 	f, err := filtering.New(filterConf, nil)
 	require.NoError(tb, err)
+
+	f.Start()
 	tb.Cleanup(f.Close)
 
 	f.SetEnabled(true)

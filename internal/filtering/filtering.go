@@ -1059,8 +1059,6 @@ func New(c *Config, blockFilters []Filter) (d *DNSFilter, err error) {
 
 // initFilteringStorage returns new ready-to-use rule-list storage built from
 // the filters.
-//
-// TODO(d.kolyshev): !! Accept [rulelist.Storage] to in [filtering.Config].
 func (d *DNSFilter) initFilteringStorage(ctx context.Context) (s *rulelist.Storage, err error) {
 	storage, err := rulelist.NewStorage(&rulelist.StorageConfig{
 		Logger:              d.logger,
@@ -1073,22 +1071,6 @@ func (d *DNSFilter) initFilteringStorage(ctx context.Context) (s *rulelist.Stora
 	})
 	if err != nil {
 		return nil, fmt.Errorf("creating rule-list storage: %w", err)
-	}
-
-	ok, err := storage.LoadFromCache(ctx)
-	if err != nil {
-		d.logger.ErrorContext(ctx, "loading rule-list storage from cache", slogutil.KeyError, err)
-
-		return nil, err
-	}
-
-	// Populate the storage from the network only when it has not been loaded
-	// from cache.
-	if !ok {
-		err = storage.Refresh(ctx)
-		if err != nil {
-			d.logger.ErrorContext(ctx, "refreshing rule-list storage", slogutil.KeyError, err)
-		}
 	}
 
 	return storage, nil
@@ -1129,6 +1111,20 @@ func (d *DNSFilter) startStorageUpdateWorker(ctx context.Context) {
 		return
 	}
 
+	// Populate the storage from the network only when it has not been loaded
+	// from the cache.
+	ok, err := d.storage.LoadFromCache(ctx)
+	if err != nil {
+		d.logger.ErrorContext(ctx, "loading rule-list storage from cache", slogutil.KeyError, err)
+	}
+
+	if !ok {
+		err = d.storage.Refresh(ctx)
+		if err != nil {
+			d.logger.ErrorContext(ctx, "refreshing rule-list storage", slogutil.KeyError, err)
+		}
+	}
+
 	ivl := time.Duration(d.conf.FiltersUpdateIntervalHours) * time.Hour
 	if ivl <= 0 {
 		return
@@ -1146,7 +1142,7 @@ func (d *DNSFilter) startStorageUpdateWorker(ctx context.Context) {
 		RefreshOnShutdown: false,
 	})
 
-	err := d.storageWorker.Start(ctx)
+	err = d.storageWorker.Start(ctx)
 	if err != nil {
 		d.logger.ErrorContext(ctx, "starting rule-list update worker", slogutil.KeyError, err)
 	}

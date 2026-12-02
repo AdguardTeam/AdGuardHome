@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/AdguardTeam/AdGuardHome/internal/aghhttp"
 	"github.com/AdguardTeam/AdGuardHome/internal/filtering"
 	"github.com/AdguardTeam/AdGuardHome/internal/filtering/rulelist"
 	"github.com/AdguardTeam/golibs/netutil"
@@ -66,6 +67,7 @@ func TestDNSFilter_CheckHostRules_dnsrewrite(t *testing.T) {
 	conf := &filtering.Config{
 		Logger:     testLogger,
 		HTTPClient: &http.Client{},
+		HTTPReg:    aghhttp.EmptyRegistrar{},
 		DataDir:    tempDir,
 		Filters: []filtering.FilterYAML{{
 			ID:      testListID,
@@ -81,6 +83,9 @@ func TestDNSFilter_CheckHostRules_dnsrewrite(t *testing.T) {
 
 	f, err := filtering.New(conf, nil)
 	require.NoError(t, err)
+
+	f.Start()
+	t.Cleanup(f.Close)
 
 	setts := &filtering.Settings{
 		FilteringEnabled: true,
