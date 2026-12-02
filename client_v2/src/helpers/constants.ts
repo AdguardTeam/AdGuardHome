@@ -38,7 +38,12 @@ export const R_WIN_ABSOLUTE_PATH =
 // entry would never match an access list.
 export const R_CLIENT_ID = /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/;
 
-export const R_HOSTNAME = /^[a-z0-9-]+$/;
+// A single ASCII hostname label, the shape the backend's
+// netutil.ValidateHostnameLabel enforces: 1–63 alphanumerics and hyphens,
+// alphanumeric first and last.  Unlike R_CLIENT_ID, this is not a client
+// identifier, so a caller that mirrors a lowercasing rule does the lowercasing
+// itself.
+export const R_HOSTNAME_LABEL = /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/;
 
 export const MIN_PASSWORD_LENGTH = 8;
 export const MAX_PASSWORD_LENGTH = 72;

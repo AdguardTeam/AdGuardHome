@@ -2,7 +2,7 @@ import { createStore } from 'solid-js/store';
 import { untrack } from 'solid-js';
 import { STANDARD_DNS_PORT, STANDARD_WEB_PORT, THEMES } from 'panel/helpers/constants';
 import { areEqualVersions } from 'panel/helpers/version';
-import { getBrowserLanguage, isLang } from 'panel/helpers/helpers';
+import { getBrowserLanguage, isLang, sortIpOrString } from 'panel/helpers/helpers';
 import {
     getStatusUrl,
     getVersionJson,
@@ -399,9 +399,11 @@ export const setDisableDurationTime = (timeToEnableProtection: number) => {
 const sortClients = (clients: (ClientModel | ClientAuto)[]) => {
     if (!Array.isArray(clients)) return [];
     return [...clients].sort((a, b) => {
-        const nameA = (a.name || ('ip' in a ? a.ip : '') || '').toString().toLowerCase();
-        const nameB = (b.name || ('ip' in b ? b.ip : '') || '').toString().toLowerCase();
-        return nameA.localeCompare(nameB);
+        const nameA = (a.name || ('ip' in a ? a.ip : '') || '').toString();
+        const nameB = (b.name || ('ip' in b ? b.ip : '') || '').toString();
+        // Unnamed runtime clients fall back to their IP address, which must
+        // not be compared as a string.
+        return sortIpOrString(nameA, nameB);
     });
 };
 

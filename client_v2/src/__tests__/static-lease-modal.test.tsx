@@ -62,6 +62,18 @@ describe('StaticLeaseModal', () => {
         });
     });
 
+    it('submits a hostname with several labels unchanged', () => {
+        const { onSubmit } = renderModal();
+        fillLease('00:11:22:33:44:55', '192.168.1.100', 'test.server');
+        fireEvent.click(screen.getByRole('button', { name: copyInDom('save') }));
+
+        expect(onSubmit).toHaveBeenCalledWith({
+            mac: '00:11:22:33:44:55',
+            ip: '192.168.1.100',
+            hostname: 'test.server',
+        });
+    });
+
     it('shows an error when hostname is longer than 253 chars', () => {
         const { onSubmit } = renderModal();
         fillLease('00:11:22:33:44:55', '192.168.1.100', 'a'.repeat(254));
