@@ -35,7 +35,15 @@ NOTE: Add new changes BELOW THIS COMMENT.
 
 ### Fixed
 
+- Interactive cards in the new web interface becoming unreachable when the pointer crossed the gap between a row and its card ([#8779]).
+
+- The query log search in the new web interface being reset to a lone quote by a stale response ([#8776]).
+
+- DNS rewrites to the same domain being rejected by the new web interface ([#8775]).
+
 - Query log error on shutdown ([#8770]).
+
+- Rapid changes to global blocked services in the new web interface silently overwriting each other ([#8769]).
 
 - The selected filter chips in the new web interface being hard to tell apart from the unselected ones ([#8745]).
 
@@ -75,7 +83,11 @@ NOTE: Add new changes BELOW THIS COMMENT.
 [#8748]:       https://github.com/AdguardTeam/AdGuardHome/issues/8748
 [#8754]:       https://github.com/AdguardTeam/AdGuardHome/issues/8754
 [#8763]:       https://github.com/AdguardTeam/AdGuardHome/issues/8763
+[#8769]:       https://github.com/AdguardTeam/AdGuardHome/issues/8769
 [#8770]:       https://github.com/AdguardTeam/AdGuardHome/issues/8770
+[#8775]:       https://github.com/AdguardTeam/AdGuardHome/issues/8775
+[#8776]:       https://github.com/AdguardTeam/AdGuardHome/issues/8776
+[#8779]:       https://github.com/AdguardTeam/AdGuardHome/issues/8779
 
 <!--
 NOTE: Add new changes ABOVE THIS COMMENT.
