@@ -1,16 +1,25 @@
 package filtering_test
 
 import (
+	"net/http"
 	"net/netip"
+	"os"
 	"path"
+	"path/filepath"
 	"testing"
 
 	"github.com/AdguardTeam/AdGuardHome/internal/filtering"
+	"github.com/AdguardTeam/AdGuardHome/internal/filtering/rulelist"
 	"github.com/AdguardTeam/golibs/netutil"
+	"github.com/AdguardTeam/golibs/testutil"
+	"github.com/AdguardTeam/urlfilter/rules"
 	"github.com/miekg/dns"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+// testListID is the common rule-list ID for tests.
+const testListID rules.ListID = 1
 
 func TestDNSFilter_CheckHostRules_dnsrewrite(t *testing.T) {
 	const text = `
@@ -51,15 +60,30 @@ func TestDNSFilter_CheckHostRules_dnsrewrite(t *testing.T) {
 |1.2.3.5.in-addr.arpa^$dnsrewrite=NOERROR;PTR;new-ptr-with-dot.
 `
 
+	tempDir := t.TempDir()
+	rulesPath := filepath.Join(tempDir, "rules.txt")
+	require.NoError(t, os.WriteFile(rulesPath, []byte(text), 0o644))
+	testutil.CleanupAndRequireSuccess(t, func() (err error) {
+		return os.Remove(rulesPath)
+	})
+
 	conf := &filtering.Config{
-		Logger:                testLogger,
+		Logger:     testLogger,
+		HTTPClient: &http.Client{},
+		DataDir:    tempDir,
+		Filters: []filtering.FilterYAML{{
+			ID:      testListID,
+			Enabled: true,
+			URL:     rulesPath,
+		}},
+		MaxHTTPSize:           rulelist.DefaultMaxRuleListSize,
 		SafeBrowsingCacheSize: 10000,
 		ParentalCacheSize:     10000,
 		SafeSearchCacheSize:   1000,
 		CacheTime:             30,
 	}
 
-	f, err := filtering.New(conf, []filtering.Filter{{ID: 0, Data: []byte(text)}})
+	f, err := filtering.New(conf, nil)
 	require.NoError(t, err)
 
 	setts := &filtering.Settings{

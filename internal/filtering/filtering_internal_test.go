@@ -4,15 +4,19 @@ import (
 	"bytes"
 	"cmp"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"net/netip"
+	"net/url"
 	"testing"
+	"testing/fstest"
 	"time"
 
 	"github.com/AdguardTeam/AdGuardHome/internal/aghtest"
 	"github.com/AdguardTeam/AdGuardHome/internal/filtering/hashprefix"
+	"github.com/AdguardTeam/AdGuardHome/internal/filtering/rulelist"
 	"github.com/AdguardTeam/golibs/logutil/slogutil"
 	"github.com/AdguardTeam/golibs/netutil"
-	"github.com/AdguardTeam/golibs/testutil"
 	"github.com/AdguardTeam/urlfilter/rules"
 	"github.com/miekg/dns"
 	"github.com/stretchr/testify/assert"
@@ -53,10 +57,67 @@ func newForTest(t testing.TB, c *Config, filters []Filter) (f *DNSFilter, setts 
 			RewritesEnabled: true,
 		}
 	}
-	f, err := New(c, filters)
+
+	setTestFilters(t, c, filters, nil)
+
+	f, err := New(c, nil)
 	require.NoError(t, err)
 
 	return f, setts
+}
+
+// setTestFilters populates c with rule lists built from the given raw filters.
+// The rule data is served from an in-memory file system.  c must not be nil.
+func setTestFilters(tb testing.TB, c *Config, block, allow []Filter) {
+	tb.Helper()
+
+	if len(block) == 0 && len(allow) == 0 {
+		return
+	}
+
+	fs := fstest.MapFS{}
+	addFiles := func(prefix string, flts []Filter) (names []string) {
+		for i, f := range flts {
+			name := fmt.Sprintf("%s-%d.txt", prefix, i)
+			fs[name] = &fstest.MapFile{Data: f.Data}
+
+			names = append(names, name)
+		}
+
+		return names
+	}
+
+	blockNames := addFiles("block", block)
+	allowNames := addFiles("allow", allow)
+
+	srv := httptest.NewServer(http.FileServerFS(fs))
+	tb.Cleanup(srv.Close)
+
+	var id rules.ListID
+	mkYAML := func(names []string, flts []Filter) (res []FilterYAML) {
+		res = make([]FilterYAML, 0, len(flts))
+		for i := range flts {
+			id++
+
+			u, uErr := url.JoinPath(srv.URL, names[i])
+			require.NoError(tb, uErr)
+
+			res = append(res, FilterYAML{
+				ID:      id,
+				Enabled: true,
+				URL:     u,
+			})
+		}
+
+		return res
+	}
+
+	c.Filters = mkYAML(blockNames, block)
+	c.WhitelistFilters = mkYAML(allowNames, allow)
+
+	c.HTTPClient = srv.Client()
+	c.DataDir = tb.TempDir()
+	c.MaxHTTPSize = rulelist.DefaultMaxRuleListSize
 }
 
 func newChecker(host string) Checker {
@@ -548,29 +609,36 @@ func TestMatching(t *testing.T) {
 	}
 }
 
-func TestWhitelist(t *testing.T) {
-	rules := `||host1^
+func TestDNSFilter_CheckHost_allowlist(t *testing.T) {
+	blockRules := `||host1^
 ||host2^
 `
-	filters := []Filter{{
-		ID: 0, Data: []byte(rules),
+	block := []Filter{{
+		ID: 0, Data: []byte(blockRules),
 	}}
-
-	whiteRules := `||host1^
-||host3^
+	allowRules := `@@||host1^
+@@||host3^
 `
-	whiteFilters := []Filter{{
-		ID: 0, Data: []byte(whiteRules),
+	allow := []Filter{{
+		ID: 0, Data: []byte(allowRules),
 	}}
-	d, setts := newForTest(t, nil, filters)
+	c := &Config{
+		Logger:          testLogger,
+		RewritesEnabled: true,
+	}
+	setTestFilters(t, c, block, allow)
 
-	ctx := testutil.ContextWithTimeout(t, testTimeout)
-	err := d.setFilters(ctx, filters, whiteFilters, false)
+	d, err := New(c, nil)
 	require.NoError(t, err)
 
 	t.Cleanup(d.Close)
 
-	// Matched by white filter.
+	setts := &Settings{
+		ProtectionEnabled: true,
+		FilteringEnabled:  true,
+	}
+
+	// Matched by allow filter.
 	res, err := d.CheckHost("host1", dns.TypeA, setts)
 	require.NoError(t, err)
 
@@ -579,9 +647,9 @@ func TestWhitelist(t *testing.T) {
 
 	require.Len(t, res.Rules, 1)
 
-	assert.Equal(t, "||host1^", res.Rules[0].Text)
+	assert.Equal(t, "@@||host1^", res.Rules[0].Text)
 
-	// Not matched by white filter, but matched by block filter.
+	// Not matched by allow filter, but matched by block filter.
 	res, err = d.CheckHost("host2", dns.TypeA, setts)
 	require.NoError(t, err)
 
