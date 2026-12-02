@@ -183,16 +183,17 @@ func (s *server) setServers(
 	v6conf.InterfaceName = s.conf.InterfaceName
 	v6conf.notify = s.onNotify
 
-	isIPv6 := aghnet.IsIPv6(v6conf.RangeStart)
+	rangeStart := v6conf.RangeStart
+	isIPv6 := aghnet.IsIPv6(rangeStart)
 	v6conf.Enabled = s.conf.Enabled && isIPv6
 
 	// TODO(f.setrakov): Remove once range start is validated properly in
 	// [configmgr].
-	if s.conf.Enabled && !isIPv6 {
-		s.conf.Logger.WarnContext(
+	if s.conf.Enabled && rangeStart.IsValid() && !isIPv6 {
+		s.conf.Logger.DebugContext(
 			ctx,
 			"given range start is not a valid ipv6; disabling dhcpv6",
-			"range_start", v6conf.RangeStart,
+			"range_start", rangeStart,
 		)
 	}
 
