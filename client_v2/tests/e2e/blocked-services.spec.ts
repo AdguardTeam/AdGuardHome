@@ -9,14 +9,14 @@ const MOCK_ALL_SERVICES = {
             name: 'Telegram',
             icon_svg: '<svg><circle cx="12" cy="12" r="10"/></svg>',
             rules: ['||telegram.org^'],
-            group_id: 'messaging',
+            group_id: 'messenger',
         },
         {
             id: 'whatsapp',
             name: 'WhatsApp',
             icon_svg: '<svg><circle cx="12" cy="12" r="10"/></svg>',
             rules: ['||whatsapp.com^'],
-            group_id: 'messaging',
+            group_id: 'messenger',
         },
         {
             id: 'steam',
@@ -37,14 +37,14 @@ const MOCK_ALL_SERVICES = {
             name: 'TikTok',
             icon_svg: '<svg><circle cx="12" cy="12" r="10"/></svg>',
             rules: ['||tiktok.com^'],
-            group_id: 'social_networks',
+            group_id: 'social_network',
         },
         {
             id: 'facebook',
             name: 'Facebook',
             icon_svg: '<svg><circle cx="12" cy="12" r="10"/></svg>',
             rules: ['||facebook.com^'],
-            group_id: 'social_networks',
+            group_id: 'social_network',
         },
         {
             id: 'youtube',
@@ -62,9 +62,9 @@ const MOCK_ALL_SERVICES = {
         },
     ],
     groups: [
-        { id: 'messaging' },
+        { id: 'messenger' },
         { id: 'gaming' },
-        { id: 'social_networks' },
+        { id: 'social_network' },
         { id: 'streaming' },
         { id: 'ai' },
     ],
@@ -366,28 +366,76 @@ test.describe('Blocked Services Page', () => {
         await expect(page).toHaveURL(/#\/?blocked_services\/schedule/);
     });
 
-    // TODO: Check if the component actually disables switches during API calls.
-    // If not, this test should use test.fixme instead.
-    test('should disable switches during API processing', async ({ page }) => {
-        // Make update slow
-        await page.route('**/control/blocked_services/update', (route) => {
-            setTimeout(() => {
-                route.fulfill({
-                    status: 200,
-                    contentType: 'application/json',
-                    body: JSON.stringify({}),
-                });
-            }, 2000);
+    test('should serialize switches and grey only the one being saved', async ({ page }) => {
+        let listIds = [...MOCK_BLOCKED_SERVICES.ids];
+        const updates: { ids: string[] }[] = [];
+
+        await page.route('**/control/blocked_services/update', async (route) => {
+            const body = route.request().postDataJSON() as { ids: string[] };
+            updates.push(body);
+            listIds = body.ids;
+            await new Promise((resolve) => setTimeout(resolve, 600));
+            await route.fulfill({
+                status: 200,
+                contentType: 'application/json',
+                body: JSON.stringify({}),
+            });
         });
 
-        // Toggle a service
-        const whatsappLabel = page.locator('label[for="service_whatsapp"]');
+        await page.route('**/control/blocked_services/get', async (route) => {
+            await new Promise((resolve) => setTimeout(resolve, 600));
+            await route.fulfill({
+                status: 200,
+                contentType: 'application/json',
+                body: JSON.stringify({ ...MOCK_BLOCKED_SERVICES, ids: listIds }),
+            });
+        });
+
+        const list = page.getByTestId('blocked-services-list');
         const telegramInput = page.locator('input#service_telegram');
+        const telegramTrack = page.locator('label[for="service_telegram"] > div');
+        const whatsappTrack = page.locator('label[for="service_whatsapp"] > div');
+        const beforePalette = await telegramTrack.evaluate(
+            (el) => getComputedStyle(el).backgroundColor,
+        );
 
-        await whatsappLabel.click();
+        const disabledOnPalette = await page.evaluate(() => {
+            const probe = document.createElement('div');
+            probe.style.backgroundColor = 'var(--fills-switch-on-disabled)';
+            document.body.appendChild(probe);
+            const color = getComputedStyle(probe).backgroundColor;
+            probe.remove();
+            return color;
+        });
 
-        // During the ongoing 2-second API call, other switches should be disabled
+        await page.locator('label[for="service_whatsapp"]').click();
+
+        await expect(list).toHaveAttribute('aria-busy', 'true');
         await expect(telegramInput).toBeDisabled();
+        // Only the saved switch uses the disabled palette.
+        await expect(whatsappTrack).toHaveCSS('background-color', disabledOnPalette);
+        await expect(telegramTrack).toHaveCSS('background-color', beforePalette);
+        await expect(page.getByTestId('blocked-service-row-telegram')).toHaveCSS(
+            'cursor',
+            'default',
+        );
+
+        // The PUT and the follow-up read are both slow, so the pending window
+        // must survive the PUT and end only when the list is refreshed.
+        await expect(list).toHaveAttribute('aria-busy', 'false', { timeout: 10000 });
+        await expect(telegramInput).toBeEnabled();
+        await expect(page.getByTestId('blocked-service-row-telegram')).toHaveCSS(
+            'cursor',
+            'pointer',
+        );
+
+        await page.locator('label[for="service_epic_games"]').click();
+        await expect(list).toHaveAttribute('aria-busy', 'false', { timeout: 10000 });
+
+        expect(updates).toHaveLength(2);
+        expect(updates[1]?.ids.sort()).toEqual(
+            ['telegram', 'steam', 'whatsapp', 'epic_games'].sort(),
+        );
     });
 });
 

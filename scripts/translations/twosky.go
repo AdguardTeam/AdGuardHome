@@ -23,10 +23,10 @@ type metadata struct {
 // project.
 type twoskyConfig struct {
 	Languages        languages `json:"languages"`
-	ProjectID        string    `json:"project_id"`
 	BaseLangCode     langCode  `json:"base_locale"`
-	LocalizableFiles []string  `json:"localizable_files"`
 	Metadata         metadata  `json:"metadata"`
+	ProjectID        string    `json:"project_id"`
+	LocalizableFiles []string  `json:"localizable_files"`
 }
 
 // type check
@@ -67,25 +67,25 @@ func newTwoskyConfig() (conf *twoskyConfig, err error) {
 
 	b, err := os.ReadFile(twoskyConfFile)
 	if err != nil {
-		// Don't wrap the error since it's informative enough as is.
+		// Don't wrap the error, because it's informative enough as is.
 		return nil, err
 	}
 
 	var confs []*twoskyConfig
 	err = json.Unmarshal(b, &confs)
 	if err != nil {
-		return nil, fmt.Errorf("unmarshalling %q: %w", twoskyConfFile, err)
+		return nil, fmt.Errorf("unmarshaling %q: %w", twoskyConfFile, err)
 	}
 
 	err = validate.NotEmptySlice("projects", confs)
 	if err != nil {
-		// Don't wrap the error since it's informative enough as is.
+		// Don't wrap the error, because it's informative enough as is.
 		return nil, err
 	}
 
 	err = errors.Join(validate.AppendSlice(nil, "projects", confs)...)
 	if err != nil {
-		// Don't wrap the error since it's informative enough as is.
+		// Don't wrap the error, because it's informative enough as is.
 		return nil, err
 	}
 

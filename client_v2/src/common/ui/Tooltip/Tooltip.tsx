@@ -10,13 +10,24 @@ import s from './Tooltip.module.pcss';
 
 const SHOW_DELAY = 200;
 const HIDE_DELAY = 300;
+const TOOLTIP_GUTTER = 4;
+
+export const TOOLTIP_POSITIONS = [
+    'bottomRight',
+    'bottomLeft',
+    'topRight',
+    'topLeft',
+    'top',
+] as const;
 
 type Props = {
     content: JSX.Element;
-    position?: 'bottomRight' | 'bottomLeft' | 'topRight' | 'topLeft' | 'top';
+    position?: (typeof TOOLTIP_POSITIONS)[number];
     overlayClass?: string;
     class?: string;
     disabled?: boolean;
+    /** Whether the content can receive the pointer, e.g. to follow a link. */
+    interactive?: boolean;
     children?: JSX.Element;
     triggerAttrs?: JSX.HTMLAttributes<HTMLDivElement>;
 };
@@ -43,7 +54,7 @@ export const Tooltip = (props: Props) => {
 
     const positioning = createMemo(() => ({
         placement: placement(),
-        gutter: 4,
+        gutter: TOOLTIP_GUTTER,
         flip: true,
     }));
 
@@ -79,7 +90,7 @@ export const Tooltip = (props: Props) => {
                 onOpenChange={(details) => setHoverOpen(details.open)}
                 openDelay={SHOW_DELAY}
                 closeDelay={HIDE_DELAY}
-                interactive
+                interactive={props.interactive ?? true}
                 positioning={positioning()}
                 closeOnClick={false}
                 closeOnPointerDown={false}
@@ -106,7 +117,10 @@ export const Tooltip = (props: Props) => {
                     )}
                 />
                 <ArkTooltip.Positioner>
-                    <ArkTooltip.Content class={cn(s.overlay, props.overlayClass)}>
+                    <ArkTooltip.Content
+                        class={cn(s.overlay, props.overlayClass)}
+                        style={{ '--tooltip-gutter': `${TOOLTIP_GUTTER}px` }}
+                    >
                         <div
                             ref={(el) => {
                                 contentRef = el;

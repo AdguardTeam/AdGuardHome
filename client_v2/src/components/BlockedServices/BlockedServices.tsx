@@ -1,4 +1,4 @@
-import { createSignal, createEffect, createMemo, onMount, Show, For } from 'solid-js';
+import { createSignal, createMemo, onMount, Show, For } from 'solid-js';
 import cn from 'clsx';
 import intl from 'panel/common/intl';
 import { Input } from 'panel/common/controls/Input';
@@ -46,7 +46,6 @@ type Props = {
 export const BlockedServices = (props: Props) => {
     const [search, setSearch] = createSignal('');
     const [groupFilter, setGroupFilter] = createSignal<string[]>([]);
-    const [togglingId, setTogglingId] = createSignal<string | null>(null);
     const [showBlockedOnly, setShowBlockedOnly] = createSignal(false);
     const [showUnblockedOnly, setShowUnblockedOnly] = createSignal(false);
 
@@ -59,11 +58,10 @@ export const BlockedServices = (props: Props) => {
         }
     });
 
-    createEffect(() => {
-        if (!servicesState.processingSet) {
-            setTogglingId(null);
-        }
-    });
+    // One pending window covers the whole-list PUT and the follow-up GET, so
+    // switches stay locked until the shown list is the saved one.
+    const isGlobalUpdatePending = () =>
+        !props.clientScope && (servicesState.processingSet || servicesState.processing);
 
     const blockedSet = createMemo(() => {
         if (props.clientScope) {
@@ -147,12 +145,18 @@ export const BlockedServices = (props: Props) => {
             updateClientFormField('blocked_services', newIds);
             return;
         }
-        setTogglingId(serviceId);
-        const currentIds = servicesState.list?.ids || [];
-        const newIds = checked
-            ? [...currentIds, serviceId]
-            : currentIds.filter((id: string) => id !== serviceId);
-        updateBlockedServices({ ids: newIds, schedule: servicesState.list?.schedule });
+        if (isGlobalUpdatePending()) {
+            return;
+        }
+        updateBlockedServices((current) => {
+            const currentIds = current.ids || [];
+            const newIds = checked
+                ? currentIds.includes(serviceId)
+                    ? currentIds
+                    : [...currentIds, serviceId]
+                : currentIds.filter((id: string) => id !== serviceId);
+            return { ...current, ids: newIds };
+        }, serviceId);
     };
 
     const handleUseGlobalBlockedServices = (e: Event) => {
@@ -306,7 +310,7 @@ export const BlockedServices = (props: Props) => {
                         >
                             <button
                                 type="button"
-                                class={cn(s.groupButton, {
+                                class={cn(s.groupButton, theme.text.t3, {
                                     [s.groupButtonActive]: showBlockedOnly(),
                                 })}
                                 onClick={() => handleToggleStateFilter('blocked')}
@@ -317,7 +321,7 @@ export const BlockedServices = (props: Props) => {
                             </button>
                             <button
                                 type="button"
-                                class={cn(s.groupButton, {
+                                class={cn(s.groupButton, theme.text.t3, {
                                     [s.groupButtonActive]: showUnblockedOnly(),
                                 })}
                                 onClick={() => handleToggleStateFilter('unblocked')}
@@ -332,7 +336,11 @@ export const BlockedServices = (props: Props) => {
                             />
                         </GroupFilter>
 
-                        <div class={s.servicesList} data-testid="blocked-services-list">
+                        <div
+                            class={s.servicesList}
+                            data-testid="blocked-services-list"
+                            aria-busy={isGlobalUpdatePending()}
+                        >
                             <Show
                                 when={filteredServices().length === 0}
                                 fallback={
@@ -345,7 +353,14 @@ export const BlockedServices = (props: Props) => {
                                                 checked={blockedSet().has(service.id)}
                                                 disabled={
                                                     isGloballyDisabled() ||
-                                                    togglingId() === service.id
+                                                    isGlobalUpdatePending()
+                                                }
+                                                // The saved switch greys out; the rest keep
+                                                // the normal palette.
+                                                busy={
+                                                    isGlobalUpdatePending() &&
+                                                    servicesState.processingServiceId !==
+                                                        service.id
                                                 }
                                                 onChange={handleToggleService}
                                             />

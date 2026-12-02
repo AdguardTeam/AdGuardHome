@@ -51,15 +51,7 @@ var (
 	AllDHCPServers = netip.MustParseAddr("ff05::1:3")
 )
 
-// v6PrefLen is the length of prefix to match ip against.
-const v6PrefLen = netutil.IPv6BitLen - 8
-
 // IPv6Config is the interface-specific configuration for DHCPv6.
-//
-// TODO(e.burkov):  DHCPv6 inherits the weird behavior of legacy implementation
-// where the allocated range constrained by the first address and the first
-// address with last byte set to 0xff.  Proper prefixes should be used instead,
-// so add RangeEnd and SubnetPrefix fields, and validate them.
 type IPv6Config struct {
 	// Clock is used to get the current time.  It should not be nil.
 	Clock timeutil.Clock
@@ -67,6 +59,17 @@ type IPv6Config struct {
 	// RangeStart is the first address in the range to assign to DHCP clients.
 	// It should be a valid IPv6 address.
 	RangeStart netip.Addr
+
+	// RangeEnd is the last address in the range to assign to DHCP clients.  It
+	// should be a valid IPv6 address greater than RangeStart according to
+	// [netip.Addr.Compare].
+	//
+	// TODO(e.burkov):  The current implementation only supports prefix up to 64
+	// bits.  Support longer ones.
+	RangeEnd netip.Addr
+
+	// SubnetPrefix is the on-link prefix.  It should be a valid IPv6 prefix.
+	SubnetPrefix netip.Prefix
 
 	// Options is the list of explicit DHCP options to send to clients.  The
 	// options with zero length are treated as deletions of the corresponding
@@ -105,12 +108,73 @@ func (c *IPv6Config) Validate() (err error) {
 		validate.Positive("lease duration", c.LeaseDuration),
 	}
 
+	errs = c.validateRange(errs)
+	errs = append(errs, validateOptions6(c.Options)...)
+
+	return errors.Join(errs...)
+}
+
+// validateRange validates the address range and the on-link prefix.
+func (c *IPv6Config) validateRange(orig []error) (errs []error) {
+	errs = orig
+
 	// TODO(e.burkov): Validate using [aghnet.IsIPv6].
-	if !c.RangeStart.Is6() {
+	startOK := c.RangeStart.Is6()
+	if !startOK {
 		errs = append(errs, fmt.Errorf("range start: %s: must be a valid ipv6", c.RangeStart))
 	}
 
-	return errors.Join(errs...)
+	endOK := c.RangeEnd.Is6()
+	if !endOK {
+		errs = append(errs, fmt.Errorf("range end: %s: must be a valid ipv6", c.RangeEnd))
+	}
+
+	prefixOK := isValidIPv6Prefix(c.SubnetPrefix)
+	if !prefixOK {
+		errs = append(
+			errs,
+			fmt.Errorf("subnet prefix: %s: must be a valid ipv6 prefix", c.SubnetPrefix),
+		)
+	}
+
+	if !startOK || !endOK || !prefixOK {
+		return errs
+	}
+
+	if c.RangeStart.Compare(c.RangeEnd) >= 0 {
+		errs = append(
+			errs,
+			fmt.Errorf(
+				"range end: %s: must be greater than range start %s",
+				c.RangeEnd,
+				c.RangeStart,
+			),
+		)
+	} else if !c.SubnetPrefix.Contains(c.RangeStart) {
+		errs = append(
+			errs,
+			fmt.Errorf("range start %s is not within %s", c.RangeStart, c.SubnetPrefix),
+		)
+	}
+
+	return errs
+}
+
+// isValidIPv6Prefix returns true if p is a valid IPv6 prefix.
+func isValidIPv6Prefix(p netip.Prefix) (ok bool) {
+	return p.IsValid() && p.Addr().Is6()
+}
+
+// validateOptions6 validates opts.
+func validateOptions6(opts layers.DHCPv6Options) (errs []error) {
+	for i, opt := range opts {
+		err := validateOption(uint16(opt.Code), opt.Data, int(opt.Length))
+		if err != nil {
+			errs = append(errs, fmt.Errorf("options: at index: %d: %w", i, err))
+		}
+	}
+
+	return errs
 }
 
 // dhcpInterfaceV6 is a DHCP interface for IPv6 address family.
@@ -118,9 +182,6 @@ type dhcpInterfaceV6 struct {
 	// common is the common part of any network interface within the DHCP
 	// server.
 	common *netInterface
-
-	// clock is used to get the current time.
-	clock timeutil.Clock
 
 	// subnetPrefix is the network prefix of the interface's IPv6 subnet.  It is
 	// used for on-link address determination.
@@ -161,22 +222,23 @@ func (srv *DHCPServer) newDHCPInterfaceV6(
 	l *slog.Logger,
 	name string,
 	conf *IPv6Config,
-) (iface *dhcpInterfaceV6) {
+) (iface *dhcpInterfaceV6, err error) {
 	if !conf.Enabled {
 		l.DebugContext(ctx, "disabled")
 
-		return nil
+		return nil, nil
 	}
 
-	rangeEndData := conf.RangeStart.As16()
-	rangeEndData[15] = 0xff
-
-	addrSpace, _ := newIPRange(conf.RangeStart, netip.AddrFrom16(rangeEndData))
+	addrSpace, err := newIPRange(conf.RangeStart, conf.RangeEnd)
+	if err != nil {
+		// Don't wrap the error since it's informative enough as is.
+		return nil, err
+	}
 
 	iface = &dhcpInterfaceV6{
 		common: &netInterface{
 			logger:         l,
-			addressChecker: noopAddressChecker{},
+			addressChecker: srv.addrChecker,
 			leases:         map[macKey]*Lease{},
 			indexMu:        srv.leasesMu,
 			index:          srv.leases,
@@ -184,9 +246,9 @@ func (srv *DHCPServer) newDHCPInterfaceV6(
 			addrSpace:      addrSpace,
 			leasedOffsets:  newBitSet(),
 			leaseTTL:       conf.LeaseDuration,
+			clock:          conf.Clock,
 		},
-		clock:        conf.Clock,
-		subnetPrefix: netip.PrefixFrom(conf.RangeStart, v6PrefLen),
+		subnetPrefix: conf.SubnetPrefix,
 		// Recommended values for T1 and T2 are 0.5 and 0.8 times the shortest
 		// preferred lifetime of the addresses in the IA that the server is
 		// willing to extend, respectively.
@@ -201,7 +263,7 @@ func (srv *DHCPServer) newDHCPInterfaceV6(
 	}
 	iface.implicitOpts, iface.explicitOpts = conf.options(ctx, l)
 
-	return iface
+	return iface, nil
 }
 
 // dhcpInterfacesV6 is a slice of network interfaces of IPv6 address family.
@@ -407,7 +469,7 @@ func (iface *dhcpInterfaceV6) allocateForSolicit(
 		return lease
 	}
 
-	lease, err := iface.common.allocateLease(ctx, mac, key, iface.clock.Now())
+	lease, err := iface.common.allocateLease(ctx, mac, key, iface.common.clock.Now())
 	if err != nil {
 		l.DebugContext(ctx, "no address available", slogutil.KeyError, err)
 
@@ -781,7 +843,7 @@ func (iface *dhcpInterfaceV6) ianaForRequest(
 	lease, ok := iface.common.leases[key]
 	if !ok {
 		var err error
-		lease, err = iface.common.allocateLease(ctx, mac, key, iface.clock.Now())
+		lease, err = iface.common.allocateLease(ctx, mac, key, iface.common.clock.Now())
 		if err != nil {
 			l.ErrorContext(ctx, "allocating lease", slogutil.KeyError, err)
 
@@ -874,7 +936,7 @@ func (iface *dhcpInterfaceV6) commit(
 	// Static leases have no expiry.
 	//
 	// See RFC 9915 Sections 18.3.4 and 18.3.5.
-	lease.setExpiry(iface.clock.Now().Add(iface.common.leaseTTL))
+	lease.setExpiry(iface.common.clock.Now().Add(iface.common.leaseTTL))
 
 	err = iface.common.index.update(ctx, lease, iface.common)
 	if err != nil {
