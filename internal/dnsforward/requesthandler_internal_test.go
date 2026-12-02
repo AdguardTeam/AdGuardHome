@@ -41,18 +41,13 @@ func TestServer_ServeDNS(t *testing.T) {
 		ClientsContainer: EmptyClientsContainer{},
 		ServePlainDNS:    true,
 	}
-	filters := []filtering.Filter{{
-		ID: 0, Data: []byte(rules),
-	}}
-
-	f, err := filtering.New(&filtering.Config{
+	f := newTestDNSFilter(t, &filtering.Config{
 		Logger:               testLogger,
 		ProtectionEnabled:    true,
 		ApplyClientFiltering: applyEmptyClientFiltering,
 		BlockedServices:      emptyFilteringBlockedServices(),
 		BlockingMode:         filtering.BlockingModeDefault,
-	}, filters)
-	require.NoError(t, err)
+	}, rules)
 	f.SetEnabled(true)
 
 	s, err := NewServer(DNSCreateParams{

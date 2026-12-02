@@ -29,14 +29,9 @@ func TestServer_filterDNSResponse(t *testing.T) {
 		blockedIPv6 net.IP = netip.MustParseAddr(blockedIPv6Str).AsSlice()
 	)
 
-	filters := []filtering.Filter{{
-		ID: 0, Data: []byte(blockRules),
-	}}
-
-	f, err := filtering.New(&filtering.Config{
+	f := newTestDNSFilter(t, &filtering.Config{
 		Logger: testLogger,
-	}, filters)
-	require.NoError(t, err)
+	}, blockRules)
 
 	f.SetEnabled(true)
 
@@ -170,7 +165,8 @@ func TestServer_filterDNSResponse(t *testing.T) {
 				IsFiltered: true,
 				Reason:     filtering.FilteredBlockList,
 				Rules: []*filtering.ResultRule{{
-					Text: tc.wantRule,
+					Text:         tc.wantRule,
+					FilterListID: 1,
 				}},
 			}
 
