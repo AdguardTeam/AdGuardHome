@@ -192,6 +192,34 @@ func TestDHCPServer_index(t *testing.T) {
 	})
 }
 
+func TestDHCPServer_indexBlocked(t *testing.T) {
+	t.Parallel()
+
+	blocked := &dhcpsvc.Lease{
+		IP:       testIPv4Dynamic,
+		Expiry:   testExpiryDynamicLease,
+		Hostname: "",
+		HWAddr:   dhcpsvc.BlockedHardwareAddr,
+		IsStatic: false,
+	}
+
+	db := newTestDatabase(t)
+	db.onLoad = func(_ context.Context) (leases []*dhcpsvc.Lease, err error) {
+		return []*dhcpsvc.Lease{blocked}, nil
+	}
+
+	srv := newTestDHCPServer(t, &dhcpsvc.Config{
+		Database:   db,
+		Interfaces: testIPv4InterfacesConf,
+		Enabled:    true,
+	})
+
+	ctx := testutil.ContextWithTimeout(t, testTimeout)
+
+	assert.Nil(t, srv.MACByIP(ctx, blocked.IP))
+	assert.Empty(t, srv.HostByIP(ctx, blocked.IP))
+}
+
 func TestDHCPServer_UpdateStaticLease(t *testing.T) {
 	t.Parallel()
 
@@ -446,7 +474,7 @@ func TestDHCPServer_emptyHostname(t *testing.T) {
 	require.NoError(t, srv.AddLease(ctx, l1))
 	require.NoError(t, srv.AddLease(ctx, l2))
 
-	leases := srv.Leases()
+	leases := srv.Leases(ctx)
 	require.Contains(t, leases, l1)
 	require.Contains(t, leases, l2)
 
@@ -454,7 +482,7 @@ func TestDHCPServer_emptyHostname(t *testing.T) {
 
 	require.NoError(t, srv.RemoveLease(ctx, l1))
 
-	leases = srv.Leases()
+	leases = srv.Leases(ctx)
 	assert.NotContains(t, leases, l1)
 	assert.Contains(t, leases, l2)
 }
@@ -474,12 +502,12 @@ func TestDHCPServer_Reset(t *testing.T) {
 		Enabled:  true,
 	})
 
-	require.ElementsMatch(t, srv.Leases(), testLeases)
-
 	ctx := testutil.ContextWithTimeout(t, testTimeout)
+	require.ElementsMatch(t, srv.Leases(ctx), testLeasesActive)
+
 	require.NoError(t, srv.Reset(ctx))
 
-	assert.Empty(t, srv.Leases())
+	assert.Empty(t, srv.Leases(ctx))
 }
 
 func TestServer_Leases(t *testing.T) {
@@ -490,5 +518,25 @@ func TestServer_Leases(t *testing.T) {
 		Enabled:  true,
 	})
 
-	assert.ElementsMatch(t, testLeases, srv.Leases())
+	ctx := testutil.ContextWithTimeout(t, testTimeout)
+	assert.ElementsMatch(t, testLeasesActive, srv.Leases(ctx))
+}
+
+func TestServer_Leases_expired(t *testing.T) {
+	t.Parallel()
+
+	db := newTestDatabase(t)
+	db.onLoad = func(_ context.Context) (leases []*dhcpsvc.Lease, err error) {
+		return []*dhcpsvc.Lease{testLease4Expired, testLease6Expired}, nil
+	}
+
+	srv := newTestDHCPServer(t, &dhcpsvc.Config{
+		Database: db,
+		Enabled:  true,
+	})
+
+	ctx := testutil.ContextWithTimeout(t, testTimeout)
+	leases := srv.Leases(ctx)
+	assert.NotNil(t, leases)
+	assert.Empty(t, leases)
 }

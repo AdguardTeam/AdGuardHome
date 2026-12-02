@@ -55,7 +55,7 @@ type Interface interface {
 	//
 	// TODO(e.burkov):  Consider implementing iterating methods with appropriate
 	// signatures instead of cloning the whole list.
-	Leases() (ls []*Lease)
+	Leases(ctx context.Context) (ls []*Lease)
 
 	// AddLease adds a new DHCP lease.  l must be valid according to
 	// [Lease.Validate].  It returns an error if l already exists.
@@ -103,7 +103,7 @@ func (Empty) MACByIP(_ context.Context, _ netip.Addr) (mac net.HardwareAddr) { r
 func (Empty) IPByHost(_ context.Context, _ string) (ip netip.Addr) { return netip.Addr{} }
 
 // Leases implements the [Interface] interface for Empty.
-func (Empty) Leases() (leases []*Lease) { return nil }
+func (Empty) Leases(_ context.Context) (leases []*Lease) { return nil }
 
 // AddLease implements the [Interface] interface for Empty.
 func (Empty) AddLease(_ context.Context, _ *Lease) (err error) { return nil }

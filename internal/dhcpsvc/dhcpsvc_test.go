@@ -443,6 +443,17 @@ var (
 	// testLeases is a set of leases for tests, containing both IPv4 and IPv6
 	// leases.
 	testLeases = slices.Concat(testLeases4, testLeases6)
+
+	// testLeasesActive is a set of leases for tests that are neither expired
+	// nor blocked according to [testClock].
+	testLeasesActive = []*dhcpsvc.Lease{
+		testLease4Dynamic,
+		testLease4Renewing,
+		testLease4Static,
+		testLease6Dynamic,
+		testLease6Renewing,
+		testLease6Static,
+	}
 )
 
 // fullLayersStack4 is the complete stack of layers expected to appear in the

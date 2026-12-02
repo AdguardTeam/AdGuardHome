@@ -225,20 +225,24 @@ func (srv *DHCPServer) Enabled() (ok bool) {
 }
 
 // Leases implements the [Interface] interface for *DHCPServer.
-func (srv *DHCPServer) Leases() (leases []*Lease) {
-	leases = srv.cloneLeases()
+func (srv *DHCPServer) Leases(ctx context.Context) (leases []*Lease) {
+	leases = srv.cloneLeases(ctx)
 
 	slices.SortStableFunc(leases, compareLeases)
 
 	return leases
 }
 
-func (srv *DHCPServer) cloneLeases() (leases []*Lease) {
+// cloneLeases returns a copy of all valid, non-blocked leases.  It's safe for
+// concurrent use.
+func (srv *DHCPServer) cloneLeases(ctx context.Context) (leases []*Lease) {
 	srv.leasesMu.RLock()
 	defer srv.leasesMu.RUnlock()
 
+	leases = make([]*Lease, 0, len(srv.leases.byAddr))
+
 	for l := range srv.leases.rangeLeases {
-		if l.IsBlocked() {
+		if l.IsBlocked() || !srv.isValidLease(ctx, l) {
 			continue
 		}
 
@@ -253,10 +257,13 @@ func (srv *DHCPServer) HostByIP(ctx context.Context, ip netip.Addr) (host string
 	srv.leasesMu.RLock()
 	defer srv.leasesMu.RUnlock()
 
-	if l, ok := srv.leases.leaseByAddr(ip); ok {
-		if srv.isValidLease(ctx, l) {
-			return l.Hostname
-		}
+	l, ok := srv.leases.leaseByAddr(ip)
+	if !ok || l.IsBlocked() {
+		return ""
+	}
+
+	if srv.isValidLease(ctx, l) {
+		return l.Hostname
 	}
 
 	return ""
@@ -267,10 +274,13 @@ func (srv *DHCPServer) MACByIP(ctx context.Context, ip netip.Addr) (mac net.Hard
 	srv.leasesMu.RLock()
 	defer srv.leasesMu.RUnlock()
 
-	if l, ok := srv.leases.leaseByAddr(ip); ok {
-		if srv.isValidLease(ctx, l) {
-			return l.HWAddr
-		}
+	l, ok := srv.leases.leaseByAddr(ip)
+	if !ok || l.IsBlocked() {
+		return nil
+	}
+
+	if srv.isValidLease(ctx, l) {
+		return l.HWAddr
 	}
 
 	return nil
@@ -281,16 +291,20 @@ func (srv *DHCPServer) IPByHost(ctx context.Context, host string) (ip netip.Addr
 	srv.leasesMu.RLock()
 	defer srv.leasesMu.RUnlock()
 
-	if l, ok := srv.leases.leaseByName(host); ok {
-		if srv.isValidLease(ctx, l) {
-			return l.IP
-		}
+	l, ok := srv.leases.leaseByName(host)
+	if !ok || l.IsBlocked() {
+		return netip.Addr{}
+	}
+
+	if srv.isValidLease(ctx, l) {
+		return l.IP
 	}
 
 	return netip.Addr{}
 }
 
-// Reset implements the [Interface] interface for *DHCPServer.
+// Reset implements the [Interface] interface for *DHCPServer.  It frees every
+// address in every range.
 func (srv *DHCPServer) Reset(ctx context.Context) (err error) {
 	defer func() { err = errors.Annotate(err, "resetting leases: %w") }()
 

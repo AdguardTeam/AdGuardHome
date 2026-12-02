@@ -79,9 +79,10 @@ type netInterface struct {
 	leaseTTL time.Duration
 }
 
-// reset clears all the slices in iface for reuse.
+// reset clears the leases and the occupied offsets of iface for reuse.
 func (iface *netInterface) reset() {
 	clear(iface.leases)
+	iface.leasedOffsets = newBitSet()
 }
 
 // addLease inserts the given lease into iface.  It returns an error if the

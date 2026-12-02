@@ -101,6 +101,53 @@ func TestDHCPServer_ServeEther4_discoverExpired(t *testing.T) {
 	assertValidResponse4(t, req, outCh, newWantRespOpts4(t, layers.DHCPMsgTypeOffer, ""))
 }
 
+func TestDHCPServer_ServeEther4_reset(t *testing.T) {
+	t.Parallel()
+
+	initialLease := &dhcpsvc.Lease{
+		IP:       testIPv4Conf.RangeStart,
+		Expiry:   testExpiryDynamicLease,
+		Hostname: testLease4HostnameDynamic,
+		HWAddr:   testHWDynamic,
+	}
+
+	db := newTestDatabase(t)
+	db.onLoad = func(_ context.Context) (leases []*dhcpsvc.Lease, err error) {
+		return []*dhcpsvc.Lease{initialLease}, nil
+	}
+	db.onStore = func(_ context.Context, _ []*dhcpsvc.Lease) (err error) { return nil }
+
+	ndMgr, inCh, outCh := newTestNetworkDeviceManager(t, testIfaceAddrV4)
+
+	srv := startTestDHCPServer(t, &dhcpsvc.Config{
+		Database:             db,
+		Interfaces:           testIPv4InterfacesConf,
+		NetworkDeviceManager: ndMgr,
+		Enabled:              true,
+	})
+
+	ctx := testutil.ContextWithTimeout(t, testTimeout)
+	require.NoError(t, srv.Reset(ctx))
+
+	pkt := newDHCPDISCOVER(t, testHWUnknown)
+	req := testutil.RequireTypeAssert[*layers.DHCPv4](t, pkt.Layer(layers.LayerTypeDHCPv4))
+
+	testutil.RequireSend(t, inCh, pkt, testTimeout)
+
+	resp := assertValidResponse4(
+		t,
+		req,
+		outCh,
+		newWantRespOpts4(t, layers.DHCPMsgTypeOffer, ""),
+	)
+	require.NotNil(t, resp)
+
+	offered, ok := netip.AddrFromSlice(resp.YourClientIP)
+	require.True(t, ok)
+
+	assert.Equal(t, initialLease.IP, offered)
+}
+
 // TODO(e.burkov):  Assert the received addresses.
 func TestDHCPServer_ServeEther4_discoverUnavailable(t *testing.T) {
 	t.Parallel()
@@ -994,18 +1041,19 @@ func requireEthernet(
 }
 
 // assertValidResponse4 asserts that recvCh eventually gets the response with
-// wantOpts for request.  It does nothing if wantOpts is nil, which should be
-// used in case no response is expected.  request and recvCh must not be nil.
+// wantOpts for request and returns the DHCPv4 layer of the response.  It returns
+// nil if wantOpts is nil, which should be used in case no response is expected.
+// request and recvCh must not be nil.
 func assertValidResponse4(
 	tb testing.TB,
 	request *layers.DHCPv4,
 	recvCh <-chan []byte,
 	wantOpts layers.DHCPOptions,
-) {
+) (resp *layers.DHCPv4) {
 	tb.Helper()
 
 	if wantOpts == nil {
-		return
+		return nil
 	}
 
 	respData, ok := testutil.RequireReceive(tb, recvCh, testTimeout)
@@ -1013,7 +1061,7 @@ func assertValidResponse4(
 
 	ip := &layers.IPv4{}
 	udp := &layers.UDP{}
-	resp := &layers.DHCPv4{}
+	resp = &layers.DHCPv4{}
 	types := requireEthernet(tb, respData, &layers.Ethernet{}, ip, udp, resp)
 	require.Equal(tb, fullLayersStack4, types)
 
@@ -1027,6 +1075,8 @@ func assertValidResponse4(
 	assert.Equal(tb, request.Xid, resp.Xid, "xid")
 	assert.Equal(tb, request.ClientHWAddr, resp.ClientHWAddr, "client hardware address")
 	assert.Equal(tb, wantOpts, resp.Options, "options")
+
+	return resp
 }
 
 // assertValidDHCPv4 asserts that the response is valid for the given request
