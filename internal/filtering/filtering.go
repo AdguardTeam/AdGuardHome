@@ -825,25 +825,26 @@ func hostRulesToRules(netRules []*rules.HostRule) (res []rules.Rule) {
 	return res
 }
 
-// matchHostProcessDNSResult processes the matched DNS filtering result.
+// matchHostProcessDNSResult processes the matched DNS filtering result.  dnsRes
+// must not be nil.
 func (d *DNSFilter) matchHostProcessDNSResult(
 	qtype uint16,
-	dnsres *urlfilter.DNSResult,
+	dnsRes *urlfilter.DNSResult,
 ) (res Result) {
-	if dnsres.NetworkRule != nil {
+	if dnsRes.NetworkRule != nil {
 		reason := FilteredBlockList
-		if dnsres.NetworkRule.Whitelist {
+		if dnsRes.NetworkRule.Whitelist {
 			reason = NotFilteredAllowList
 		}
 
-		return makeResult([]rules.Rule{dnsres.NetworkRule}, reason)
+		return makeResult([]rules.Rule{dnsRes.NetworkRule}, reason)
 	}
 
-	if result, ok := resultFromHostRules(qtype, dnsres); ok {
+	if result, ok := resultFromHostRules(qtype, dnsRes); ok {
 		return result
 	}
 
-	return hostResultForOtherQType(dnsres)
+	return hostResultForOtherQType(dnsRes)
 }
 
 // resultFromHostRules handles the HostRulesV4/HostRulesV6 case for
@@ -885,13 +886,18 @@ func hostResultForOtherQType(dnsres *urlfilter.DNSResult) (res Result) {
 }
 
 // matchHost is a low-level way to check only if host is filtered by rules,
-// skipping expensive safebrowsing and parental lookups.
+// skipping expensive safebrowsing and parental lookups.  setts must not be nil.
 func (d *DNSFilter) matchHost(
 	host string,
 	rrtype uint16,
 	setts *Settings,
 ) (res Result, err error) {
 	if !setts.FilteringEnabled {
+		return Result{}, nil
+	}
+
+	strg := d.storage
+	if strg == nil {
 		return Result{}, nil
 	}
 
@@ -904,11 +910,6 @@ func (d *DNSFilter) matchHost(
 		ClientIP:          setts.ClientIP,
 		ClientIdentifiers: container.NewSortedSliceSet(setts.ClientName),
 		DNSType:           rrtype,
-	}
-
-	strg := d.storage
-	if strg == nil {
-		return Result{}, nil
 	}
 
 	dnsRes, matched := strg.FilterRequest(ufReq)
