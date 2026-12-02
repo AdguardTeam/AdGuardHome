@@ -203,6 +203,32 @@ describe('getClients — clientsInitialized flag', () => {
     });
 });
 
+describe('getClients — runtime client ordering', () => {
+    beforeEach(() => {
+        vi.clearAllMocks();
+        resetStore(dashboardState, { clients: [], autoClients: [], clientsInitialized: false });
+    });
+
+    it('orders unnamed runtime clients by ip numerically, named ones after ips', async () => {
+        mocks.clientsStatus.mockResolvedValue({
+            clients: [],
+            auto_clients: [
+                { ip: '10.0.0.2', name: '', source: 'ARP' },
+                { ip: '10.0.0.10', name: 'phone', source: 'ARP' },
+                { ip: '9.0.0.1', name: '', source: 'ARP' },
+            ],
+        });
+
+        await getClients();
+
+        expect(dashboardState.autoClients.map((client) => client.name || client.ip)).toEqual([
+            '9.0.0.1',
+            '10.0.0.2',
+            'phone',
+        ]);
+    });
+});
+
 describe('getVersion — update check failures', () => {
     beforeEach(() => {
         vi.clearAllMocks();

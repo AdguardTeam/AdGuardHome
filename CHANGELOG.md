@@ -45,7 +45,7 @@ NOTE: Add new changes BELOW THIS COMMENT.
 
 - The per-row switch in *DNS rewrites* toggling the first row when two rewrites share a domain ([#8791]).
 
-- IP addresses in the DHCP lease tables being sorted as strings instead of numerically in the new web interface ([#8668]).
+- IP addresses in the DHCP lease tables, the DNS rewrites result column, and the runtime clients list being sorted as strings instead of numerically in the new web interface ([#8668]).
 
 - The *query log* and *statistics* exclusion switches being unreachable in a client's settings while *Use global settings* was enabled ([#8774]).
 

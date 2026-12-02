@@ -3,6 +3,7 @@ import cn from 'clsx';
 
 import intl from 'panel/common/intl';
 import { LOCAL_STORAGE_KEYS, LocalStorageHelper } from 'panel/helpers/localStorageHelper';
+import { sortIpOrString } from 'panel/helpers/helpers';
 import { Table, type TableColumn } from 'panel/common/ui/Table';
 import { Icon } from 'panel/common/ui/Icon';
 import { SortSelect } from 'panel/common/ui/SortSelect';
@@ -101,6 +102,8 @@ export const RewritesTable = (props: Props) => {
             },
             accessor: 'answer',
             sortable: true,
+            // Answers are IP addresses or CNAMEs.
+            sortFn: sortIpOrString,
             render: (value: string) => (
                 <div class={theme.table.cell}>
                     <div class={theme.table.cellValueText}>

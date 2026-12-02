@@ -73,6 +73,24 @@ describe('RewritesTable', () => {
         expect(toggleRewrite).toHaveBeenCalledWith(REWRITES[1]);
     });
 
+    it('sorts the result column numerically, with domains after ips', () => {
+        renderTable({
+            list: [
+                { domain: 'a.example', answer: '192.168.1.10', enabled: true },
+                { domain: 'b.example', answer: '192.168.1.2', enabled: true },
+                { domain: 'c.example', answer: 'cname.example', enabled: true },
+            ],
+        });
+
+        fireEvent.click(screen.getByTestId('table-header-answer'));
+
+        expect(
+            screen
+                .getAllByText(/^192\.168\.1\.\d+$|^cname\.example$/)
+                .map((cell) => cell.textContent),
+        ).toEqual(['192.168.1.2', '192.168.1.10', 'cname.example']);
+    });
+
     it('renders a distinct edit and delete test id for each row', () => {
         renderTable();
 

@@ -1010,8 +1010,19 @@ const isIpOrCidr = (value: string): boolean => {
  * @returns {number} -1 | 0 | 1
  */
 export const sortIpOrString = (a: string, b: string): number => {
-    if (isIpOrCidr(a) && isIpOrCidr(b)) {
+    const aIsIp = isIpOrCidr(a);
+    const bIsIp = isIpOrCidr(b);
+
+    if (aIsIp && bIsIp) {
         return sortIp(a, b);
+    }
+
+    // Mixing numeric and lexical comparisons by pair is not a total order:
+    // `9.0.0.1` precedes `10.0.0.2` numerically but both precede or follow a
+    // hostname depending on the pair.  Grouping IPs first keeps the order
+    // transitive.
+    if (aIsIp !== bIsIp) {
+        return aIsIp ? -1 : 1;
     }
 
     return a.toLowerCase().localeCompare(b.toLowerCase());
