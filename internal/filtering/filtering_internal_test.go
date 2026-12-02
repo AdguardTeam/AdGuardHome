@@ -71,6 +71,8 @@ func newForTest(t testing.TB, c *Config, filters []Filter) (f *DNSFilter, setts 
 func setTestFilters(tb testing.TB, c *Config, block, allow []Filter) {
 	tb.Helper()
 
+	c.DataDir = cmp.Or(c.DataDir, tb.TempDir())
+
 	if len(block) == 0 && len(allow) == 0 {
 		return
 	}
@@ -116,7 +118,6 @@ func setTestFilters(tb testing.TB, c *Config, block, allow []Filter) {
 	c.WhitelistFilters = mkYAML(allowNames, allow)
 
 	c.HTTPClient = srv.Client()
-	c.DataDir = tb.TempDir()
 	c.MaxHTTPSize = rulelist.DefaultMaxRuleListSize
 }
 

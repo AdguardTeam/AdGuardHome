@@ -11,7 +11,6 @@ import (
 	"github.com/AdguardTeam/AdGuardHome/internal/filtering"
 	"github.com/AdguardTeam/AdGuardHome/internal/filtering/rulelist"
 	"github.com/AdguardTeam/golibs/netutil"
-	"github.com/AdguardTeam/golibs/testutil"
 	"github.com/AdguardTeam/urlfilter/rules"
 	"github.com/miekg/dns"
 	"github.com/stretchr/testify/assert"
@@ -63,9 +62,6 @@ func TestDNSFilter_CheckHostRules_dnsrewrite(t *testing.T) {
 	tempDir := t.TempDir()
 	rulesPath := filepath.Join(tempDir, "rules.txt")
 	require.NoError(t, os.WriteFile(rulesPath, []byte(text), 0o644))
-	testutil.CleanupAndRequireSuccess(t, func() (err error) {
-		return os.Remove(rulesPath)
-	})
 
 	conf := &filtering.Config{
 		Logger:     testLogger,

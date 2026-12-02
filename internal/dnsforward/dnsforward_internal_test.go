@@ -150,9 +150,6 @@ func newTestDNSFilter(
 	tempDir := tb.TempDir()
 	rulesPath := filepath.Join(tempDir, "rules.txt")
 	require.NoError(tb, os.WriteFile(rulesPath, []byte(rules), 0o644))
-	testutil.CleanupAndRequireSuccess(tb, func() (err error) {
-		return os.Remove(rulesPath)
-	})
 
 	conf.DataDir = cmp.Or(conf.DataDir, tempDir)
 	conf.Filters = []filtering.FilterYAML{{
@@ -205,6 +202,7 @@ func createTestServer(
 
 	f, err := filtering.New(filterConf, nil)
 	require.NoError(tb, err)
+	tb.Cleanup(f.Close)
 
 	f.SetEnabled(true)
 
