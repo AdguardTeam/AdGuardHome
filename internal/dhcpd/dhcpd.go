@@ -140,7 +140,8 @@ func Create(ctx context.Context, conf *ServerConfig) (s *server, err error) {
 	s.conf.Conf6 = conf.Conf6
 
 	if s.conf.Enabled && !v4Enabled && !v6Enabled {
-		return nil, fmt.Errorf("neither dhcpv4 nor dhcpv6 srv is configured")
+		// TODO(f.setrakov): Return error in this case.
+		conf.Logger.WarnContext(ctx, "neither dhcpv4 nor dhcpv6 srv is configured")
 	}
 
 	// Migrate leases db if needed.
