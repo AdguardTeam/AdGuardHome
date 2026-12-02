@@ -55,10 +55,8 @@ describe('RewritesTable', () => {
         expect(toggleRewrite).toHaveBeenCalledWith(REWRITES[1]);
     });
 
-    // The row switch input is visually hidden, so users click its label.  A
-    // duplicated id makes the label resolve to the first row, so this is the
-    // case that pins the reported bug: keep it even if the input click above
-    // looks redundant.
+    // Users click the label, not the hidden input, so a duplicated id resolves
+    // to the first row; this is the case that pins the reported bug.
     it('toggles the second row through its own label', () => {
         const { toggleRewrite } = renderTable();
 

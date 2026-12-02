@@ -1003,8 +1003,8 @@ const isIpOrCidr = (value: string): boolean => {
 /**
  * Compare function for values that are either IP addresses/CIDR ranges or
  * arbitrary strings, such as client names or identifiers.  IP-like values are
- * compared numerically; any other pair falls back to a case-insensitive
- * string comparison.
+ * compared numerically and come before strings; strings are compared
+ * case-insensitively.
  * @param a
  * @param b
  * @returns {number} -1 | 0 | 1
@@ -1017,11 +1017,9 @@ export const sortIpOrString = (a: string, b: string): number => {
         return sortIp(a, b);
     }
 
-    // Mixing numeric and lexical comparisons by pair is not a total order:
-    // `9.0.0.1` precedes `10.0.0.2` numerically but both precede or follow a
-    // hostname depending on the pair.  Grouping IPs first keeps the order
-    // transitive.
-    if (aIsIp !== bIsIp) {
+            // Pairing numeric and lexical comparisons is not transitive, so ip
+            // addresses are grouped before names.
+            if (aIsIp !== bIsIp) {
         return aIsIp ? -1 : 1;
     }
 

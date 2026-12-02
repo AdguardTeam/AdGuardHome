@@ -102,7 +102,6 @@ export const RewritesTable = (props: Props) => {
             },
             accessor: 'answer',
             sortable: true,
-            // Answers are IP addresses or CNAMEs.
             sortFn: sortIpOrString,
             render: (value: string) => (
                 <div class={theme.table.cell}>

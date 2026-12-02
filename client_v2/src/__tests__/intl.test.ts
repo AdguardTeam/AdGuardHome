@@ -227,11 +227,9 @@ describe('shipped locale plural values', () => {
         await intl.changeLanguage('en');
     });
 
-    // A value with the wrong number of pipe-separated forms makes the
-    // translator throw, and getPlural then renders the raw key in the UI.  The
-    // required count comes from the locale's CLDR rules: a leading `|` is an
-    // empty zero form, so the two-form locales (ja, ko, zh-cn, …) must not have
-    // one, while de (3) and sk (4) need it.
+    // A wrong number of pipe-separated forms makes the translator throw, and
+    // getPlural then renders the raw key.  The count is per-locale CLDR: a
+    // leading `|` is an empty zero form, which two-form locales must not have.
     it.each([...LOCALE_CODES])('resolves last_days in %s instead of the key', async (locale) => {
         await intl.changeLanguage(locale as LocalesType);
 

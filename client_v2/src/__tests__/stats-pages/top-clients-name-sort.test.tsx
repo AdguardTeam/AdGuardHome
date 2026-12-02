@@ -64,8 +64,7 @@ describe('TopClientsPage name sorting', () => {
 
         fireEvent.click(screen.getByTestId('table-header-name'));
 
-        // The name of an unnamed client is its IP address, so those rows must
-        // come first, in numeric order, ahead of the alphabetical names.
+        // An unnamed client's name is its IP, so those rows come first.
         expect(ipCells()).toEqual(['9.0.0.1', '10.0.0.10', '192.168.1.5']);
     });
 });
