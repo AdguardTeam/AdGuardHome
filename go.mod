@@ -130,7 +130,6 @@ ignore (
 	./agh-backup
 	./bin
 	./build
-	./client
 	./data
 	./dist
 	./test-reports

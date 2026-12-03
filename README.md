@@ -283,12 +283,12 @@ When you need to debug the frontend without recompiling the production version e
 1. In a separate terminal, run:
 
    ```sh
-   ( cd ./client/ && env NODE_ENV='development' npm run watch )
+   ( cd ./client_v2/ && env NODE_ENV='development' npm run watch )
    ```
 
 2. Run your `AdGuardHome` binary with the `--local-frontend` flag, which instructs AdGuard Home to ignore the built-in frontend files and use those from the `./build/` directory.
 
-3. Now any changes you make in the `./client/` directory should be recompiled and become available on the web UI. Make sure that you disable the browser cache to make sure that you actually get the recompiled version.
+3. Now any changes you make in the `./client_v2/` directory should be recompiled and become available on the web UI. Make sure that you disable the browser cache to make sure that you actually get the recompiled version.
 
 [`snapcraft`]:  https://snapcraft.io/
 [buildx]:       https://docs.docker.com/buildx/working-with-buildx/
@@ -298,7 +298,7 @@ When you need to debug the frontend without recompiling the production version e
 
 #### <a href="#e2e-frontend-tests" id="e2e-frontend-tests" name="e2e-frontend-tests">End-to-End (E2E) Frontend Tests</a>
 
-AdGuard Home uses [Playwright](https://playwright.dev) for E2E testing. Tests are located in `tests/e2e`.
+AdGuard Home uses [Playwright](https://playwright.dev) for E2E testing. Tests are located in `./client_v2/tests/e2e`.
 
 **Running Tests:**
 
@@ -420,17 +420,17 @@ This software wouldn't have been possible without:
     - [dnsproxy](https://github.com/AdguardTeam/dnsproxy)
     - [urlfilter](https://github.com/AdguardTeam/urlfilter)
 - [Node.js](https://nodejs.org/) and its libraries:
-    - [React.js](https://reactjs.org)
-    - [Tabler](https://github.com/tabler/tabler)
+    - [SolidJS](https://www.solidjs.com/)
+    - [Webpack](https://webpack.js.org/)
     - And many more Node.js packages.
 - [whotracks.me data](https://github.com/cliqz-oss/whotracks.me)
 
 You might have seen that [CoreDNS] was mentioned here before, but we've stopped using it in AdGuard Home.
 
-For the full list of all Node.js packages in use, please take a look at [`client/package.json`][src-packagejson] file.
+For the full list of all Node.js packages in use, please take a look at [`client_v2/package.json`][src-packagejson] file.
 
 [CoreDNS]:         https://coredns.io
-[src-packagejson]: https://github.com/AdguardTeam/AdGuardHome/blob/master/client/package.json
+[src-packagejson]: https://github.com/AdguardTeam/AdGuardHome/blob/master/client_v2/package.json
 
 ## <a href="#privacy" id="privacy" name="privacy">Privacy</a>
 

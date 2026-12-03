@@ -27,7 +27,7 @@ import (
 // TODO(e.burkov):  Remove the default as they should be set by configuration.
 const (
 	defaultBaseFile  = "en.json"
-	defaultProjectID = "home"
+	defaultProjectID = "home_v2"
 	twoskyConfFile   = "./.twosky.json"
 	twoskyURI        = "https://twosky.int.agrd.dev/api/v1"
 
