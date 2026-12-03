@@ -58,6 +58,10 @@ See also the [v1.0.1 GitHub milestone][ms-v1.0.1].
 
 ### Fixed
 
+- DHCP configuration validation failing instead of logging a warning for an invalid IPv6 range start.
+
+- DHCPv6 configuration accepting IPv4-mapped IPv6 addresses in `range_start`.
+
 - Interactive cards in the new web interface becoming unreachable when the pointer crossed the gap between a row and its card ([#8779]).
 
 - The query log search in the new web interface being reset to a lone quote by a stale response ([#8776]).
