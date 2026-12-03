@@ -308,6 +308,9 @@ func TestIP6InRange(t *testing.T) {
 	}, {
 		ip:   slices.Repeat[net.IP]([]byte{1}, net.IPv6len+1),
 		want: assert.False,
+	}, {
+		ip:   slices.Repeat[net.IP]([]byte{1}, net.IPv6len/2),
+		want: assert.False,
 	}}
 
 	for _, tc := range testCases {
