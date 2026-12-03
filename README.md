@@ -37,7 +37,7 @@
 </p>
 <br/>
 <p align="center">
-  <img src="https://cdn.adtidy.org/public/Adguard/Common/adguard_home_v1.gif" width="800" alt="Tour of AdGuard Home: dashboard, Top clients, Query log, and settings screens"/>
+  <img src="doc/adguard_home_v1.gif" width="800" alt="Tour of AdGuard Home: dashboard, Top clients, Query log, and settings screens"/>
 </p>
 <hr/>
 
