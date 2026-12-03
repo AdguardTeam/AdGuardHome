@@ -6,6 +6,7 @@ import (
 	"net"
 	"net/netip"
 	"testing"
+	"time"
 
 	"github.com/AdguardTeam/AdGuardHome/internal/dhcpsvc"
 	"github.com/AdguardTeam/golibs/testutil"
@@ -88,42 +89,6 @@ func (nd *testNetworkDevice) LinkType() (lt layers.LinkType) {
 	return nd.onLinkType()
 }
 
-// newTestNetworkDeviceAndManager creates a network device manager for testing
-// and returns it along with the device it opens.  It requires that device
-// opened have [testIfaceName] name.  The device itself has a link type
-// [layers.LinkTypeEthernet] and a hardware address [testIfaceHWAddr].  Incoming
-// packets are received from inCh and outgoing packets are sent to outCh.
-func newTestNetworkDeviceAndManager(
-	tb testing.TB,
-	addr netip.Addr,
-) (
-	ndMgr *testNetworkDeviceManager,
-	dev *testNetworkDevice,
-	inCh chan<- gopacket.Packet,
-	outCh <-chan []byte,
-) {
-	tb.Helper()
-
-	dev, inCh, outCh = newTestNetworkDevice(tb, addr)
-
-	pt := testutil.NewPanicT(tb)
-
-	onOpen := func(
-		_ context.Context,
-		conf *dhcpsvc.NetworkDeviceConfig,
-	) (nd dhcpsvc.NetworkDevice, err error) {
-		require.Equal(pt, testIfaceName, conf.Name)
-
-		return dev, nil
-	}
-
-	ndMgr = &testNetworkDeviceManager{
-		onOpen: onOpen,
-	}
-
-	return ndMgr, dev, inCh, outCh
-}
-
 // newTestNetworkDevice creates a network device for testing.  It has a link
 // type [layers.LinkTypeEthernet] and a hardware address [testIfaceHWAddr].
 // Incoming packets are received from inCh and outgoing packets are sent to
@@ -131,16 +96,26 @@ func newTestNetworkDeviceAndManager(
 func newTestNetworkDevice(
 	tb testing.TB,
 	addr netip.Addr,
-) (nd *testNetworkDevice, inCh chan<- gopacket.Packet, outCh <-chan []byte) {
+	timeout time.Duration,
+	inCh <-chan gopacket.Packet,
+	outCh chan<- []byte,
+) (nd *testNetworkDevice) {
 	tb.Helper()
 
-	in := make(chan gopacket.Packet)
-	out := make(chan []byte)
-
-	pt := testutil.NewPanicT(tb)
+	done := make(chan struct{})
 
 	onReadPacketData := func() (data []byte, ci gopacket.CaptureInfo, err error) {
-		pkt, ok := testutil.RequireReceive(pt, in, testTimeout)
+		var pkt gopacket.Packet
+		var ok bool
+		select {
+		case pkt, ok = <-inCh:
+			// Go on.
+		case <-time.After(timeout):
+			return nil, gopacket.CaptureInfo{}, context.DeadlineExceeded
+		case <-done:
+			return nil, gopacket.CaptureInfo{}, io.EOF
+		}
+
 		if !ok {
 			return nil, gopacket.CaptureInfo{}, io.EOF
 		}
@@ -155,8 +130,7 @@ func newTestNetworkDevice(
 	}
 
 	onClose := func() (err error) {
-		close(in)
-		close(out)
+		close(done)
 
 		return nil
 	}
@@ -174,9 +148,12 @@ func newTestNetworkDevice(
 	}
 
 	onWritePacketData := func(data []byte) (err error) {
-		testutil.RequireSend(pt, out, data, testTimeout)
-
-		return nil
+		select {
+		case outCh <- data:
+			return nil
+		case <-done:
+			return net.ErrClosed
+		}
 	}
 
 	return &testNetworkDevice{
@@ -186,21 +163,24 @@ func newTestNetworkDevice(
 		onHardwareAddr:    onHardwareAddr,
 		onLinkType:        onLinkType,
 		onWritePacketData: onWritePacketData,
-	}, in, out
+	}
 }
 
 // newTestNetworkDeviceAndManager creates a network device manager for testing
 // and returns it.  It requires that device opened have [testIfaceName] name.
 // The device itself has a link type [layers.LinkTypeEthernet] and a hardware
 // address [testIfaceHWAddr].  Incoming packets are received from inCh and
-// outgoing packets are sent to outCh.
+// outgoing packets are sent to outCh.  Close the inCh to signal the network
+// device to stop reading, and close the outCh to assert no more packets are
+// written.
 func newTestNetworkDeviceManager(
 	tb testing.TB,
 	addr netip.Addr,
-) (ndMgr *testNetworkDeviceManager, inCh chan<- gopacket.Packet, outCh <-chan []byte) {
+) (ndMgr *testNetworkDeviceManager, inCh chan<- gopacket.Packet, outCh chan []byte) {
 	tb.Helper()
 
-	dev, inCh, outCh := newTestNetworkDevice(tb, addr)
+	in := make(chan gopacket.Packet)
+	out := make(chan []byte)
 
 	pt := testutil.NewPanicT(tb)
 
@@ -209,19 +189,14 @@ func newTestNetworkDeviceManager(
 		conf *dhcpsvc.NetworkDeviceConfig,
 	) (nd dhcpsvc.NetworkDevice, err error) {
 		require.Equal(pt, testIfaceName, conf.Name)
+		nd = newTestNetworkDevice(tb, addr, conf.ReadTimeout, in, out)
 
-		return dev, nil
+		return nd, nil
 	}
 
 	ndMgr = &testNetworkDeviceManager{
 		onOpen: onOpen,
 	}
 
-	return ndMgr, inCh, outCh
-}
-
-// unexpectedWritePacketData is a helper function that panics if called, used to
-// ensure that no packet data is written to the network device in tests.
-func unexpectedWritePacketData(data []byte) (_ error) {
-	panic(testutil.UnexpectedCall(data))
+	return ndMgr, in, out
 }

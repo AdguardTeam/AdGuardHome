@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"log/slog"
 
 	"github.com/AdguardTeam/golibs/errors"
 	"github.com/AdguardTeam/golibs/logutil/slogutil"
@@ -16,24 +17,25 @@ import (
 // until packets channel is closed.  iface and nd must not be nil.  nd must have
 // at least a single address returned by its Addresses method.
 func (srv *DHCPServer) serveEther6(ctx context.Context, iface *dhcpInterfaceV6, nd NetworkDevice) {
-	defer slogutil.RecoverAndLog(ctx, srv.logger)
+	logger := iface.common.logger
+
+	defer slogutil.RecoverAndLog(ctx, logger)
+	defer closeDevice(ctx, logger, nd)
 
 	src := gopacket.NewPacketSource(nd, nd.LinkType())
 	srvDUID := newServerDUID(nd.HardwareAddr())
 
-	// TODO(e.burkov):  Use [gopacket.PacketSource.PacketsCtx] and cancel
-	// context on shutdown.
-	for pkt := range src.Packets() {
+	for pkt := range src.PacketsCtx(ctx) {
 		fd, err := newFrameData6(pkt, nd, srvDUID)
 		if err != nil {
-			srv.logger.DebugContext(ctx, "parsing frame data", slogutil.KeyError, err)
+			logger.DebugContext(ctx, "parsing frame data", slogutil.KeyError, err)
 
 			continue
 		}
 
-		err = srv.serveV6(ctx, iface, pkt, fd)
+		err = srv.serveV6(ctx, logger, iface, pkt, fd)
 		if err != nil {
-			srv.logger.ErrorContext(ctx, "serving", slogutil.KeyError, err)
+			logger.ErrorContext(ctx, "serving", slogutil.KeyError, err)
 		}
 	}
 }
@@ -42,6 +44,7 @@ func (srv *DHCPServer) serveEther6(ctx context.Context, iface *dhcpInterfaceV6, 
 // nil.  iface and fd must be valid.  pkt must be an IPv6 packet.
 func (srv *DHCPServer) serveV6(
 	ctx context.Context,
+	logger *slog.Logger,
 	iface *dhcpInterfaceV6,
 	pkt gopacket.Packet,
 	fd *frameData6,
@@ -50,7 +53,7 @@ func (srv *DHCPServer) serveV6(
 
 	msg, ok := pkt.Layer(layers.LayerTypeDHCPv6).(*layers.DHCPv6)
 	if !ok {
-		srv.logger.DebugContext(ctx, "skipping non-dhcpv6 packet", "pkt", pkt)
+		logger.DebugContext(ctx, "skipping non-dhcpv6 packet", "pkt", pkt)
 
 		return nil
 	}

@@ -11,6 +11,7 @@ import (
 
 	"github.com/AdguardTeam/golibs/errors"
 	"github.com/AdguardTeam/golibs/logutil/slogutil"
+	"github.com/AdguardTeam/golibs/netutil"
 	"github.com/gopacket/gopacket"
 	"github.com/gopacket/gopacket/layers"
 )
@@ -20,23 +21,24 @@ import (
 // until packets channel is closed.  iface and nd must not be nil.  nd must have
 // at least a single address returned by its Addresses method.
 func (srv *DHCPServer) serveEther4(ctx context.Context, iface *dhcpInterfaceV4, nd NetworkDevice) {
-	defer slogutil.RecoverAndLog(ctx, srv.logger)
+	logger := iface.common.logger
+
+	defer slogutil.RecoverAndLog(ctx, logger)
+	defer closeDevice(ctx, logger, nd)
 
 	src := gopacket.NewPacketSource(nd, nd.LinkType())
 
-	// TODO(e.burkov):  Use [gopacket.PacketSource.PacketsCtx] and cancel
-	// context on shutdown.
-	for pkt := range src.Packets() {
+	for pkt := range src.PacketsCtx(ctx) {
 		fd, err := newFrameData4(pkt, nd)
 		if err != nil {
-			srv.logger.DebugContext(ctx, "parsing frame data", slogutil.KeyError, err)
+			logger.DebugContext(ctx, "parsing frame data", slogutil.KeyError, err)
 
 			continue
 		}
 
-		err = srv.serveV4(ctx, iface, pkt, fd)
+		err = srv.serveV4(ctx, logger, iface, pkt, fd)
 		if err != nil {
-			srv.logger.ErrorContext(ctx, "serving", slogutil.KeyError, err)
+			logger.ErrorContext(ctx, "serving", slogutil.KeyError, err)
 		}
 	}
 }
@@ -45,6 +47,7 @@ func (srv *DHCPServer) serveEther4(ctx context.Context, iface *dhcpInterfaceV4, 
 // must be valid, pkt must be an IPv4 packet.
 func (srv *DHCPServer) serveV4(
 	ctx context.Context,
+	logger *slog.Logger,
 	iface *dhcpInterfaceV4,
 	pkt gopacket.Packet,
 	fd *frameData4,
@@ -55,7 +58,14 @@ func (srv *DHCPServer) serveV4(
 	if !ok {
 		// TODO(e.burkov):  Consider adding some debug information about the
 		// actual received packet.
-		srv.logger.DebugContext(ctx, "skipping non-dhcpv4 packet")
+		logger.DebugContext(ctx, "skipping non-dhcpv4 packet")
+
+		return nil
+	}
+
+	err = netutil.ValidateMAC(req.ClientHWAddr)
+	if err != nil {
+		logger.WarnContext(ctx, "invalid client hardware address", slogutil.KeyError, err)
 
 		return nil
 	}
@@ -63,7 +73,7 @@ func (srv *DHCPServer) serveV4(
 	// TODO(e.burkov):  Handle duplicate Xid.
 
 	if req.Operation != layers.DHCPOpRequest {
-		srv.logger.DebugContext(ctx, "skipping non-request dhcpv4 packet", "op", req.Operation)
+		logger.DebugContext(ctx, "skipping non-request dhcpv4 packet", "op", req.Operation)
 
 		return nil
 	}

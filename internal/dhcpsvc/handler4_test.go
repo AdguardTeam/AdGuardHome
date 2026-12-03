@@ -81,6 +81,63 @@ func TestDHCPServer_ServeEther4_discover(t *testing.T) {
 	}
 }
 
+func TestDHCPServer_ServeEther4_discoverBadHWAddr(t *testing.T) {
+	t.Parallel()
+
+	var badPkt gopacket.Packet
+	require.True(t, t.Run("new_bad_pkt", func(t *testing.T) {
+		eth := newEthernetLayer(t, testHWUnknown, testIfaceHWAddr, layers.EthernetTypeIPv4)
+		ip, udp := newIPv4UDPLayer(t, netip.AddrPort{}, netip.AddrPort{})
+
+		dhcp := &layers.DHCPv4{
+			Operation:    layers.DHCPOpRequest,
+			HardwareType: layers.LinkTypeEthernet,
+			HardwareLen:  dhcpsvc.EUI48AddrLen,
+			Xid:          testXid,
+			ClientHWAddr: []byte{0},
+			Options: layers.DHCPOptions{
+				newOptMessageType(t, layers.DHCPMsgTypeDiscover),
+			},
+		}
+
+		badPkt = newTestPacket(t, layers.LinkTypeEthernet, eth, ip, udp, dhcp)
+	}))
+
+	ndMgr, inCh, outCh := newTestNetworkDeviceManager(t, testIfaceAddrV4)
+
+	startTestDHCPServer(t, &dhcpsvc.Config{
+		Database:             newTestDatabase(t),
+		Interfaces:           testIPv4InterfacesConf,
+		NetworkDeviceManager: ndMgr,
+		Enabled:              true,
+	})
+
+	close(outCh)
+
+	testutil.RequireSend(t, inCh, badPkt, testTimeout)
+}
+
+// TODO(e.burkov):  Consider invalidating this case.
+func TestDHCPServer_ServeEther4_discoverZeroHWAddr(t *testing.T) {
+	t.Parallel()
+
+	ndMgr, inCh, outCh := newTestNetworkDeviceManager(t, testIfaceAddrV4)
+
+	startTestDHCPServer(t, &dhcpsvc.Config{
+		Database:             newTestDatabase(t),
+		Interfaces:           testIPv4InterfacesConf,
+		NetworkDeviceManager: ndMgr,
+		Enabled:              true,
+	})
+
+	pkt := newDHCPDISCOVER(t, net.HardwareAddr{0x00, 0x00, 0x00, 0x00, 0x00, 0x00})
+	req := testutil.RequireTypeAssert[*layers.DHCPv4](t, pkt.Layer(layers.LayerTypeDHCPv4))
+
+	testutil.RequireSend(t, inCh, pkt, testTimeout)
+
+	assertValidResponse4(t, req, outCh, newWantRespOpts4(t, layers.DHCPMsgTypeOffer, ""))
+}
+
 func TestDHCPServer_ServeEther4_discoverExpired(t *testing.T) {
 	t.Parallel()
 
@@ -101,7 +158,7 @@ func TestDHCPServer_ServeEther4_discoverExpired(t *testing.T) {
 	assertValidResponse4(t, req, outCh, newWantRespOpts4(t, layers.DHCPMsgTypeOffer, ""))
 }
 
-func TestDHCPServer_ServeEther4_reset(t *testing.T) {
+func TestDHCPServer_ServeEther4_discoverReset(t *testing.T) {
 	t.Parallel()
 
 	initialLease := &dhcpsvc.Lease{
@@ -384,7 +441,7 @@ func TestDHCPServer_ServeEther4_requestSelecting(t *testing.T) {
 				db.onStore = onStore
 			}
 
-			ndMgr, dev, inCh, outCh := newTestNetworkDeviceAndManager(t, testIfaceAddrV4)
+			ndMgr, inCh, outCh := newTestNetworkDeviceManager(t, testIfaceAddrV4)
 			startTestDHCPServer(t, &dhcpsvc.Config{
 				Database:             db,
 				Interfaces:           testIPv4InterfacesConf,
@@ -399,7 +456,7 @@ func TestDHCPServer_ServeEther4_requestSelecting(t *testing.T) {
 			require.True(t, ok)
 
 			if tc.wantOpts == nil {
-				dev.onWritePacketData = unexpectedWritePacketData
+				close(outCh)
 			}
 
 			testutil.RequireSend(t, inCh, tc.request, testTimeout)
@@ -531,9 +588,9 @@ func TestDHCPServer_ServeEther4_requestInitReboot(t *testing.T) {
 				db.onStore = onStore
 			}
 
-			ndMgr, dev, inCh, outCh := newTestNetworkDeviceAndManager(t, testIfaceAddrV4)
+			ndMgr, inCh, outCh := newTestNetworkDeviceManager(t, testIfaceAddrV4)
 			if tc.wantOpts == nil {
-				dev.onWritePacketData = unexpectedWritePacketData
+				close(outCh)
 			}
 
 			startTestDHCPServer(t, &dhcpsvc.Config{
@@ -672,9 +729,9 @@ func TestDHCPServer_ServeEther4_requestRenewFail(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			ndMgr, dev, inCh, outCh := newTestNetworkDeviceAndManager(t, testIfaceAddrV4)
+			ndMgr, inCh, outCh := newTestNetworkDeviceManager(t, testIfaceAddrV4)
 			if tc.wantOpts == nil {
-				dev.onWritePacketData = unexpectedWritePacketData
+				close(outCh)
 			}
 
 			startTestDHCPServer(t, &dhcpsvc.Config{
@@ -873,7 +930,7 @@ func newDHCPREQUEST(tb testing.TB, conf *dhcpRequestConfig) (pkt gopacket.Packet
 func newDHCPDISCOVER(tb testing.TB, clientHWAddr net.HardwareAddr) (pkt gopacket.Packet) {
 	tb.Helper()
 
-	eth := newEthernetLayer(tb, clientHWAddr, nil, layers.EthernetTypeIPv4)
+	eth := newEthernetLayer(tb, clientHWAddr, testIfaceHWAddr, layers.EthernetTypeIPv4)
 
 	ip, udp := newIPv4UDPLayer(tb, netip.AddrPort{}, netip.AddrPort{})
 

@@ -39,7 +39,7 @@ type DHCPServer struct {
 	// their names.  Those are closed in [DHCPServer.Shutdown].
 	//
 	// TODO(e.burkov):  Consider storing those within interfaces.
-	devices container.KeyValues[string, NetworkDevice]
+	devices container.KeyValues[string, context.CancelFunc]
 
 	// localTLD is the top-level domain name to use for resolving DHCP clients'
 	// hostnames.
@@ -154,69 +154,88 @@ func (srv *DHCPServer) Start(ctx context.Context) (err error) {
 	// dual-stack support when possible.
 
 	var errs []error
+
 	for _, iface := range srv.interfaces4 {
-		netDevName := iface.common.name
-
-		var netDev NetworkDevice
-		netDev, err = srv.deviceManager.Open(ctx, &NetworkDeviceConfig{
-			Name: netDevName,
-		})
+		err = srv.startDevice4(ctx, iface)
 		if err != nil {
-			errs = append(errs, fmt.Errorf("opening ipv4 device %q: %w", netDevName, err))
-
-			continue
+			errs = append(errs, err)
 		}
-
-		srv.devices = append(srv.devices, container.KeyValue[string, NetworkDevice]{
-			Key:   netDevName,
-			Value: netDev,
-		})
-
-		srv.serveWG.Go(func() { srv.serveEther4(context.WithoutCancel(ctx), iface, netDev) })
 	}
 
 	for _, iface := range srv.interfaces6 {
-		netDevName := iface.common.name
-
-		var netDev NetworkDevice
-		netDev, err = srv.deviceManager.Open(ctx, &NetworkDeviceConfig{
-			Name: netDevName,
-		})
+		err = srv.startDevice6(ctx, iface)
 		if err != nil {
-			errs = append(errs, fmt.Errorf("opening ipv6 device %q: %w", netDevName, err))
-
-			continue
+			errs = append(errs, err)
 		}
-
-		srv.devices = append(srv.devices, container.KeyValue[string, NetworkDevice]{
-			Key:   netDevName,
-			Value: netDev,
-		})
-
-		srv.serveWG.Go(func() { srv.serveEther6(context.WithoutCancel(ctx), iface, netDev) })
 	}
 
+	// TODO(e.burkov):  On error, consider closing all started devices.
+
 	return errors.Join(errs...)
+}
+
+// startDevice4 opens the network device for the given interface and starts
+// serving it in a separate goroutine.
+func (srv *DHCPServer) startDevice4(ctx context.Context, iface *dhcpInterfaceV4) (err error) {
+	netDevName := iface.common.name
+
+	var netDev NetworkDevice
+	netDev, err = srv.deviceManager.Open(ctx, &NetworkDeviceConfig{
+		Name: netDevName,
+	})
+	if err != nil {
+		return fmt.Errorf("opening ipv4 device %q: %w", netDevName, err)
+	}
+
+	ctx, cancel := context.WithCancel(context.WithoutCancel(ctx))
+
+	srv.devices = append(srv.devices, container.KeyValue[string, context.CancelFunc]{
+		Key:   netDevName,
+		Value: cancel,
+	})
+
+	srv.serveWG.Go(func() { srv.serveEther4(ctx, iface, netDev) })
+
+	return nil
+}
+
+// startDevice6 opens the network device for the given interface and starts
+// serving it in a separate goroutine.
+func (srv *DHCPServer) startDevice6(ctx context.Context, iface *dhcpInterfaceV6) (err error) {
+	netDevName := iface.common.name
+
+	var netDev NetworkDevice
+	netDev, err = srv.deviceManager.Open(ctx, &NetworkDeviceConfig{
+		Name: netDevName,
+	})
+	if err != nil {
+		return fmt.Errorf("opening ipv6 device %q: %w", netDevName, err)
+	}
+
+	ctx, cancel := context.WithCancel(context.WithoutCancel(ctx))
+
+	srv.devices = append(srv.devices, container.KeyValue[string, context.CancelFunc]{
+		Key:   netDevName,
+		Value: cancel,
+	})
+
+	srv.serveWG.Go(func() { srv.serveEther6(ctx, iface, netDev) })
+
+	return nil
 }
 
 // Shutdown implements the [Interface] interface for *DHCPServer.
 func (srv *DHCPServer) Shutdown(ctx context.Context) (err error) {
 	srv.logger.DebugContext(ctx, "shutting down dhcp server")
 
-	var errs []error
-	for _, kv := range srv.devices {
-		netDevName, netDev := kv.Key, kv.Value
-
-		err = netDev.Close()
-		if err != nil {
-			errs = append(errs, fmt.Errorf("closing device %q: %w", netDevName, err))
-		}
+	for _, dev := range srv.devices {
+		dev.Value()
 	}
 
 	// TODO(e.burkov):  Respect the context cancellation.
 	srv.serveWG.Wait()
 
-	return errors.Join(errs...)
+	return nil
 }
 
 // Enabled implements the [Interface] interface for *DHCPServer.
