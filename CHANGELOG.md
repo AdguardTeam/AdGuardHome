@@ -20,7 +20,7 @@ The information about older versions may be migrated into a separate document in
 <!--
 ## [v1.1.0] – TBA
 
-## [v1.0.2] - 2026-12-03 (APPROX.)
+## [v1.0.2] - 2026-12-10 (APPROX.)
 
 See also the [v1.0.2 GitHub milestone][ms-v1.0.2].
 
