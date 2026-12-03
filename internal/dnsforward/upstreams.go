@@ -9,6 +9,7 @@ import (
 	"github.com/AdguardTeam/AdGuardHome/internal/aghnet"
 	"github.com/AdguardTeam/dnsproxy/proxy"
 	"github.com/AdguardTeam/dnsproxy/upstream"
+	"github.com/AdguardTeam/golibs/logutil/slogutil"
 	"github.com/AdguardTeam/golibs/netutil"
 	"github.com/AdguardTeam/golibs/stringutil"
 )
@@ -104,6 +105,8 @@ func newPrivateConfig(
 	privateNets netutil.SubnetSet,
 	opts *upstream.Options,
 ) (uc *proxy.UpstreamConfig, err error) {
+	defer slogutil.RecoverAndLog(ctx, l)
+
 	confNeedsFiltering := len(addrs) > 0
 	if confNeedsFiltering {
 		addrs = stringutil.FilterOut(addrs, aghnet.IsCommentOrEmpty)

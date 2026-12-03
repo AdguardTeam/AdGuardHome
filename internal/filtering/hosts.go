@@ -43,12 +43,16 @@ func (d *DNSFilter) matchSysHosts(
 }
 
 // hostsRewrites returns values and rules matched by qt and host within hs.
+//
+// TODO(e.burkov):  Pass context to this function.
 func (d *DNSFilter) hostsRewrites(
 	qtype uint16,
 	host string,
 	hs hostsfile.Storage,
 ) (vals []rules.RRValue, rls []*ResultRule, matched bool) {
 	ctx := context.TODO()
+
+	defer slogutil.RecoverAndLog(ctx, d.logger)
 
 	var isValidProto func(netip.Addr) (ok bool)
 	switch qtype {
