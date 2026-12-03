@@ -1,9 +1,14 @@
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen } from '@solidjs/testing-library';
+import { render, screen, fireEvent } from '@solidjs/testing-library';
 import { MemoryRouter, Route, createMemoryHistory } from '@solidjs/router';
 
 import { AddClient } from 'panel/components/Clients/AddClient/AddClient';
-import { clearClientForm, initClientForm, updateClientFormField } from 'panel/stores/clientForm';
+import {
+    clearClientForm,
+    clientFormState,
+    initClientForm,
+    updateClientFormField,
+} from 'panel/stores/clientForm';
 import { copyInDom } from 'panel/__tests__/helpers/copy';
 
 // jsdom has no matchMedia; the tags Select and some hooks depend on it.
@@ -83,5 +88,27 @@ describe('AddClient — global settings independence (AGH-234)', () => {
         expect(screen.queryByRole('link', { name: protectionLinkName() })).toBeNull();
         // The row itself is still rendered (just not as a link).
         expect(screen.getByText(copyInDom('clients_protection_desc'))).toBeInTheDocument();
+    });
+
+    it('keeps the query log and statistics exclusion switches active when use_global_settings is on', () => {
+        initClientForm(null);
+        updateClientFormField('use_global_settings', true);
+        renderAddClient();
+
+        const queryLogSwitch = document.getElementById('ignore-querylog') as HTMLInputElement;
+        const statisticsSwitch = document.getElementById('ignore-statistics') as HTMLInputElement;
+
+        expect(queryLogSwitch).not.toBeDisabled();
+        expect(statisticsSwitch).not.toBeDisabled();
+
+        fireEvent.click(queryLogSwitch);
+        fireEvent.click(statisticsSwitch);
+
+        expect(clientFormState.ignore_querylog).toBe(true);
+        expect(clientFormState.ignore_statistics).toBe(true);
+
+        // The flags are independent of «Use global settings», so the
+        // Protection link stays disabled.
+        expect(screen.queryByRole('link', { name: protectionLinkName() })).toBeNull();
     });
 });

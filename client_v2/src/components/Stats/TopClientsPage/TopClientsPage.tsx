@@ -125,6 +125,8 @@ export const TopClientsPage = () => {
             header: { text: intl.getMessage('name_table_header') },
             accessor: (row) => row.info?.name || row.name,
             sortable: true,
+            // An unnamed client is known only by its IP address.
+            sortFn: sortIpOrString,
             render: (_v, row) => (
                 <TruncatedText
                     text={row.info?.name || '—'}
