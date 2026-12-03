@@ -23,7 +23,7 @@
       <stop offset="1" stop-color="#589968"/>
     </linearGradient>
     <filter id="ds" x="-20%" y="-40%" width="140%" height="200%">
-      <feDropShadow dx="0" dy="0.4" stdDeviation="1.5" flood-color="#0d1117" flood-opacity="1"/>
+      <feDropShadow dx="0" dy="0.2" stdDeviation="0.75" flood-color="#0d1117" flood-opacity="1"/>
     </filter>
   </defs>
 </svg>
