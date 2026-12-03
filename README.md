@@ -37,7 +37,10 @@
 </p>
 <br/>
 <p align="center">
-  <img src="doc/adguard_home_v1.gif" width="800" alt="Tour of AdGuard Home: dashboard, Top clients, Query log, and settings screens"/>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="doc/adguard_home_demo_v1_darkmode.gif">
+    <img src="doc/adguard_home_demo_v1_lightmode.gif" width="800" alt="Tour of AdGuard Home: dashboard, Top clients, Query log, and settings screens"/>
+  </picture>
 </p>
 <hr/>
 
