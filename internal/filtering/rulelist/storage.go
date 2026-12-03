@@ -104,13 +104,29 @@ func (s *Storage) FilterRequest(
 		return res, true
 	}
 
-	if res, matched = s.custom.FilterRequest(req); matched {
-		return res, true
+	customRes, customMatched := s.custom.FilterRequest(req)
+	if customMatched {
+		return customRes, true
 	}
 
-	// Return the blocklist result even if it has not matched, so that DNS
-	// rewrites are taken into account.
-	return s.block.FilterRequest(req)
+	blockRes, blockMatched := s.block.FilterRequest(req)
+
+	// Custom rules have priority over the blocklist, including their DNS
+	// rewrites.  Since the custom result has not matched, only its rewrites
+	// matter, so prepend them to the blocklist result to apply them with a
+	// higher priority.
+	customRewrites := customRes.DNSRewrites()
+	if len(customRewrites) == 0 {
+		return blockRes, blockMatched
+	}
+
+	if blockRes == nil {
+		blockRes = &urlfilter.DNSResult{}
+	}
+
+	blockRes.NetworkRules = append(customRewrites, blockRes.NetworkRules...)
+
+	return blockRes, blockMatched
 }
 
 // Close closes the underlying rule-list engines.
