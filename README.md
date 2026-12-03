@@ -39,7 +39,7 @@
 </p>
 <br/>
 <p align="center">
-  <img src="https://cdn.adtidy.org/public/Adguard/Common/adguard_home.gif" width="800"/>
+  <img src="https://cdn.adtidy.org/public/Adguard/Common/adguard_home_v1.gif" width="800" alt="Tour of AdGuard Home: dashboard, Top clients, Query log, and settings screens"/>
 </p>
 <hr/>
 
@@ -421,7 +421,8 @@ This software wouldn't have been possible without:
     - [urlfilter](https://github.com/AdguardTeam/urlfilter)
 - [Node.js](https://nodejs.org/) and its libraries:
     - [SolidJS](https://www.solidjs.com/)
-    - [Webpack](https://webpack.js.org/)
+    - [Ark UI](https://ark-ui.com/)
+    - [Chart.js](https://www.chartjs.org/)
     - And many more Node.js packages.
 - [whotracks.me data](https://github.com/cliqz-oss/whotracks.me)
 
