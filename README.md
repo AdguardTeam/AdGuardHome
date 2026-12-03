@@ -1,5 +1,3 @@
-<!-- TODO(a.garipov):  Update the image and add alt text. -->
-
 <!-- markdownlint-disable first-line-h1 no-alt-text no-inline-html -->
 
 &nbsp;
