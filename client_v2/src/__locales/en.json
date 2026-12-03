@@ -305,7 +305,7 @@
   "dns_rewrites_desc": "Lists your custom DNS responses for specific domain names",
   "dns_server_addresses": "Server addresses",
   "dns_server_addresses_configured_in_file": "Server addresses are configured in the file <strong>%path%</strong>",
-  "dns_server_addresses_desc": "Sets DNS server addresses through which AdGuard Home will be accessible",
+  "dns_server_addresses_desc": "Sets upstream DNS server addresses that AdGuard Home forwards queries to",
   "dns_server_addresses_desc_2": "View tips for <a>configuring upstream DNS servers</a> and our <b>list of trusted DNS providers</b>",
   "dns_server_addresses_label": "Server addresses, one per line",
   "dns_server_addresses_placeholder": "IP addresses, sdns://, quic://, https://, h3://, or tls://",
