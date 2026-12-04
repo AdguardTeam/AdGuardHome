@@ -118,6 +118,7 @@ func (c *IPv6Config) Validate() (err error) {
 func (c *IPv6Config) validateRange(orig []error) (errs []error) {
 	errs = orig
 
+	// TODO(e.burkov): Validate using [aghnet.IsIPv6].
 	startOK := c.RangeStart.Is6()
 	if !startOK {
 		errs = append(errs, fmt.Errorf("range start: %s: must be a valid ipv6", c.RangeStart))
