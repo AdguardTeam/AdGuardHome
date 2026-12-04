@@ -96,6 +96,13 @@
       'responses':
         '200':
           'description': 'OK'
+        '400':
+          'description': >
+            Failed to parse the request body or the DNS configuration is
+            invalid, including an invalid `upstream_dns_file`.
+        '500':
+          'description': >
+            Failed to apply the configuration or to reconfigure the DNS server.
   '/protection':
     'post':
       'tags':
@@ -1425,6 +1432,12 @@
           - '1.1.1.1:53'
         'upstream_dns_file':
           'type': 'string'
+          'description': >
+            Path to a file containing upstream DNS servers.  The file is read
+            only when the DNS server is (re)configured and is not watched for
+            changes.  Its contents take precedence over `upstream_dns`.  Empty
+            lines and lines starting with `#` are ignored.  The file contents
+            are validated on `POST /control/dns_config`.
         'protection_enabled':
           'type': 'boolean'
         'ratelimit':

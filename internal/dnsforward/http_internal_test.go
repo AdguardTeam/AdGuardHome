@@ -315,6 +315,112 @@ func TestDNSForwardHTTP_handleSetConfig(t *testing.T) {
 	}
 }
 
+func TestDNSForward_HandleSetConfig_upstreamFile(t *testing.T) {
+	filterConf := &filtering.Config{
+		ProtectionEnabled:     true,
+		BlockingMode:          filtering.BlockingModeDefault,
+		BlockedResponseTTL:    testBlockedRespTTL,
+		SafeBrowsingEnabled:   true,
+		SafeBrowsingCacheSize: 1000,
+		SafeSearchConf:        filtering.SafeSearchConfig{Enabled: true},
+		SafeSearchCacheSize:   1000,
+		ParentalCacheSize:     1000,
+		CacheTime:             30,
+	}
+	forwardConf := ServerConfig{
+		UDPListenAddrs:         []*net.UDPAddr{},
+		TCPListenAddrs:         []*net.TCPAddr{},
+		TLSConf:                &TLSConfig{},
+		UpstreamDNS:            []string{"8.8.8.8:53", "8.8.4.4:53"},
+		RatelimitSubnetLenIPv4: 24,
+		RatelimitSubnetLenIPv6: 56,
+		UpstreamMode:           proxy.UpstreamModeLoadBalance,
+		EDNSClientSubnet:       &EDNSClientSubnet{Enabled: false},
+		ClientsContainer:       EmptyClientsContainer{},
+		ConfModifier:           agh.EmptyConfigModifier{},
+		ServePlainDNS:          true,
+	}
+	s := createTestServer(t, filterConf, forwardConf, testTLSManager)
+	s.sysResolvers = &emptySysResolvers{}
+
+	defaultConf := s.conf
+
+	dir := t.TempDir()
+
+	validFile := filepath.Join(dir, "valid")
+	writeErr := os.WriteFile(
+		validFile,
+		[]byte("8.8.8.8:53\n# comment\n\n1.1.1.1:53\n"),
+		0o600,
+	)
+	require.NoError(t, writeErr)
+
+	emptyFile := filepath.Join(dir, "empty")
+	writeErr = os.WriteFile(emptyFile, []byte("# comment\n\n"), 0o600)
+	require.NoError(t, writeErr)
+
+	invalidFile := filepath.Join(dir, "invalid")
+	writeErr = os.WriteFile(invalidFile, []byte("SECRET: value/with:colons and spaces\n"), 0o600)
+	require.NoError(t, writeErr)
+
+	testCases := []struct {
+		name       string
+		fileName   string
+		wantErrMsg string
+		wantCode   int
+	}{{
+		name:       "valid",
+		fileName:   validFile,
+		wantErrMsg: "",
+		wantCode:   http.StatusOK,
+	}, {
+		name:       "empty",
+		fileName:   emptyFile,
+		wantErrMsg: "validating dns config: bad upstream_dns_file\n",
+		wantCode:   http.StatusBadRequest,
+	}, {
+		name:       "missing",
+		fileName:   filepath.Join(dir, "missing"),
+		wantErrMsg: "validating dns config: bad upstream_dns_file\n",
+		wantCode:   http.StatusBadRequest,
+	}, {
+		name:       "invalid",
+		fileName:   invalidFile,
+		wantErrMsg: "could not reconfigure the server: bad upstream_dns_file\n",
+		wantCode:   http.StatusInternalServerError,
+	}}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Cleanup(func() {
+				s.conf = defaultConf
+				s.conf.Config.EDNSClientSubnet = &EDNSClientSubnet{}
+			})
+
+			reqBody, reqErr := json.Marshal(map[string]string{
+				"upstream_dns_file": tc.fileName,
+			})
+			require.NoError(t, reqErr)
+
+			r, reqErr := http.NewRequest(
+				http.MethodPost,
+				"http://home.example",
+				bytes.NewReader(reqBody),
+			)
+			require.NoError(t, reqErr)
+
+			w := httptest.NewRecorder()
+			s.handleSetConfig(w, r)
+			assert.Equal(t, tc.wantCode, w.Code)
+
+			body := w.Body.String()
+
+			assert.Equal(t, tc.wantCode, w.Code)
+			assert.Equal(t, tc.wantErrMsg, body)
+		})
+	}
+}
+
 // newLocalUpstreamListener creates a local upstream listener and returns its
 // address.  The listener is started in a separate goroutine and stopped when
 // the tb's test is finished.
