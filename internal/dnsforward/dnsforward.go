@@ -581,7 +581,8 @@ func (s *Server) Prepare(ctx context.Context, conf *ServerConfig) (err error) {
 func (s *Server) prepareUpstreamSettings(ctx context.Context, boot upstream.Resolver) (err error) {
 	// Load upstreams either from the file, or from the settings
 	var upstreams []string
-	upstreams, err = s.conf.loadUpstreams(ctx, s.logger)
+	var isFile bool
+	upstreams, isFile, err = s.conf.loadUpstreams(ctx, s.logger)
 	if err != nil {
 		return fmt.Errorf("loading upstreams: %w", err)
 	}
@@ -603,6 +604,12 @@ func (s *Server) prepareUpstreamSettings(ctx context.Context, boot upstream.Reso
 		CipherSuites: s.conf.TLSCiphers,
 	})
 	if err != nil {
+		if isFile {
+			s.logger.ErrorContext(ctx, "reading upstream file", slogutil.KeyError, err)
+
+			return errBadUpstreamFile
+		}
+
 		return fmt.Errorf("preparing upstream config: %w", err)
 	}
 

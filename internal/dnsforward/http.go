@@ -295,6 +295,12 @@ func (req *jsonDNSConfig) validate(
 		return err
 	}
 
+	err = req.validateUpstreamDNSFile(ctx, l)
+	if err != nil {
+		// Don't wrap the error since it's informative enough as is.
+		return err
+	}
+
 	err = req.checkRatelimitSubnetMaskLen()
 	if err != nil {
 		// Don't wrap the error since it's informative enough as is.
@@ -437,6 +443,32 @@ func (req *jsonDNSConfig) validateUpstreamDNSServers(
 		if err != nil {
 			return fmt.Errorf("fallback servers: %w", err)
 		}
+	}
+
+	return nil
+}
+
+// errBadUpstreamFile is returned when the upstream DNS file is missing, empty,
+// or contains invalid upstream servers.
+const errBadUpstreamFile errors.Error = "bad upstream_dns_file"
+
+// validateUpstreamDNSFile returns an error if the upstream DNS file specified
+// in req is missing, contains no upstream servers, or contains invalid ones.
+//
+// The file is read again during reconfiguration, so this is a best-effort check
+// only and doesn't avoid TOCTOU until the server's restart.  See TODOs at
+// [Server.Reconfigure].
+func (req *jsonDNSConfig) validateUpstreamDNSFile(ctx context.Context, l *slog.Logger) (err error) {
+	if req.UpstreamsFile == nil || *req.UpstreamsFile == "" {
+		return nil
+	}
+
+	upstreams, err := upstreamsFromFile(*req.UpstreamsFile)
+	if err != nil || len(upstreams) == 0 {
+		l.ErrorContext(ctx, "reading upstream file", slogutil.KeyError, err)
+
+		// Don't return the error, since it may contain data from the file.
+		return errBadUpstreamFile
 	}
 
 	return nil

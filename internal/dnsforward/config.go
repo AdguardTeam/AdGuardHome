@@ -516,24 +516,36 @@ func (s *Server) prepareIpsetListSettings(ctx context.Context) (ipsets []string,
 	return ipsets, nil
 }
 
+// upstreamsFromFile returns the upstream DNS servers read from the file at
+// fileName.  Empty lines and comments are filtered out.  fileName must not be
+// empty.
+func upstreamsFromFile(fileName string) (upstreams []string, err error) {
+	// #nosec G304,G703 -- Trust the path explicitly given by the user.
+	data, err := os.ReadFile(fileName)
+	if err != nil {
+		// Don't wrap the error because it's informative enough as is.
+		return nil, err
+	}
+
+	upstreams = stringutil.SplitTrimmed(string(data), "\n")
+
+	return stringutil.FilterOut(upstreams, aghnet.IsCommentOrEmpty), nil
+}
+
 // loadUpstreams parses upstream DNS servers from the configured file or from
 // the configuration itself.  l must not be nil.
 func (conf *ServerConfig) loadUpstreams(
 	ctx context.Context,
 	l *slog.Logger,
-) (upstreams []string, err error) {
+) (upstreams []string, isFile bool, err error) {
 	if conf.UpstreamDNSFileName == "" {
-		return stringutil.FilterOut(conf.UpstreamDNS, aghnet.IsCommentOrEmpty), nil
+		return stringutil.FilterOut(conf.UpstreamDNS, aghnet.IsCommentOrEmpty), false, nil
 	}
 
-	var data []byte
-	// #nosec G703 -- Trust the path explicitly given by the user.
-	data, err = os.ReadFile(conf.UpstreamDNSFileName)
+	upstreams, err = upstreamsFromFile(conf.UpstreamDNSFileName)
 	if err != nil {
-		return nil, fmt.Errorf("reading upstream from file: %w", err)
+		return nil, true, fmt.Errorf("reading upstream file: %w", err)
 	}
-
-	upstreams = stringutil.SplitTrimmed(string(data), "\n")
 
 	l.DebugContext(
 		ctx,
@@ -542,7 +554,7 @@ func (conf *ServerConfig) loadUpstreams(
 		"filename", conf.UpstreamDNSFileName,
 	)
 
-	return stringutil.FilterOut(upstreams, aghnet.IsCommentOrEmpty), nil
+	return upstreams, true, nil
 }
 
 // collectListenAddr adds addrPort to addrs.  It also adds its port to
