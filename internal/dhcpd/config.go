@@ -179,12 +179,12 @@ type V4ServerConf struct {
 // errNilConfig is an error returned by validation method if the config is nil.
 const errNilConfig errors.Error = "nil config"
 
-// ensureV4 returns an unmapped version of ip.  An error is returned if the
+// ensureIPv4 returns an unmapped version of ip.  An error is returned if the
 // passed ip is not an IPv4.
-func ensureV4(ip netip.Addr, kind string) (ip4 netip.Addr, err error) {
+func ensureIPv4(ip netip.Addr) (ip4 netip.Addr, err error) {
 	ip4 = ip.Unmap()
 	if !ip4.IsValid() || !ip4.Is4() {
-		return netip.Addr{}, fmt.Errorf("%v is not an IPv4 %s", ip, kind)
+		return netip.Addr{}, fmt.Errorf("%q is not an IPv4", ip)
 	}
 
 	return ip4, nil
@@ -201,14 +201,14 @@ func (c *V4ServerConf) Validate() (err error) {
 		return errNilConfig
 	}
 
-	gatewayIP, err := ensureV4(c.GatewayIP, "address")
+	gatewayIP, err := ensureIPv4(c.GatewayIP)
 	if err != nil {
 		// Don't wrap the error since it's informative enough as is and there is
 		// an annotation deferred already.
 		return err
 	}
 
-	subnetMask, err := ensureV4(c.SubnetMask, "subnet mask")
+	subnetMask, err := ensureIPv4(c.SubnetMask)
 	if err != nil {
 		// Don't wrap the error since it's informative enough as is and there is
 		// an annotation deferred already.
@@ -219,14 +219,14 @@ func (c *V4ServerConf) Validate() (err error) {
 	c.subnet = netip.PrefixFrom(gatewayIP, maskLen)
 	c.broadcastIP = aghnet.BroadcastFromPref(c.subnet)
 
-	rangeStart, err := ensureV4(c.RangeStart, "address")
+	rangeStart, err := ensureIPv4(c.RangeStart)
 	if err != nil {
 		// Don't wrap the error since it's informative enough as is and there is
 		// an annotation deferred already.
 		return err
 	}
 
-	rangeEnd, err := ensureV4(c.RangeEnd, "address")
+	rangeEnd, err := ensureIPv4(c.RangeEnd)
 	if err != nil {
 		// Don't wrap the error since it's informative enough as is and there is
 		// an annotation deferred already.
