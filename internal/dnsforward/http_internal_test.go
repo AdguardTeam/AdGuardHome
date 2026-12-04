@@ -347,58 +347,43 @@ func TestDNSForward_HandleSetConfig_upstreamFile(t *testing.T) {
 
 	dir := t.TempDir()
 
-	validFile := filepath.Join(dir, "valid")
-	writeErr := os.WriteFile(
-		validFile,
-		[]byte("8.8.8.8:53\n# comment\n\n1.1.1.1:53\n"),
-		0o600,
-	)
-	require.NoError(t, writeErr)
-
-	emptyFile := filepath.Join(dir, "empty")
-	writeErr = os.WriteFile(emptyFile, []byte("# comment\n\n"), 0o600)
-	require.NoError(t, writeErr)
-
-	invalidFile := filepath.Join(dir, "invalid")
-	writeErr = os.WriteFile(invalidFile, []byte("SECRET: value/with:colons and spaces\n"), 0o600)
-	require.NoError(t, writeErr)
+	aghtest.WriteFile(t, filepath.Join(dir, "valid"), "8.8.8.8:53\n# comment\n\n1.1.1.1:53\n")
+	aghtest.WriteFile(t, filepath.Join(dir, "empty"), "# comment\n\n")
+	aghtest.WriteFile(t, filepath.Join(dir, "invalid"), "SECRET: value/with:colons and spaces\n")
 
 	testCases := []struct {
 		name       string
-		fileName   string
 		wantErrMsg string
 		wantCode   int
 	}{{
 		name:       "valid",
-		fileName:   validFile,
 		wantErrMsg: "",
 		wantCode:   http.StatusOK,
 	}, {
 		name:       "empty",
-		fileName:   emptyFile,
 		wantErrMsg: "validating dns config: bad upstream_dns_file\n",
 		wantCode:   http.StatusBadRequest,
 	}, {
 		name:       "missing",
-		fileName:   filepath.Join(dir, "missing"),
 		wantErrMsg: "validating dns config: bad upstream_dns_file\n",
 		wantCode:   http.StatusBadRequest,
 	}, {
 		name:       "invalid",
-		fileName:   invalidFile,
 		wantErrMsg: "could not reconfigure the server: bad upstream_dns_file\n",
 		wantCode:   http.StatusInternalServerError,
 	}}
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
+			// Don't parallelize this test as it modifies the common server's
+			// configuration.
 			t.Cleanup(func() {
 				s.conf = defaultConf
 				s.conf.Config.EDNSClientSubnet = &EDNSClientSubnet{}
 			})
 
 			reqBody, reqErr := json.Marshal(map[string]string{
-				"upstream_dns_file": tc.fileName,
+				"upstream_dns_file": filepath.Join(dir, tc.name),
 			})
 			require.NoError(t, reqErr)
 

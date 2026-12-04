@@ -525,6 +525,7 @@ func upstreamsFromFile(fileName string) (upstreams []string, err error) {
 		return nil, err
 	}
 
+	// TODO(e.burkov):  Reduce the memory consumption.
 	upstreams = stringutil.SplitTrimmed(string(data), "\n")
 
 	return stringutil.FilterOut(upstreams, aghnet.IsCommentOrEmpty), nil
