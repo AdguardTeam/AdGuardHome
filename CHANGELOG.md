@@ -31,7 +31,9 @@ NOTE: Add new changes BELOW THIS COMMENT.
 
 ### Fixed
 
-<!-- TODO(e.burkov):  !! Log chagnes and mention reporters. -->
+- The contents of the DNS upstream file leaking to the web UI and logs.
+
+  This is GHSA-NNNN-NNNN-NNNN.  We thank both @kta1kri and Christopher Bohn (Protectstar Inc.) for reporting this security issue.
 
 - Requests blocked by a CNAME or IP address in the upstream answer being shown with the *Rewritten* status and missing from the *Blocked* status filter in the new web interface ([#8806]).
 

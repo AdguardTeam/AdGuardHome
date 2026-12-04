@@ -7,9 +7,11 @@ import (
 	"net/http/httptest"
 	"net/netip"
 	"net/url"
+	"os"
 	"testing"
 	"time"
 
+	"github.com/AdguardTeam/AdGuardHome/internal/aghos"
 	"github.com/AdguardTeam/dnsproxy/proxy"
 	"github.com/AdguardTeam/golibs/netutil"
 	"github.com/AdguardTeam/golibs/testutil"
@@ -91,4 +93,13 @@ func StartLocalhostUpstream(tb testing.TB, h dns.Handler) (addr *url.URL) {
 	}
 
 	return addr
+}
+
+// WriteFile is a helper that writes data to a file with default permissions.
+// Note, that it doesn't remove the file after test finishes.
+func WriteFile(tb testing.TB, filename, data string) {
+	tb.Helper()
+
+	err := os.WriteFile(filename, []byte(data), aghos.DefaultPermFile)
+	require.NoError(tb, err)
 }
