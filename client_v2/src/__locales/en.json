@@ -294,7 +294,7 @@
   "dns_rate_limit_allowlist_label": "IP addresses, one per line",
   "dns_rate_limit_allowlist_placeholder": "IP addresses",
   "dns_rate_limit_allowlist_title": "Rate-limiting allowlist",
-  "dns_rate_limit_desc": "Sets the number of requests per second allowed per client",
+  "dns_rate_limit_desc": "Sets the number of requests per second allowed per client for plain DNS over UDP",
   "dns_rate_limit_desc_2": "A value of 0 means no limit",
   "dns_rate_limit_no_limit": "No limit",
   "dns_rate_limit_placeholder": "Enter rate limit",
