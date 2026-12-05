@@ -50,7 +50,7 @@ type IPv4Config struct {
 	// SubnetMask is the IPv4 subnet mask of the network.  It should be a valid
 	// IPv4 CIDR (i.e. all 1s followed by all 0s).
 	//
-	// TODO(e.burkov):  Use the a unsinged integer type for the mask length
+	// TODO(e.burkov):  Use the a unsigned integer type for the mask length
 	// instead of [netip.Addr] to reduce the chance of misconfiguration.
 	SubnetMask netip.Addr
 
