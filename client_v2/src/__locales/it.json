@@ -638,7 +638,7 @@
   "settings_days": "| %count% giorno | %count% giorni",
   "settings_domain_names": "Nomi di dominio, uno per riga",
   "settings_filter_requests": "Filtra richieste",
-  "settings_filter_requests_desc": "È possibile utilizzare le <a>Liste blocchi</a>, le <b>Liste consensi</b>e le <c>Regole utente</c> per impostare le regole di filtro",
+  "settings_filter_requests_desc": "È possibile utilizzare le <a>Liste blocchi</a>, le <b>Liste consensi</b> e le <c>Regole utente</c> per impostare le regole di filtro",
   "settings_filtering_and_security": "Filtraggio e sicurezza",
   "settings_general_short": "Generali",
   "settings_global": "Globale",
