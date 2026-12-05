@@ -39,12 +39,13 @@ NOTE: Add new changes BELOW THIS COMMENT.
 
 - The *query log* and *statistics* exclusion switches being unreachable in a client's settings while *Use global settings* was enabled ([#8774]).
 
-- Slow query log searches when filtering by response status, such as *Blocked threats*, especially for rarely matching statuses.
+- Slow query log searches when filtering by response status, such as *Blocked threats*, especially for rarely matching statuses ([#8820]).
 
 [#8668]: https://github.com/AdguardTeam/AdGuardHome/issues/8668
 [#8774]: https://github.com/AdguardTeam/AdGuardHome/issues/8774
 [#8786]: https://github.com/AdguardTeam/AdGuardHome/issues/8786
 [#8791]: https://github.com/AdguardTeam/AdGuardHome/issues/8791
+[#8820]: https://github.com/AdguardTeam/AdGuardHome/issues/8820
 
 <!--
 NOTE: Add new changes ABOVE THIS COMMENT.
