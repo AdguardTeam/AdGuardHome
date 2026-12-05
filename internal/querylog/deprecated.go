@@ -73,6 +73,21 @@ func (c *searchCriterion) ctFilteringStatusCase(
 	}
 }
 
+// quickMatchFilteringStatus quickly checks if the line may match the
+// filtering status criterion by its reason code alone, without decoding the
+// whole line.  It never returns false for a line that
+// [searchCriterion.ctFilteringStatusCase] would match, since IsFiltered is
+// assumed to be true here and is checked properly after the line is decoded.
+func (c *searchCriterion) quickMatchFilteringStatus(line string) (ok bool) {
+	reason, ok := readQLogReason(line)
+	if !ok {
+		// Unknown reason code, let the full match decide.
+		return true
+	}
+
+	return c.ctFilteringStatusCase(reason, true)
+}
+
 // reasonIsRewrite returns true if r is one of:
 //   - [filtering.RewrittenAutoHosts]
 //   - [filtering.RewrittenRule]

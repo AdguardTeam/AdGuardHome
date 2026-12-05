@@ -119,27 +119,35 @@ func (c *searchCriterion) quickMatch(
 
 		return ctDomainOrClientCaseNonStrict(c.value, c.asciiVal, clientID, name, host, ip)
 	case ctFilteringStatus:
-		// Go on, as we currently don't do quick matches against
-		// filtering statuses.
-		//
 		// TODO(a.garipov):  Remove once the old frontend is completely gone.
-		return true
+		return c.quickMatchFilteringStatus(line)
 	case ctReason:
-		reasonCode := readJSONNumericValue(line, `"Reason":`)
-		if reasonCode == "" {
-			// For [filtering.NotFilteredNotFound] reason can be empty.
-			return slices.Contains(c.values, filtering.NotFilteredNotFound.String())
-		}
-
-		idx := slices.Index(reasonCodes[:], reasonCode)
-		if idx == -1 {
+		reason, ok := readQLogReason(line)
+		if !ok {
 			return false
 		}
 
-		return slices.Contains(c.values, filtering.Reason(idx).String())
+		return slices.Contains(c.values, reason.String())
 	default:
 		return true
 	}
+}
+
+// readQLogReason reads the filtering reason from the query log line.  ok is
+// false if the reason is present but isn't a known reason code.
+func readQLogReason(line string) (r filtering.Reason, ok bool) {
+	reasonCode := readJSONNumericValue(line, `"Reason":`)
+	if reasonCode == "" {
+		// For [filtering.NotFilteredNotFound] reason can be empty.
+		return filtering.NotFilteredNotFound, true
+	}
+
+	idx := slices.Index(reasonCodes[:], reasonCode)
+	if idx == -1 {
+		return 0, false
+	}
+
+	return filtering.Reason(idx), true
 }
 
 // match checks if the log entry matches this search criterion.  entry must not
