@@ -235,6 +235,7 @@
       - 'DeployToStaticStorage'
     'permissions':
       'contents': 'read'
+      'id-token': 'write'
     'runs-on': 'team-go'
     'steps':
       - 'name': 'Record the published static version'
