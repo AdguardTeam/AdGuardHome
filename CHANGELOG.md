@@ -20,14 +20,39 @@ The information about older versions may be migrated into a separate document in
 <!--
 ## [v1.1.0] – TBA
 
-## [v1.0.2] - 2026-12-10 (APPROX.)
+## [v1.0.3] - 2026-12-10 (APPROX.)
 
-See also the [v1.0.2 GitHub milestone][ms-v1.0.2].
+See also the [v1.0.3 GitHub milestone][ms-v1.0.3].
 
-[ms-v1.0.2]: https://github.com/AdguardTeam/AdGuardHome/milestone/118?closed=1
+[ms-v1.0.3]: https://github.com/AdguardTeam/AdGuardHome/milestone/119?closed=1
 
 NOTE: Add new changes BELOW THIS COMMENT.
 -->
+
+- DHCP static lease hostnames with multiple labels or uppercase letters being rejected by the new web interface, and a case-only hostname change being reported as a duplicate ([#8786]).
+
+- The per-row switch in *DNS rewrites* toggling the first row when two rewrites share a domain ([#8791]).
+
+- IP addresses in the DHCP lease tables, the DNS rewrites result column, and the runtime clients list being sorted as strings instead of numerically in the new web interface ([#8668]).
+
+- The *query log* and *statistics* exclusion switches being unreachable in a client's settings while *Use global settings* was enabled ([#8774]).
+
+- DHCP configuration validation failing instead of logging a warning for an invalid IPv6 range start.
+
+- DHCPv6 configuration accepting IPv4-mapped IPv6 addresses in `range_start`.
+
+[#8668]: https://github.com/AdguardTeam/AdGuardHome/issues/8668
+[#8774]: https://github.com/AdguardTeam/AdGuardHome/issues/8774
+[#8786]: https://github.com/AdguardTeam/AdGuardHome/issues/8786
+[#8791]: https://github.com/AdguardTeam/AdGuardHome/issues/8791
+
+<!--
+NOTE: Add new changes ABOVE THIS COMMENT.
+-->
+
+## [v1.0.2] - 2026-12-07
+
+See also the [v1.0.2 GitHub milestone][ms-v1.0.2].
 
 ### Security
 
@@ -41,22 +66,8 @@ NOTE: Add new changes BELOW THIS COMMENT.
 
 - HTTPS upstreams leaving the TLS handshake timeout unset.
 
-- DHCP static lease hostnames with multiple labels or uppercase letters being rejected by the new web interface, and a case-only hostname change being reported as a duplicate ([#8786]).
-
-- The per-row switch in *DNS rewrites* toggling the first row when two rewrites share a domain ([#8791]).
-
-- IP addresses in the DHCP lease tables, the DNS rewrites result column, and the runtime clients list being sorted as strings instead of numerically in the new web interface ([#8668]).
-
-- The *query log* and *statistics* exclusion switches being unreachable in a client's settings while *Use global settings* was enabled ([#8774]).
-
-[#8668]: https://github.com/AdguardTeam/AdGuardHome/issues/8668
-[#8774]: https://github.com/AdguardTeam/AdGuardHome/issues/8774
-[#8786]: https://github.com/AdguardTeam/AdGuardHome/issues/8786
-[#8791]: https://github.com/AdguardTeam/AdGuardHome/issues/8791
-
-<!--
-NOTE: Add new changes ABOVE THIS COMMENT.
--->
+[GHSA-8xv2-p3c9-j63f]: https://github.com/AdguardTeam/golibs/security/advisories/GHSA-8xv2-p3c9-j63f
+[ms-v1.0.2]:           https://github.com/AdguardTeam/AdGuardHome/milestone/118?closed=1
 
 ## [v1.0.1] - 2026-12-01
 
@@ -67,10 +78,6 @@ See also the [v1.0.1 GitHub milestone][ms-v1.0.1].
 - Dark theme colors in the new web interface have been aligned with the design system, including dashboard charts, notifications, dropdowns, and tooltips.
 
 ### Fixed
-
-- DHCP configuration validation failing instead of logging a warning for an invalid IPv6 range start.
-
-- DHCPv6 configuration accepting IPv4-mapped IPv6 addresses in `range_start`.
 
 - Interactive cards in the new web interface becoming unreachable when the pointer crossed the gap between a row and its card ([#8779]).
 
@@ -107,8 +114,6 @@ See also the [v1.0.1 GitHub milestone][ms-v1.0.1].
 - Caching behavior under reverse proxies ([#8599]).
 
 - Query log HTTP API panicking on invalid `limit` and `offset` query parameter values.
-
-- The new web interface blanking out or silently reloading itself when the DNS server was not running or its status check failed; it now explains the state, lists the likely causes of a stopped DNS server, and offers a retry when the check itself failed.
 
 [#8599]:     https://github.com/AdGuardTeam/AdGuardHome/issues/8599
 [#8726]:     https://github.com/AdguardTeam/AdGuardHome/issues/8726
@@ -148,6 +153,8 @@ See also the [v1.0.0 GitHub milestone][ms-v1.0.0].
 - Client settings in the new web interface: *Use global settings* now applies to Protection only, blocked services have a separate *Use global blocked services* switch, and upstream DNS servers and the DNS cache are always editable.
 
 ### Fixed
+
+- The new web interface blanking out or silently reloading itself when the DNS server was not running or its status check failed; it now explains the state, lists the likely causes of a stopped DNS server, and offers a retry when the check itself failed.
 
 - The new web interface install wizard counting the minimum password length in UTF-8 bytes and letting the server reject a password it had accepted; the minimum is now counted in characters, as the server does.
 
@@ -4006,11 +4013,12 @@ See also the [v0.104.2 GitHub milestone][ms-v0.104.2].
 [ms-v0.104.2]: https://github.com/AdguardTeam/AdGuardHome/milestone/28?closed=1
 
 <!--
-[Unreleased]: https://github.com/AdguardTeam/AdGuardHome/compare/v1.0.2...HEAD
-[v1.0.2]:     https://github.com/AdguardTeam/AdGuardHome/compare/v1.0.1...v1.0.2
+[Unreleased]: https://github.com/AdguardTeam/AdGuardHome/compare/v1.0.3...HEAD
+[v1.0.3]:     https://github.com/AdguardTeam/AdGuardHome/compare/v1.0.2...v1.0.3
 -->
 
-[Unreleased]: https://github.com/AdguardTeam/AdGuardHome/compare/v1.0.1...HEAD
+[Unreleased]: https://github.com/AdguardTeam/AdGuardHome/compare/v1.0.2...HEAD
+[v1.0.2]:     https://github.com/AdguardTeam/AdGuardHome/compare/v1.0.1...v1.0.2
 [v1.0.1]:     https://github.com/AdguardTeam/AdGuardHome/compare/v1.0.0...v1.0.1
 [v1.0.0]:     https://github.com/AdguardTeam/AdGuardHome/compare/v0.107.80...v1.0.0
 [v0.107.80]:  https://github.com/AdguardTeam/AdGuardHome/compare/v0.107.79...v0.107.80
