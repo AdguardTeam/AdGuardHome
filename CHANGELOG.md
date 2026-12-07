@@ -20,17 +20,36 @@ The information about older versions may be migrated into a separate document in
 <!--
 ## [v1.1.0] – TBA
 
-## [v1.0.2] - 2026-12-03 (APPROX.)
+## [v1.0.3] - 2026-12-10 (APPROX.)
 
-See also the [v1.0.2 GitHub milestone][ms-v1.0.2].
+See also the [v1.0.3 GitHub milestone][ms-v1.0.3].
 
-[ms-v1.0.2]: https://github.com/AdguardTeam/AdGuardHome/milestone/118?closed=1
+[ms-v1.0.3]: https://github.com/AdguardTeam/AdGuardHome/milestone/119?closed=1
 
 NOTE: Add new changes BELOW THIS COMMENT.
 -->
 <!--
 NOTE: Add new changes ABOVE THIS COMMENT.
 -->
+
+## [v1.0.2] - 2026-12-07
+
+See also the [v1.0.2 GitHub milestone][ms-v1.0.2].
+
+### Security
+
+- Fixed potential panics and added a more robust defence against them.
+
+  This is [GHSA-8xv2-p3c9-j63f]. We thank @DicksonWu654 for reporting this security issue.
+
+### Fixed
+
+- Request statistics in parallel mode, when receiving a `SERVFAIL` response.
+
+- HTTPS upstreams leaving the TLS handshake timeout unset.
+
+[GHSA-8xv2-p3c9-j63f]: https://github.com/AdguardTeam/golibs/security/advisories/GHSA-8xv2-p3c9-j63f
+[ms-v1.0.2]:           https://github.com/AdguardTeam/AdGuardHome/milestone/118?closed=1
 
 ## [v1.0.1] - 2026-12-01
 
@@ -3976,11 +3995,12 @@ See also the [v0.104.2 GitHub milestone][ms-v0.104.2].
 [ms-v0.104.2]: https://github.com/AdguardTeam/AdGuardHome/milestone/28?closed=1
 
 <!--
-[Unreleased]: https://github.com/AdguardTeam/AdGuardHome/compare/v1.0.2...HEAD
-[v1.0.2]:     https://github.com/AdguardTeam/AdGuardHome/compare/v1.0.1...v1.0.2
+[Unreleased]: https://github.com/AdguardTeam/AdGuardHome/compare/v1.0.3...HEAD
+[v1.0.3]:     https://github.com/AdguardTeam/AdGuardHome/compare/v1.0.2...v1.0.3
 -->
 
-[Unreleased]: https://github.com/AdguardTeam/AdGuardHome/compare/v1.0.1...HEAD
+[Unreleased]: https://github.com/AdguardTeam/AdGuardHome/compare/v1.0.2...HEAD
+[v1.0.2]:     https://github.com/AdguardTeam/AdGuardHome/compare/v1.0.1...v1.0.2
 [v1.0.1]:     https://github.com/AdguardTeam/AdGuardHome/compare/v1.0.0...v1.0.1
 [v1.0.0]:     https://github.com/AdguardTeam/AdGuardHome/compare/v0.107.80...v1.0.0
 [v0.107.80]:  https://github.com/AdguardTeam/AdGuardHome/compare/v0.107.79...v0.107.80
