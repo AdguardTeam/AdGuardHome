@@ -14,6 +14,7 @@ import (
 	"github.com/AdguardTeam/golibs/netutil"
 	"github.com/AdguardTeam/golibs/testutil"
 	"github.com/miekg/dns"
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
@@ -24,6 +25,21 @@ const (
 	// ReqFQDN is the common request FQDN for filtering tests.
 	ReqFQDN = ReqHost + "."
 )
+
+// AssertDurationInDeltaf is a wrapper around [assert.InDeltaf] that uses
+// [time.Duration.Seconds].
+func AssertDurationInDeltaf(
+	tb testing.TB,
+	expected time.Duration,
+	actual time.Duration,
+	delta time.Duration,
+	msg string,
+	args ...any,
+) (ok bool) {
+	tb.Helper()
+
+	return assert.InDeltaf(tb, expected.Seconds(), actual.Seconds(), delta.Seconds(), msg, args...)
+}
 
 // HostToIPs is a helper that generates one IPv4 and one IPv6 address from host.
 func HostToIPs(host string) (ipv4, ipv6 netip.Addr) {

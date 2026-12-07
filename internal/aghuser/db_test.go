@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/AdguardTeam/AdGuardHome/internal/aghtest"
 	"github.com/AdguardTeam/AdGuardHome/internal/aghuser"
 	"github.com/AdguardTeam/golibs/errors"
 	"github.com/AdguardTeam/golibs/testutil"
@@ -96,7 +97,7 @@ func TestDefaultDB_ByLoginPass_timing(t *testing.T) {
 
 	cost := bcrypt.DefaultCost
 	deltaFactor := 0.1
-	numIter := 25
+	numIter := 50
 	outlierDivisor := 10
 	if version.RaceEnabled {
 		cost = bcrypt.MinCost
@@ -149,16 +150,10 @@ func TestDefaultDB_ByLoginPass_timing(t *testing.T) {
 
 	// Each path runs one bcrypt comparison.  Allow a few percent of the slowest
 	// measurement as the delta for scheduling noise.
-	delta := float64(max(absent, wrong, proper)) * deltaFactor
-	t.Logf(
-		"measurements: absent:%s proper:%s wrong:%s expected_delta:%s\n",
-		absent,
-		proper,
-		wrong,
-		time.Duration(delta),
-	)
+	delta := time.Duration(float64(max(absent, wrong, proper)) * deltaFactor)
+	t.Logf("absent:%s proper:%s wrong:%s want_delta:%s\n", absent, proper, wrong, delta)
 
-	assert.InDeltaf(t, absent.Seconds(), proper.Seconds(), delta, "absent vs. proper")
-	assert.InDeltaf(t, absent.Seconds(), wrong.Seconds(), delta, "absent vs. wrong")
-	assert.InDeltaf(t, proper.Seconds(), wrong.Seconds(), delta, "proper vs. wrong")
+	aghtest.AssertDurationInDeltaf(t, absent, proper, delta, "absent vs. proper")
+	aghtest.AssertDurationInDeltaf(t, absent, wrong, delta, "absent vs. wrong")
+	aghtest.AssertDurationInDeltaf(t, proper, wrong, delta, "proper vs. wrong")
 }

@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/AdguardTeam/AdGuardHome/internal/aghhttp"
+	"github.com/AdguardTeam/AdGuardHome/internal/aghtest"
 	"github.com/AdguardTeam/AdGuardHome/internal/aghtls"
 	"github.com/AdguardTeam/AdGuardHome/internal/aghuser"
 	"github.com/AdguardTeam/golibs/httphdr"
@@ -821,27 +822,21 @@ func TestWeb_HandleLogin_timing(t *testing.T) {
 	proper := measureLogin(t, srv.URL, testUsername, testPassword, numIter, outlierDivisor)
 	wrong := measureLogin(t, srv.URL, testUsername, "wrong", numIter, outlierDivisor)
 
-	// Each path runs one comparison.  Allow a few percent of the slowest
+	// Each path runs one bcrypt comparison.  Allow a few percent of the slowest
 	// measurement as the delta for scheduling noise.
-	delta := float64(max(absent, proper, wrong)) * deltaFactor
-	t.Logf(
-		"measurements: absent:%s proper:%s wrong:%s expected_delta:%s\n",
-		absent,
-		proper,
-		wrong,
-		time.Duration(delta),
-	)
+	delta := time.Duration(float64(max(absent, wrong, proper)) * deltaFactor)
+	t.Logf("absent:%s proper:%s wrong:%s want_delta:%s\n", absent, proper, wrong, delta)
 
-	assert.InDeltaf(t, absent.Seconds(), proper.Seconds(), delta, "absent vs. proper")
-	assert.InDeltaf(t, absent.Seconds(), wrong.Seconds(), delta, "absent vs. wrong")
-	assert.InDeltaf(t, proper.Seconds(), wrong.Seconds(), delta, "proper vs. wrong")
+	aghtest.AssertDurationInDeltaf(t, absent, proper, delta, "absent vs. proper")
+	aghtest.AssertDurationInDeltaf(t, absent, wrong, delta, "absent vs. wrong")
+	aghtest.AssertDurationInDeltaf(t, proper, wrong, delta, "proper vs. wrong")
 }
 
 // timingParams returns the timing parameters for timing-checking tests.
 func timingParams() (cost int, deltaFactor float64, numIter, outlierDivisor int) {
 	cost = bcrypt.DefaultCost
 	deltaFactor = 0.1
-	numIter = 25
+	numIter = 50
 	outlierDivisor = 10
 
 	if version.RaceEnabled {
@@ -956,20 +951,14 @@ func TestWeb_BasicAuth_timing(t *testing.T) {
 	proper := measureBasicAuth(t, srv.URL, testUsername, testPassword, numIter, outlierDivisor)
 	wrong := measureBasicAuth(t, srv.URL, testUsername, "wrong", numIter, outlierDivisor)
 
-	// Each path runs one comparison.  Allow a few percent of the slowest
+	// Each path runs one bcrypt comparison.  Allow a few percent of the slowest
 	// measurement as the delta for scheduling noise.
-	delta := float64(max(absent, proper, wrong)) * deltaFactor
-	t.Logf(
-		"measurements: absent:%s proper:%s wrong:%s expected_delta:%s\n",
-		absent,
-		proper,
-		wrong,
-		time.Duration(delta),
-	)
+	delta := time.Duration(float64(max(absent, wrong, proper)) * deltaFactor)
+	t.Logf("absent:%s proper:%s wrong:%s want_delta:%s\n", absent, proper, wrong, delta)
 
-	assert.InDeltaf(t, absent.Seconds(), proper.Seconds(), delta, "absent vs. proper")
-	assert.InDeltaf(t, absent.Seconds(), wrong.Seconds(), delta, "absent vs. wrong")
-	assert.InDeltaf(t, proper.Seconds(), wrong.Seconds(), delta, "proper vs. wrong")
+	aghtest.AssertDurationInDeltaf(t, absent, proper, delta, "absent vs. proper")
+	aghtest.AssertDurationInDeltaf(t, absent, wrong, delta, "absent vs. wrong")
+	aghtest.AssertDurationInDeltaf(t, proper, wrong, delta, "proper vs. wrong")
 }
 
 // newTimingServerBasic returns a new started test server for timing-checking

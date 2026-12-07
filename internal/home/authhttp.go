@@ -239,6 +239,8 @@ func newCookie(
 
 	sess, err := auth.sessions.New(ctx, user)
 	if err != nil {
+		// Increment the rate limiter to prevent a flood of bad logins from
+		// overloading the storage.
 		rateLimiter.inc(addr)
 
 		return nil, fmt.Errorf("creating session: %w", err)
@@ -604,8 +606,7 @@ func (mw *authMiddlewareDefault) userFromRequestBasicAuth(
 
 		return nil, errInvalidLogin
 	} else if user == nil {
-		const msg = "basic auth: user not found"
-		writeWebLog(ctx, mw.logger, slog.LevelDebug, r, msg, slogutil.KeyError, err)
+		writeWebLog(ctx, mw.logger, slog.LevelDebug, r, "basic auth: user not found")
 
 		return nil, errInvalidLogin
 	}
