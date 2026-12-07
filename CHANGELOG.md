@@ -29,7 +29,17 @@ See also the [v1.0.2 GitHub milestone][ms-v1.0.2].
 NOTE: Add new changes BELOW THIS COMMENT.
 -->
 
+### Security
+
+- Fixed potential panics and added a more robust defence against them.
+
+  This is [GHSA-8xv2-p3c9-j63f]. We thank @DicksonWu654 for reporting this security issue.
+
 ### Fixed
+
+- Request statistics in parallel mode, when receiving a `SERVFAIL` response.
+
+- HTTPS upstreams leaving the TLS handshake timeout unset.
 
 - DHCP static lease hostnames with multiple labels or uppercase letters being rejected by the new web interface, and a case-only hostname change being reported as a duplicate ([#8786]).
 
