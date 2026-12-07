@@ -1,5 +1,12 @@
-import { createEffect } from 'solid-js';
-import { createForm, setError, setValue } from '@modular-forms/solid';
+import { createEffect, on } from 'solid-js';
+import {
+    createForm,
+    getError,
+    getValue,
+    setError,
+    setValue,
+    validate,
+} from '@modular-forms/solid';
 import { Input } from 'panel/common/controls/Input';
 import { Button } from 'panel/common/ui/Button';
 import { HTML_PAGES } from 'panel/helpers/constants';
@@ -18,22 +25,6 @@ type Props = {
     onSubmit: (data: LoginFormValues) => void;
 };
 
-// Store error keys and resolve them while rendering: a message resolved by a
-// validator keeps the language that was active when the field was validated.
-const validateLoginRequired = (value?: string) =>
-    validateRequiredValue(value) ? 'form_error_required' : undefined;
-
-const resolveLoginError = (error?: string) => {
-    switch (error) {
-        case 'form_error_required':
-            return intl.getMessage('form_error_required');
-        case 'password_login_error':
-            return intl.getMessage('password_login_error');
-        default:
-            return error;
-    }
-};
-
 export const Form = (props: Props) => {
     const [loginForm, { Form, Field }] = createForm<LoginFormValues>({
         validateOn: 'input',
@@ -41,9 +32,37 @@ export const Form = (props: Props) => {
 
     createEffect(() => {
         if (loginState.error) {
-            setError(loginForm, 'password', 'password_login_error');
+            setError(loginForm, 'password', intl.getMessage('password_login_error'));
         }
     });
+
+    // modular forms keeps the message a validator returned, so re-run the
+    // validators to follow the language signal when it changes.
+    createEffect(
+        on(
+            () => intl.getUILanguage(),
+            async () => {
+                if (getError(loginForm, 'username')) {
+                    await validate(loginForm, 'username', { shouldFocus: false });
+                }
+
+                if (!getError(loginForm, 'password')) {
+                    return;
+                }
+
+                // Revalidating a non-empty password would drop the
+                // wrong-password error, so restore it instead.
+                if (loginState.error && getValue(loginForm, 'password')) {
+                    setError(loginForm, 'password', intl.getMessage('password_login_error'), {
+                        shouldFocus: false,
+                    });
+                    return;
+                }
+
+                await validate(loginForm, 'password', { shouldFocus: false });
+            },
+        ),
+    );
 
     const handleSubmit = (values: LoginFormValues) => {
         props.onSubmit(values);
@@ -52,7 +71,7 @@ export const Form = (props: Props) => {
     return (
         <Form onSubmit={handleSubmit}>
             <div class={theme.auth.group}>
-                <Field name="username" validate={validateLoginRequired}>
+                <Field name="username" validate={validateRequiredValue}>
                     {(field, fieldProps) => (
                         <Input
                             {...fieldProps}
@@ -61,7 +80,7 @@ export const Form = (props: Props) => {
                             value={(field.value as string) || ''}
                             label={intl.getMessage('username_label')}
                             placeholder={intl.getMessage('username_placeholder')}
-                            errorMessage={resolveLoginError(field.error)}
+                            errorMessage={field.error as string}
                             autocomplete="username"
                             autocapitalize="none"
                             size="large"
@@ -71,7 +90,7 @@ export const Form = (props: Props) => {
             </div>
 
             <div class={theme.auth.group}>
-                <Field name="password" validate={validateLoginRequired}>
+                <Field name="password" validate={validateRequiredValue}>
                     {(field, fieldProps) => (
                         <PasswordInput
                             {...fieldProps}
@@ -79,7 +98,7 @@ export const Form = (props: Props) => {
                             value={(field.value as string) || ''}
                             label={intl.getMessage('password_label')}
                             placeholder={intl.getMessage('password_placeholder')}
-                            inputError={resolveLoginError(field.error)}
+                            inputError={field.error as string}
                             autocomplete="current-password"
                             onChange={(value: string) => setValue(loginForm, 'password', value)}
                             size="large"
