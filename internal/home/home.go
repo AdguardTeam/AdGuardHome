@@ -43,6 +43,7 @@ import (
 	"github.com/AdguardTeam/golibs/hostsfile"
 	"github.com/AdguardTeam/golibs/logutil/slogutil"
 	"github.com/AdguardTeam/golibs/netutil"
+	"github.com/AdguardTeam/golibs/netutil/arp"
 	"github.com/AdguardTeam/golibs/netutil/urlutil"
 	"github.com/AdguardTeam/golibs/osutil"
 	"github.com/AdguardTeam/golibs/osutil/executil"
@@ -417,7 +418,14 @@ func initContextClients(
 
 	var arpDB arpdb.Interface
 	if config.Clients.Sources.ARP {
-		arpDB = arpdb.New(logger.With(slogutil.KeyPrefix, "arpdb"))
+		s := arp.NewSystem(ctx, &arp.SystemConfig{
+			Logger:  logger.With(slogutil.KeyPrefix, "arpdb"),
+			CmdCons: executil.SystemCommandConstructor{},
+		})
+
+		arpDB = arpdb.NewDefault(&arpdb.DefaultConfig{
+			ARP: s,
+		})
 	}
 
 	return globalContext.clients.Init(

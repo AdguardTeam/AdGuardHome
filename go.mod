@@ -5,7 +5,8 @@ go 1.27.4
 require (
 	github.com/AdguardTeam/dnscrypt v0.0.3
 	github.com/AdguardTeam/dnsproxy v0.86.0
-	github.com/AdguardTeam/golibs v0.35.20
+	// TODO(f.setrakov): !! Upd to tag.
+	github.com/AdguardTeam/golibs v0.35.22-0.20261204170455-6b9920062916
 	github.com/AdguardTeam/urlfilter v0.23.4
 	github.com/NYTimes/gziphandler v1.1.1
 	github.com/bluele/gcache v0.0.2
