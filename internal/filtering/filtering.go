@@ -1073,6 +1073,14 @@ func (d *DNSFilter) initFilteringStorage(ctx context.Context) (s *rulelist.Stora
 		return nil, fmt.Errorf("creating rule-list storage: %w", err)
 	}
 
+	// Load the rule lists from the cache before the DNS server starts accepting
+	// queries, so that the allowlists and blocklists are applied from the
+	// start.
+	_, err = storage.LoadFromCache(ctx)
+	if err != nil {
+		d.logger.ErrorContext(ctx, "loading rule-list storage from cache", slogutil.KeyError, err)
+	}
+
 	return storage, nil
 }
 
@@ -1113,13 +1121,8 @@ func (d *DNSFilter) startStorageUpdateWorker(ctx context.Context) {
 
 	// Populate the storage from the network only when it has not been loaded
 	// from the cache.
-	ok, err := d.storage.LoadFromCache(ctx)
-	if err != nil {
-		d.logger.ErrorContext(ctx, "loading rule-list storage from cache", slogutil.KeyError, err)
-	}
-
-	if !ok {
-		err = d.storage.Refresh(ctx)
+	if !d.storage.IsLoadedFromCache() {
+		err := d.storage.Refresh(ctx)
 		if err != nil {
 			d.logger.ErrorContext(ctx, "refreshing rule-list storage", slogutil.KeyError, err)
 		}
@@ -1142,7 +1145,7 @@ func (d *DNSFilter) startStorageUpdateWorker(ctx context.Context) {
 		RefreshOnShutdown: false,
 	})
 
-	err = d.storageWorker.Start(ctx)
+	err := d.storageWorker.Start(ctx)
 	if err != nil {
 		d.logger.ErrorContext(ctx, "starting rule-list update worker", slogutil.KeyError, err)
 	}

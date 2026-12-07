@@ -29,6 +29,10 @@ type Storage struct {
 
 	// closed is true if s has been closed.  It is protected by refreshMu.
 	closed bool
+
+	// loaded is true if the rule lists have been loaded from the cache.  It is
+	// protected by refreshMu.
+	loaded bool
 }
 
 // StorageConfig is the configuration for the filtering-engine storage.
@@ -166,7 +170,7 @@ func (s *Storage) Refresh(ctx context.Context) (err error) {
 }
 
 // LoadFromCache loads the rule lists from their cache files and updates the
-// engines.  returns true if at least one rule list has been loaded.
+// engines.
 func (s *Storage) LoadFromCache(ctx context.Context) (ok bool, err error) {
 	s.refreshMu.Lock()
 	defer s.refreshMu.Unlock()
@@ -179,6 +183,17 @@ func (s *Storage) LoadFromCache(ctx context.Context) (ok bool, err error) {
 	aOk, aErr := s.allow.loadFromCache(ctx, s.parseBuf, s.cacheDir)
 	bOk, bErr := s.block.loadFromCache(ctx, s.parseBuf, s.cacheDir)
 
+	s.loaded = aOk && bOk
+
 	// Don't wrap the errors since they are informative enough as is.
-	return aOk || bOk, errors.Join(aErr, bErr)
+	return s.loaded, errors.Join(aErr, bErr)
+}
+
+// IsLoadedFromCache returns true if the rule lists have been loaded from the
+// cache files.
+func (s *Storage) IsLoadedFromCache() (ok bool) {
+	s.refreshMu.Lock()
+	defer s.refreshMu.Unlock()
+
+	return s.loaded
 }
