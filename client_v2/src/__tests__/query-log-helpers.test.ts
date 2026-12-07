@@ -28,10 +28,12 @@ describe('getQueryStatusKey', () => {
         expect(getQueryStatusKey(FILTERED_STATUS.NOT_FILTERED_NOT_FOUND)).toBe('processed');
     });
 
-    test('falls back to rewritten when the row has an original response', () => {
-        expect(
-            getQueryStatusKey('UnexpectedReason', [{ value: '203.0.113.10', type: 'A', ttl: 300 }]),
-        ).toBe('rewritten');
+    test('maps blocklist blocks to blocked status', () => {
+        expect(getQueryStatusKey(FILTERED_STATUS.FILTERED_BLACK_LIST)).toBe('blocked');
+    });
+
+    test('falls back to processed when the reason is unknown', () => {
+        expect(getQueryStatusKey('UnexpectedReason')).toBe('processed');
     });
 });
 
@@ -197,15 +199,28 @@ describe('filterLogsByStatus', () => {
     const logs = [
         { reason: FILTERED_STATUS.NOT_FILTERED_NOT_FOUND, originalResponse: [] },
         { reason: FILTERED_STATUS.FILTERED_BLACK_LIST, originalResponse: [] },
+        {
+            // A CNAME/IP block keeps the blocklist reason and only gains the
+            // upstream answer.
+            reason: FILTERED_STATUS.FILTERED_BLACK_LIST,
+            originalResponse: [{ value: 'diagnostics.example.', type: 'CNAME', ttl: 300 }],
+        },
         { reason: FILTERED_STATUS.NOT_FILTERED_WHITE_LIST, originalResponse: [] },
         { reason: FILTERED_STATUS.REWRITE, originalResponse: [] },
     ] as any[];
 
     test('filters logs by generic status category', () => {
         expect(filterLogsByStatus(logs, 'processed')).toHaveLength(1);
-        expect(filterLogsByStatus(logs, 'blocked')).toHaveLength(1);
+        expect(filterLogsByStatus(logs, 'blocked')).toHaveLength(2);
         expect(filterLogsByStatus(logs, 'allowed')).toHaveLength(1);
         expect(filterLogsByStatus(logs, 'rewritten')).toHaveLength(1);
-        expect(filterLogsByStatus(logs, 'all')).toHaveLength(4);
+        expect(filterLogsByStatus(logs, 'all')).toHaveLength(5);
+    });
+
+    test('keeps CNAME and IP blocks out of the rewritten status', () => {
+        const rewritten = filterLogsByStatus(logs, 'rewritten');
+
+        expect(rewritten).toHaveLength(1);
+        expect(rewritten[0].originalResponse).toEqual([]);
     });
 });

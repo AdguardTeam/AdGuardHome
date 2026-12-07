@@ -46,8 +46,7 @@ export const LogCard = (props: Props) => {
     const proto = () => getProtocolName(props.entry.client_proto);
     const clientDetails = () => props.entry.client_info?.name || props.entry.client_id;
     const clientLocation = () => getClientLocation(props.entry.client_info?.whois);
-    const statusKey = () =>
-        getQueryStatusKey(props.entry.reason, props.entry.originalResponse ?? []);
+    const statusKey = () => getQueryStatusKey(props.entry.reason);
     const reasonKey = () => getQueryReasonKey(props.entry.reason, props.entry.rules ?? []);
     const reasonDetails = () =>
         getQueryReasonDetails({

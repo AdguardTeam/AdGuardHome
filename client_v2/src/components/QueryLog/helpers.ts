@@ -197,10 +197,10 @@ type ResponseDetailsParams = {
     whitelistFilters: Filter[];
 };
 
-export const getQueryStatusKey = (
-    reason?: string,
-    originalResponse: { value?: string; type?: string; ttl?: number }[] = [],
-): Exclude<QueryStatusKey, 'all'> => {
+// The status comes from the reason alone: a CNAME/IP block keeps
+// `FilteredBlackList` and only adds the original answer, so an
+// `original_answer` must not turn a blocked row into a rewritten one.
+export const getQueryStatusKey = (reason?: string): Exclude<QueryStatusKey, 'all'> => {
     switch (reason) {
         case FILTERED_STATUS.NOT_FILTERED_WHITE_LIST:
             return 'allowed';
@@ -214,16 +214,13 @@ export const getQueryStatusKey = (
         case FILTERED_STATUS.NOT_FILTERED_ERROR:
         case FILTERED_STATUS.FILTERED_INVALID:
             return 'error';
+        case FILTERED_STATUS.FILTERED_BLACK_LIST:
+        case FILTERED_STATUS.FILTERED_BLOCKED_SERVICE:
+        case FILTERED_STATUS.FILTERED_SAFE_BROWSING:
+        case FILTERED_STATUS.FILTERED_PARENTAL:
+            return 'blocked';
         default:
-            if (originalResponse.length > 0) {
-                return 'rewritten';
-            }
-
-            if (reason && reason.startsWith('Filtered')) {
-                return 'blocked';
-            }
-
-            return 'processed';
+            return reason && reason.startsWith('Filtered') ? 'blocked' : 'processed';
     }
 };
 
@@ -288,9 +285,7 @@ export const getQueryReasonDetails = ({
     }
 };
 
-export const filterLogsByStatus = <
-    T extends { reason?: string; originalResponse?: { type?: string; value?: string }[] },
->(
+export const filterLogsByStatus = <T extends { reason?: string }>(
     logs: T[],
     status: QueryStatusKey | string,
 ): T[] => {
@@ -298,9 +293,7 @@ export const filterLogsByStatus = <
         return logs;
     }
 
-    return logs.filter(
-        (log) => getQueryStatusKey(log.reason ?? '', log.originalResponse ?? []) === status,
-    );
+    return logs.filter((log) => getQueryStatusKey(log.reason ?? '') === status);
 };
 
 export const hasPersistentClient = (

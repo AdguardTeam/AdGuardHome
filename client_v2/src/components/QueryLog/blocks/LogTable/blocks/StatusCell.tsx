@@ -17,9 +17,7 @@ type Props = {
 };
 
 export const StatusCell = (props: Props) => {
-    const statusKey = createMemo(() =>
-        getQueryStatusKey(props.row.reason, props.row.originalResponse ?? []),
-    );
+    const statusKey = createMemo(() => getQueryStatusKey(props.row.reason));
 
     return (
         <div class={s.statusCell}>
