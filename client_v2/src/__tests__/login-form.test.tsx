@@ -47,6 +47,17 @@ describe('Login form fields', () => {
         expect(username).toHaveAttribute('autocapitalize', 'none');
     });
 
+    it('treats a whitespace-only username as empty', async () => {
+        const form = renderFormElement();
+        const username = form.querySelector('#username') as HTMLInputElement;
+
+        fireEvent.input(username, { target: { value: '   ' } });
+
+        await waitFor(() => {
+            expect(form.textContent).toContain(copy('form_error_required'));
+        });
+    });
+
     it('shows the required-field error in the active language', async () => {
         const form = renderFormElement();
 
