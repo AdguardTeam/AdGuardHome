@@ -127,8 +127,8 @@ func (mgr *DefaultManager) parseCustomCiphers(ctx context.Context) {
 	var err error
 	mgr.customCipherIDs, err = ParseCiphers(mgr.extTLSConf.OverrideTLSCiphers)
 	if err != nil {
-		// Should not happen because upstreams are already validated.  See
-		// configmgr.TLSConfig.Validate.
+		// Should not happen because cipher suites have been validated already.
+		// See configmgr.TLSConfig.Validate.
 		panic(err)
 	}
 
