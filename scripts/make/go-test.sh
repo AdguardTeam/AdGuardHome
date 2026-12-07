@@ -36,6 +36,18 @@ else
 fi
 readonly race_flags
 
+# Allow users to limit the build's parallelism.
+parallelism="${PARALLELISM:-}"
+readonly parallelism
+
+# Use GOFLAGS for -p, because -p=0 simply disables the build instead of leaving
+# the default value.
+if [ "${parallelism}" != '' ]; then
+	GOFLAGS="${GOFLAGS:-} -p=${parallelism}"
+fi
+readonly GOFLAGS
+export GOFLAGS
+
 count_flags='--count=2'
 cover_flags='--coverprofile=./cover.out'
 go="${GO:-go}"
