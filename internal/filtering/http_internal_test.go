@@ -548,7 +548,7 @@ func TestDNSFilter_HandleCheckHost(t *testing.T) {
 		cliID: cliName,
 	}
 
-	dnsFilter, err := New(&Config{
+	c := &Config{
 		Logger: testLogger,
 		BlockedServices: &BlockedServices{
 			Schedule: schedule.EmptyWeekly(),
@@ -556,7 +556,10 @@ func TestDNSFilter_HandleCheckHost(t *testing.T) {
 		ApplyClientFiltering: func(clientID string, cliAddr netip.Addr, setts *Settings) {
 			setts.ClientName = clientNames[clientID]
 		},
-	}, filters)
+	}
+	setTestFilters(t, c, filters, nil)
+
+	dnsFilter, err := New(c, nil)
 	require.NoError(t, err)
 
 	testCases := []struct {
@@ -576,7 +579,8 @@ func TestDNSFilter_HandleCheckHost(t *testing.T) {
 		want: &checkHostResp{
 			Reason: reasonNames[NotFilteredAllowList],
 			Rules: []*checkHostRespRule{{
-				Text: allowedRule,
+				Text:         allowedRule,
+				FilterListID: 1,
 			}},
 		},
 	}, {
@@ -585,7 +589,8 @@ func TestDNSFilter_HandleCheckHost(t *testing.T) {
 		want: &checkHostResp{
 			Reason: reasonNames[FilteredBlockList],
 			Rules: []*checkHostRespRule{{
-				Text: blockedRule,
+				Text:         blockedRule,
+				FilterListID: 1,
 			}},
 		},
 	}, {
@@ -594,7 +599,8 @@ func TestDNSFilter_HandleCheckHost(t *testing.T) {
 		want: &checkHostResp{
 			Reason: reasonNames[FilteredBlockList],
 			Rules: []*checkHostRespRule{{
-				Text: blockedClientRule,
+				Text:         blockedClientRule,
+				FilterListID: 1,
 			}},
 		},
 	}, {
@@ -610,7 +616,8 @@ func TestDNSFilter_HandleCheckHost(t *testing.T) {
 		want: &checkHostResp{
 			Reason: reasonNames[FilteredBlockList],
 			Rules: []*checkHostRespRule{{
-				Text: blockedQTypeRule,
+				Text:         blockedQTypeRule,
+				FilterListID: 1,
 			}},
 		},
 	}, {
@@ -619,7 +626,8 @@ func TestDNSFilter_HandleCheckHost(t *testing.T) {
 		want: &checkHostResp{
 			Reason: reasonNames[FilteredBlockList],
 			Rules: []*checkHostRespRule{{
-				Text: blockedClientQTypeRule,
+				Text:         blockedClientQTypeRule,
+				FilterListID: 1,
 			}},
 		},
 	}, {

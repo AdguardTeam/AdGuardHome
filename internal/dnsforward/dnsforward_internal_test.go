@@ -16,6 +16,7 @@ import (
 	"math/big"
 	"net"
 	"net/netip"
+	"os"
 	"path/filepath"
 	"sync"
 	"sync/atomic"
@@ -31,6 +32,7 @@ import (
 	"github.com/AdguardTeam/AdGuardHome/internal/client"
 	"github.com/AdguardTeam/AdGuardHome/internal/filtering"
 	"github.com/AdguardTeam/AdGuardHome/internal/filtering/hashprefix"
+	"github.com/AdguardTeam/AdGuardHome/internal/filtering/rulelist"
 	"github.com/AdguardTeam/AdGuardHome/internal/filtering/safesearch"
 	"github.com/AdguardTeam/AdGuardHome/internal/schedule"
 	"github.com/AdguardTeam/dnsproxy/dnsproxytest"
@@ -136,6 +138,35 @@ func emptyFilteringBlockedServices() (bsvc *filtering.BlockedServices) {
 	}
 }
 
+// newTestDNSFilter returns a DNSFilter instance built from the given rules
+// written to a temporary file.  conf must not be nil.
+func newTestDNSFilter(
+	tb testing.TB,
+	conf *filtering.Config,
+	rules string,
+) (f *filtering.DNSFilter) {
+	tb.Helper()
+
+	tempDir := tb.TempDir()
+	rulesPath := filepath.Join(tempDir, "rules.txt")
+	require.NoError(tb, os.WriteFile(rulesPath, []byte(rules), 0o644))
+
+	conf.DataDir = cmp.Or(conf.DataDir, tempDir)
+	conf.Filters = []filtering.FilterYAML{{
+		ID:      1,
+		Enabled: true,
+		URL:     rulesPath,
+	}}
+	conf.MaxHTTPSize = cmp.Or(conf.MaxHTTPSize, rulelist.DefaultMaxRuleListSize)
+
+	f, err := filtering.New(conf, nil)
+	require.NoError(tb, err)
+
+	tb.Cleanup(f.Close)
+
+	return f
+}
+
 // createTestServer is a helper function that returns a properly initialized
 // *Server for use in tests, given the provided parameters.  It also populates
 // the filtering configuration with default parameters.
@@ -154,10 +185,14 @@ func createTestServer(
 127.0.0.1	host.example.org
 @@||whitelist.example.org^
 ||127.0.0.255`
-	filters := []filtering.Filter{{
-		ID:   0,
-		Data: []byte(rules),
-	}}
+
+	dir := tb.TempDir()
+	rulesPath := filepath.Join(dir, "rules.txt")
+	require.NoError(tb, os.WriteFile(rulesPath, []byte(rules), 0o644))
+
+	filterConf.DataDir = cmp.Or(filterConf.DataDir, dir)
+	filterConf.Filters = []filtering.FilterYAML{{ID: 1, Enabled: true, URL: rulesPath}}
+	filterConf.MaxHTTPSize = cmp.Or(filterConf.MaxHTTPSize, rulelist.DefaultMaxRuleListSize)
 
 	filterConf.BlockedServices = cmp.Or(filterConf.BlockedServices, emptyFilteringBlockedServices())
 
@@ -165,8 +200,9 @@ func createTestServer(
 		filterConf.ApplyClientFiltering = applyEmptyClientFiltering
 	}
 
-	f, err := filtering.New(filterConf, filters)
+	f, err := filtering.New(filterConf, nil)
 	require.NoError(tb, err)
+	tb.Cleanup(f.Close)
 
 	f.SetEnabled(true)
 
@@ -1083,13 +1119,16 @@ func TestNullBlockedRequest(t *testing.T) {
 }
 
 func TestBlockedCustomIP(t *testing.T) {
-	rules := "||nxdomain.example.org^\n||NULL.example.org^\n127.0.0.1	host.example.org\n@@||whitelist.example.org^\n||127.0.0.255\n"
-	filters := []filtering.Filter{{
-		ID:   0,
-		Data: []byte(rules),
-	}}
+	t.Parallel()
 
-	f, err := filtering.New(&filtering.Config{
+	rules := `||nxdomain.example.org^
+||NULL.example.org^
+127.0.0.1	host.example.org
+@@||whitelist.example.org^
+||127.0.0.255
+`
+
+	f := newTestDNSFilter(t, &filtering.Config{
 		Logger:               testLogger,
 		ProtectionEnabled:    true,
 		ApplyClientFiltering: applyEmptyClientFiltering,
@@ -1097,8 +1136,7 @@ func TestBlockedCustomIP(t *testing.T) {
 		BlockingMode:         filtering.BlockingModeCustomIP,
 		BlockingIPv4:         netip.Addr{},
 		BlockingIPv6:         netip.Addr{},
-	}, filters)
-	require.NoError(t, err)
+	}, rules)
 
 	dhcp := &testDHCP{
 		OnEnabled:  func() (ok bool) { return false },

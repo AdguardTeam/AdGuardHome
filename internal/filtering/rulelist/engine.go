@@ -84,19 +84,18 @@ func (e *Engine) Close() (err error) {
 }
 
 // FilterRequest returns the result of filtering req using the DNS filtering
-// engine.
+// engine.  req must not be nil.
 func (e *Engine) FilterRequest(
 	req *urlfilter.DNSRequest,
 ) (res *urlfilter.DNSResult, hasMatched bool) {
-	return e.currentEngine().MatchRequest(req)
-}
-
-// currentEngine returns the current filtering engine.
-func (e *Engine) currentEngine() (engine *urlfilter.DNSEngine) {
 	e.mu.RLock()
 	defer e.mu.RUnlock()
 
-	return e.engine
+	if e.engine == nil {
+		return nil, false
+	}
+
+	return e.engine.MatchRequest(req)
 }
 
 // Refresh updates all rule lists in e.  ctx is used for cancellation.
@@ -155,7 +154,11 @@ func (e *Engine) Refresh(
 
 // loadFromCache loads rule lists of the enabled filters from cache files and
 // updates the storage.  Filters that have no cache file are skipped.
-func (e *Engine) loadFromCache(ctx context.Context, parseBuf []byte, cacheDir string) (err error) {
+func (e *Engine) loadFromCache(
+	ctx context.Context,
+	parseBuf []byte,
+	cacheDir string,
+) (ok bool, err error) {
 	defer func() { err = errors.Annotate(err, "loading engine %q from cache: %w", e.name) }()
 
 	ruleLists := make([]filterlist.Interface, 0, len(e.filters))
@@ -164,7 +167,7 @@ func (e *Engine) loadFromCache(ctx context.Context, parseBuf []byte, cacheDir st
 			continue
 		}
 
-		ok, lErr := f.loadFromCache(parseBuf, cacheDir)
+		loaded, lErr := f.loadFromCache(parseBuf, cacheDir)
 		if lErr != nil {
 			e.logger.WarnContext(
 				ctx,
@@ -172,21 +175,23 @@ func (e *Engine) loadFromCache(ctx context.Context, parseBuf []byte, cacheDir st
 				"uid", f.uid,
 				slogutil.KeyError, lErr,
 			)
-		} else if !ok {
+		} else if !loaded {
 			e.logger.DebugContext(ctx, "no cached rule list", "uid", f.uid)
 		} else {
+			ok = true
+
 			ruleLists = append(ruleLists, f.ruleList)
 		}
 	}
 
 	storage, err := filterlist.NewRuleStorage(ruleLists)
 	if err != nil {
-		return fmt.Errorf("creating rule storage: %w", err)
+		return false, fmt.Errorf("creating rule storage: %w", err)
 	}
 
 	e.resetStorage(ctx, storage)
 
-	return nil
+	return ok, nil
 }
 
 // resetStorage sets e.storage and e.engine and closes the previous storage.
