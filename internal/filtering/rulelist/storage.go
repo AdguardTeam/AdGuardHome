@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"sync"
 
 	"github.com/AdguardTeam/golibs/errors"
 	"github.com/AdguardTeam/urlfilter"
@@ -14,10 +15,14 @@ import (
 // Storage contains the main filtering engines, including the allowlist, the
 // blocklist, and the user's custom filtering rules.
 //
-// Storage doesn't hold a lock during the network updates of the rule lists.
-// Closing the storage while an update is in progress is safe: the engines
+// Refresh operations are serialized by refreshMu.  Close doesn't take it, so
+// closing the storage while an update is in progress is safe: the engines
 // discard the result of the update once they are closed.
 type Storage struct {
+	// refreshMu serializes the rule-list refreshes and protects parseBuf and
+	// the engines' filters.  Close doesn't take it.
+	refreshMu *sync.Mutex
+
 	allow    *Engine
 	block    *Engine
 	custom   *TextEngine
@@ -77,6 +82,7 @@ func NewStorage(c *StorageConfig) (s *Storage, err error) {
 	}
 
 	return &Storage{
+		refreshMu: &sync.Mutex{},
 		allow: NewEngine(&EngineConfig{
 			Logger:  c.Logger.With("engine", EngineNameAllow),
 			Name:    EngineNameAllow,
@@ -147,6 +153,9 @@ func (s *Storage) Close() (err error) {
 //
 // TODO(a.garipov): Refresh allow and block separately?
 func (s *Storage) Refresh(ctx context.Context) (err error) {
+	s.refreshMu.Lock()
+	defer s.refreshMu.Unlock()
+
 	// Don't wrap the errors since they are informative enough as is.
 	return errors.Join(
 		s.allow.Refresh(ctx, s.parseBuf, s.httpCli, s.cacheDir, s.maxSize),
@@ -157,6 +166,9 @@ func (s *Storage) Refresh(ctx context.Context) (err error) {
 // LoadFromCache loads the rule lists from their cache files and updates the
 // engines.
 func (s *Storage) LoadFromCache(ctx context.Context) (ok bool, err error) {
+	s.refreshMu.Lock()
+	defer s.refreshMu.Unlock()
+
 	aOk, aErr := s.allow.loadFromCache(ctx, s.parseBuf, s.cacheDir)
 	bOk, bErr := s.block.loadFromCache(ctx, s.parseBuf, s.cacheDir)
 
@@ -164,6 +176,75 @@ func (s *Storage) LoadFromCache(ctx context.Context) (ok bool, err error) {
 
 	// Don't wrap the errors since they are informative enough as is.
 	return s.loaded, errors.Join(aErr, bErr)
+}
+
+// refreshFilters refreshes the given filters and returns the ones that have
+// been refreshed successfully along with the refresh errors.  s.refreshMu must
+// be locked.
+func (s *Storage) refreshFilters(
+	ctx context.Context,
+	filters []*Filter,
+) (refreshed []*Filter, errs []error) {
+	refreshed = make([]*Filter, 0, len(filters))
+	for _, f := range filters {
+		_, err := f.Refresh(ctx, s.parseBuf, s.httpCli, s.cacheDir, s.maxSize)
+		if err != nil {
+			errs = append(errs, fmt.Errorf("refreshing filter %s: %w", f.uid, err))
+
+			continue
+		}
+
+		refreshed = append(refreshed, f)
+	}
+
+	return refreshed, errs
+}
+
+// AddFilters adds the given filters to the corresponding engines and rebuilds
+// their rule storages.  Only the new filters are refreshed.  blockFilters and
+// allowFilters must not contain filters that are already in s.  Filters that
+// fail to refresh are not added.
+func (s *Storage) AddFilters(
+	ctx context.Context,
+	blockFilters []*Filter,
+	allowFilters []*Filter,
+) (err error) {
+	s.refreshMu.Lock()
+	defer s.refreshMu.Unlock()
+
+	var errs []error
+
+	blockOK, blockErrs := s.refreshFilters(ctx, blockFilters)
+	errs = append(errs, blockErrs...)
+
+	allowOK, allowErrs := s.refreshFilters(ctx, allowFilters)
+	errs = append(errs, allowErrs...)
+
+	errs = append(errs, s.block.addFilters(ctx, blockOK))
+	errs = append(errs, s.allow.addFilters(ctx, allowOK))
+
+	return errors.Join(errs...)
+}
+
+// RemoveFilters removes the filters with the given UIDs from storage.  Closes
+// the removed filters.
+func (s *Storage) RemoveFilters(ctx context.Context, uids []UID) (err error) {
+	if len(uids) == 0 {
+		return nil
+	}
+
+	s.refreshMu.Lock()
+	defer s.refreshMu.Unlock()
+
+	return errors.Join(
+		s.allow.removeFilters(ctx, uids),
+		s.block.removeFilters(ctx, uids),
+	)
+}
+
+// SetCustomRules replaces the custom rules of s.
+func (s *Storage) SetCustomRules(rules []string) (err error) {
+	return s.custom.UpdateRules(rules)
 }
 
 // IsLoadedFromCache returns true if the rule lists have been loaded from the

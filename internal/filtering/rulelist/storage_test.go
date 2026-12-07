@@ -141,3 +141,127 @@ func TestStorage_FilterRequest_customRewrite(t *testing.T) {
 		assert.Equal(t, addr, dr.Value)
 	})
 }
+
+// TODO(d.kolyshev):  Improve tests.
+
+func TestStorage_AddFilters(t *testing.T) {
+	t.Parallel()
+
+	cacheDir := t.TempDir()
+
+	blockedFileURL, _ := newFilterLocations(t, cacheDir, testRuleTextBlocked, "")
+	blockedFlt := newFilter(t, blockedFileURL, "Blocked")
+
+	strg, err := rulelist.NewStorage(&rulelist.StorageConfig{
+		Logger:              testLogger,
+		HTTPClient:          &http.Client{Timeout: testTimeout},
+		CacheDir:            cacheDir,
+		BlockFilters:        []*rulelist.Filter{blockedFlt},
+		MaxRuleListTextSize: maxRuleListTextSize,
+	})
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = strg.Close() })
+
+	ctx := testutil.ContextWithTimeout(t, testTimeout)
+	require.NoError(t, strg.Refresh(ctx))
+
+	addedFileURL, _ := newFilterLocations(t, cacheDir, testRuleTextBlocked2, "")
+	addedFlt := newFilter(t, addedFileURL, "Added")
+
+	require.NoError(t, strg.AddFilters(ctx, []*rulelist.Filter{addedFlt}, nil))
+
+	req := &urlfilter.DNSRequest{Hostname: "blocked.example", DNSType: dns.TypeA}
+	_, matched := strg.FilterRequest(req)
+	assert.True(t, matched, "existing filter must still work")
+
+	req = &urlfilter.DNSRequest{Hostname: "blocked-2.example", DNSType: dns.TypeA}
+	_, matched = strg.FilterRequest(req)
+	assert.True(t, matched, "added filter must work")
+}
+
+func TestStorage_RemoveFilters(t *testing.T) {
+	t.Parallel()
+
+	cacheDir := t.TempDir()
+
+	fileURLA, _ := newFilterLocations(t, cacheDir, testRuleTextBlocked, "")
+	uidA := rulelist.NewUID()
+	fltA, err := rulelist.NewFilter(&rulelist.FilterConfig{
+		URL:         fileURLA,
+		Name:        "A",
+		UID:         uidA,
+		URLFilterID: newURLFilterID(),
+		Enabled:     true,
+	})
+	require.NoError(t, err)
+
+	fileURLB, _ := newFilterLocations(t, cacheDir, testRuleTextBlocked2, "")
+	uidB := rulelist.NewUID()
+	fltB, err := rulelist.NewFilter(&rulelist.FilterConfig{
+		URL:         fileURLB,
+		Name:        "B",
+		UID:         uidB,
+		URLFilterID: newURLFilterID(),
+		Enabled:     true,
+	})
+	require.NoError(t, err)
+
+	strg, err := rulelist.NewStorage(&rulelist.StorageConfig{
+		Logger:              testLogger,
+		HTTPClient:          &http.Client{Timeout: testTimeout},
+		CacheDir:            cacheDir,
+		BlockFilters:        []*rulelist.Filter{fltA, fltB},
+		MaxRuleListTextSize: maxRuleListTextSize,
+	})
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = strg.Close() })
+
+	ctx := testutil.ContextWithTimeout(t, testTimeout)
+	require.NoError(t, strg.Refresh(ctx))
+
+	reqA := &urlfilter.DNSRequest{Hostname: "blocked.example", DNSType: dns.TypeA}
+	reqB := &urlfilter.DNSRequest{Hostname: "blocked-2.example", DNSType: dns.TypeA}
+
+	_, matched := strg.FilterRequest(reqA)
+	require.True(t, matched)
+
+	_, matched = strg.FilterRequest(reqB)
+	require.True(t, matched)
+
+	err = strg.RemoveFilters(ctx, []rulelist.UID{uidB})
+	require.NoError(t, err)
+
+	_, matched = strg.FilterRequest(reqA)
+	assert.True(t, matched, "kept filter must still work")
+
+	_, matched = strg.FilterRequest(reqB)
+	assert.False(t, matched, "removed filter must not work")
+}
+
+func TestStorage_SetCustomRules(t *testing.T) {
+	t.Parallel()
+
+	strg, err := rulelist.NewStorage(&rulelist.StorageConfig{
+		Logger:              testLogger,
+		HTTPClient:          &http.Client{Timeout: testTimeout},
+		CacheDir:            t.TempDir(),
+		MaxRuleListTextSize: maxRuleListTextSize,
+	})
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = strg.Close() })
+
+	req := &urlfilter.DNSRequest{Hostname: "custom.example", DNSType: dns.TypeA}
+
+	_, matched := strg.FilterRequest(req)
+	require.False(t, matched)
+
+	require.NoError(t, strg.SetCustomRules([]string{"||custom.example^"}))
+
+	_, matched = strg.FilterRequest(req)
+	assert.True(t, matched)
+
+	require.NoError(t, strg.SetCustomRules(nil))
+
+	_, matched = strg.FilterRequest(req)
+	assert.False(t, matched)
+}

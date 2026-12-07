@@ -21,8 +21,6 @@ import (
 )
 
 // Filter contains information about a single rule-list filter.
-//
-// TODO(a.garipov): Use.
 type Filter struct {
 	// url is the URL of this rule list.  Supported schemes are:
 	//   - http

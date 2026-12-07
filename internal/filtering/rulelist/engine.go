@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"slices"
 	"sync"
 
 	"github.com/AdguardTeam/golibs/errors"
@@ -239,6 +240,116 @@ func (e *Engine) resetStorage(ctx context.Context, storage *filterlist.RuleStora
 	err := prevStorage.Close()
 	if err != nil {
 		e.logger.WarnContext(ctx, "closing old storage", slogutil.KeyError, err)
+	}
+}
+
+// addFilters adds filters to this engine and rebuilds the rule storage.
+// Filters that have not been loaded are skipped.
+func (e *Engine) addFilters(ctx context.Context, filters []*Filter) (err error) {
+	if len(filters) == 0 {
+		return nil
+	}
+
+	e.mu.Lock()
+	defer e.mu.Unlock()
+
+	if e.closed {
+		e.closeRuleLists(ctx, filters)
+
+		return nil
+	}
+
+	all := slices.Concat(e.filters, filters)
+
+	storage, err := buildStorage(all)
+	if err != nil {
+		e.closeRuleLists(ctx, filters)
+
+		return fmt.Errorf("engine %q: rebuilding storage: %w", e.name, err)
+	}
+
+	e.filters = all
+
+	// The new storage reuses the rule lists of the existing filters, so the
+	// previous storage must not be closed: its rule lists are now owned by the
+	// new one.
+	e.storage, e.engine = storage, urlfilter.NewDNSEngine(storage)
+
+	return nil
+}
+
+// removeFilters removes the filters with the given UIDs from e and rebuilds the
+// rule storage from the remaining in-memory rule lists.  The removed rule lists
+// are closed.
+func (e *Engine) removeFilters(ctx context.Context, uids []UID) (err error) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+
+	if e.closed {
+		return nil
+	}
+
+	flts, removed := splitRemovedFilters(e.filters, uids)
+	if len(removed) == 0 {
+		return nil
+	}
+
+	storage, err := buildStorage(flts)
+	if err != nil {
+		return fmt.Errorf("engine %q: rebuilding storage: %w", e.name, err)
+	}
+
+	e.filters = flts
+
+	// The new storage reuses the rule lists of the kept filters, so the previous
+	// storage must not be closed.  Close only the removed rule lists.
+	e.storage, e.engine = storage, urlfilter.NewDNSEngine(storage)
+
+	e.closeRuleLists(ctx, removed)
+
+	return nil
+}
+
+// buildStorage returns a new rule storage built from the rule lists of the given
+// filters that are enabled and loaded.
+func buildStorage(filters []*Filter) (storage *filterlist.RuleStorage, err error) {
+	ruleLists := make([]filterlist.Interface, 0, len(filters))
+	for _, f := range filters {
+		if f.enabled && f.ruleList != nil {
+			ruleLists = append(ruleLists, f.ruleList)
+		}
+	}
+
+	return filterlist.NewRuleStorage(ruleLists)
+}
+
+// splitRemovedFilters splits filters into kept and removed based on uids.
+func splitRemovedFilters(filters []*Filter, uids []UID) (kept, removed []*Filter) {
+	kept = make([]*Filter, 0, len(filters))
+	for _, f := range filters {
+		if slices.Contains(uids, f.uid) {
+			removed = append(removed, f)
+
+			continue
+		}
+
+		kept = append(kept, f)
+	}
+
+	return kept, removed
+}
+
+// closeRuleLists closes the rule lists of the given filters logging errors.
+func (e *Engine) closeRuleLists(ctx context.Context, filters []*Filter) {
+	for _, f := range filters {
+		if f.ruleList == nil {
+			continue
+		}
+
+		err := f.ruleList.Close()
+		if err != nil {
+			e.logger.WarnContext(ctx, "closing rule list", slogutil.KeyError, err)
+		}
 	}
 }
 

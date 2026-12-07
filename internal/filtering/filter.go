@@ -223,6 +223,66 @@ func (d *DNSFilter) filterSetProperties(
 	return d.update(flt)
 }
 
+// findFilter returns a copy of the filter with listURL from the corresponding
+// list.  ok is false if there is no such filter.
+func (d *DNSFilter) findFilter(listURL string, isAllowlist bool) (flt FilterYAML, ok bool) {
+	d.conf.filtersMu.RLock()
+	defer d.conf.filtersMu.RUnlock()
+
+	filters := d.conf.Filters
+	if isAllowlist {
+		filters = d.conf.WhitelistFilters
+	}
+
+	i := slices.IndexFunc(filters, func(f FilterYAML) bool { return f.URL == listURL })
+	if i == -1 {
+		return FilterYAML{}, false
+	}
+
+	return filters[i], true
+}
+
+// updateStorageFilter updates the rule-list storage for the filter with
+// listURL, removing it and, if it is enabled, adding it back.
+func (d *DNSFilter) updateStorageFilter(ctx context.Context, listURL string, isAllowlist bool) {
+	flt, ok := d.findFilter(listURL, isAllowlist)
+	if !ok {
+		return
+	}
+
+	err := d.storage.RemoveFilters(ctx, []rulelist.UID{flt.UID})
+	if err != nil {
+		d.logger.ErrorContext(ctx, "removing filter from storage", slogutil.KeyError, err)
+	}
+
+	if !flt.Enabled {
+		return
+	}
+
+	d.addFilterToStorage(ctx, flt, isAllowlist)
+}
+
+// addFilterToStorage adds flt to the rule-list storage.  isAllowlist selects
+// the allowlist.
+func (d *DNSFilter) addFilterToStorage(ctx context.Context, flt FilterYAML, isAllowlist bool) {
+	rlFlt, err := flt.toInternal()
+	if err != nil {
+		d.logger.ErrorContext(ctx, "converting filter for storage", slogutil.KeyError, err)
+
+		return
+	}
+
+	if isAllowlist {
+		err = d.storage.AddFilters(ctx, nil, []*rulelist.Filter{rlFlt})
+	} else {
+		err = d.storage.AddFilters(ctx, []*rulelist.Filter{rlFlt}, nil)
+	}
+
+	if err != nil {
+		d.logger.ErrorContext(ctx, "adding filter to storage", slogutil.KeyError, err)
+	}
+}
+
 // filterExists returns true if a filter with the same url exists in d.  It's
 // safe for concurrent use.
 func (d *DNSFilter) filterExists(url string) (ok bool) {

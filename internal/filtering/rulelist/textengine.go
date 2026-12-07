@@ -23,6 +23,12 @@ type TextEngine struct {
 
 	// name is the human-readable name of the engine.
 	name string
+
+	// id is the ID to use inside the URL-filter engine.
+	id rules.ListID
+
+	// closed is true if the engine has been closed.  It is protected by mu.
+	closed bool
 }
 
 // TextEngineConfig is the configuration for a rule-list filtering engine
@@ -61,6 +67,7 @@ func NewTextEngine(c *TextEngineConfig) (e *TextEngine, err error) {
 		engine:  engine,
 		storage: storage,
 		name:    c.Name,
+		id:      c.ID,
 	}, nil
 }
 
@@ -81,10 +88,52 @@ func (e *TextEngine) FilterRequest(
 	return engine.MatchRequest(req)
 }
 
+// UpdateRules replaces the rules of the engine with the given ones and rebuilds
+// the underlying rule-list engine.
+func (e *TextEngine) UpdateRules(rules []string) (err error) {
+	text := strings.Join(rules, "\n")
+	storage, err := filterlist.NewRuleStorage([]filterlist.Interface{
+		filterlist.NewString(&filterlist.StringConfig{
+			RulesText:      text,
+			ID:             e.id,
+			IgnoreCosmetic: true,
+		}),
+	})
+	if err != nil {
+		return fmt.Errorf("creating rule storage: %w", err)
+	}
+
+	e.mu.Lock()
+	defer e.mu.Unlock()
+
+	if e.closed {
+		// The engine has been closed, so discard the new storage.
+		_ = storage.Close()
+
+		return nil
+	}
+
+	prevStorage := e.storage
+	e.storage, e.engine = storage, urlfilter.NewDNSEngine(storage)
+
+	if prevStorage != nil {
+		// Should not happen.
+		_ = prevStorage.Close()
+	}
+
+	return nil
+}
+
 // Close closes the underlying rule list engine as well as the rule lists.
 func (e *TextEngine) Close() (err error) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
+
+	if e.closed {
+		return nil
+	}
+
+	e.closed = true
 
 	if e.storage == nil {
 		return nil
