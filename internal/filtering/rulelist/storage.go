@@ -26,7 +26,8 @@ type Storage struct {
 	parseBuf []byte
 	maxSize  datasize.ByteSize
 
-	// loaded is true if the rule lists have been loaded from the cache.
+	// loaded is true if the rule lists have been loaded from the cache, so that
+	// the initial network refresh can be skipped.
 	loaded bool
 }
 
@@ -96,9 +97,7 @@ func NewStorage(c *StorageConfig) (s *Storage, err error) {
 // FilterAllow returns the result of filtering req using the allowlist.  The
 // allowlist is treated as a whole as allowing the request, regardless of
 // whether the matched rule itself is an exception rule.  req must not be nil.
-func (s *Storage) FilterAllow(
-	req *urlfilter.DNSRequest,
-) (res *urlfilter.DNSResult, matched bool) {
+func (s *Storage) FilterAllow(req *urlfilter.DNSRequest) (res *urlfilter.DNSResult, matched bool) {
 	return s.allow.FilterRequest(req)
 }
 
