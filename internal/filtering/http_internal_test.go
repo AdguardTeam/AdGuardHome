@@ -562,6 +562,9 @@ func TestDNSFilter_HandleCheckHost(t *testing.T) {
 	dnsFilter, err := New(c, nil)
 	require.NoError(t, err)
 
+	dnsFilter.Start()
+	t.Cleanup(dnsFilter.Close)
+
 	testCases := []struct {
 		name string
 		url  string

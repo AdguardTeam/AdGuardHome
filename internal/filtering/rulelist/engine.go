@@ -38,6 +38,9 @@ type Engine struct {
 
 	// filters is the data about rule filters in this engine.
 	filters []*Filter
+
+	// closed is true if the engine has been closed.  It is protected by mu.
+	closed bool
 }
 
 // EngineConfig is the configuration for rule-list filtering engines created by
@@ -71,11 +74,18 @@ func (e *Engine) Close() (err error) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 
+	if e.closed {
+		return nil
+	}
+
+	e.closed = true
+
 	if e.storage == nil {
 		return nil
 	}
 
 	err = e.storage.Close()
+	e.storage, e.engine = nil, nil
 	if err != nil {
 		return fmt.Errorf("closing engine %q: %w", e.name, err)
 	}
@@ -194,11 +204,21 @@ func (e *Engine) loadFromCache(
 	return ok, nil
 }
 
-// resetStorage sets e.storage and e.engine and closes the previous storage.
-// Errors from closing the previous storage are logged.
+// resetStorage sets e.storage and e.engine and closes the previous storage.  In
+// case the engine has already been closed, storage is discarded and closed.
+// Errors from closing storages are logged.  storage must not be nil.
 func (e *Engine) resetStorage(ctx context.Context, storage *filterlist.RuleStorage) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
+
+	if e.closed {
+		err := storage.Close()
+		if err != nil {
+			e.logger.WarnContext(ctx, "closing discarded storage", slogutil.KeyError, err)
+		}
+
+		return
+	}
 
 	prevStorage := e.storage
 	e.storage, e.engine = storage, urlfilter.NewDNSEngine(storage)

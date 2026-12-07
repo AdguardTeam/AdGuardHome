@@ -117,10 +117,10 @@ func toRuleListFilters(
 	flts []FilterYAML,
 ) (res []*rulelist.Filter) {
 	res = make([]*rulelist.Filter, 0, len(flts))
-	for i := range flts {
-		flt, err := flts[i].toInternal()
+	for i, f := range flts {
+		flt, err := f.toInternal()
 		if err != nil {
-			l.WarnContext(ctx, "filter to rule-list", "url", flts[i].URL, slogutil.KeyError, err)
+			l.WarnContext(ctx, "filter to rulelist", "idx", i, "url", f.URL, slogutil.KeyError, err)
 
 			continue
 		}

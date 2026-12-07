@@ -12,6 +12,7 @@ import (
 	"testing/fstest"
 	"time"
 
+	"github.com/AdguardTeam/AdGuardHome/internal/aghhttp"
 	"github.com/AdguardTeam/AdGuardHome/internal/aghtest"
 	"github.com/AdguardTeam/AdGuardHome/internal/filtering/hashprefix"
 	"github.com/AdguardTeam/AdGuardHome/internal/filtering/rulelist"
@@ -63,6 +64,8 @@ func newForTest(t testing.TB, c *Config, filters []Filter) (f *DNSFilter, setts 
 	f, err := New(c, nil)
 	require.NoError(t, err)
 
+	f.Start()
+
 	return f, setts
 }
 
@@ -72,6 +75,7 @@ func setTestFilters(tb testing.TB, c *Config, block, allow []Filter) {
 	tb.Helper()
 
 	c.DataDir = cmp.Or(c.DataDir, tb.TempDir())
+	c.HTTPReg = cmp.Or[aghhttp.Registrar](c.HTTPReg, aghhttp.EmptyRegistrar{})
 
 	if len(block) == 0 && len(allow) == 0 {
 		return
@@ -632,6 +636,7 @@ func TestDNSFilter_CheckHost_allowlist(t *testing.T) {
 	d, err := New(c, nil)
 	require.NoError(t, err)
 
+	d.Start()
 	t.Cleanup(d.Close)
 
 	setts := &Settings{

@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
-	"sync"
 
 	"github.com/AdguardTeam/golibs/errors"
 	"github.com/AdguardTeam/urlfilter"
@@ -14,11 +13,11 @@ import (
 
 // Storage contains the main filtering engines, including the allowlist, the
 // blocklist, and the user's custom filtering rules.
+//
+// Storage doesn't hold a lock during the network updates of the rule lists.
+// Closing the storage while an update is in progress is safe: the engines
+// discard the result of the update once they are closed.
 type Storage struct {
-	// refreshMu makes sure that only one update takes place at a time.  It also
-	// protects closed.
-	refreshMu *sync.Mutex
-
 	allow    *Engine
 	block    *Engine
 	custom   *TextEngine
@@ -27,8 +26,8 @@ type Storage struct {
 	parseBuf []byte
 	maxSize  datasize.ByteSize
 
-	// closed is true if s has been closed.  It is protected by refreshMu.
-	closed bool
+	// loaded is true if the rule lists have been loaded from the cache.
+	loaded bool
 }
 
 // StorageConfig is the configuration for the filtering-engine storage.
@@ -76,7 +75,6 @@ func NewStorage(c *StorageConfig) (s *Storage, err error) {
 	}
 
 	return &Storage{
-		refreshMu: &sync.Mutex{},
 		allow: NewEngine(&EngineConfig{
 			Logger:  c.Logger.With("engine", EngineNameAllow),
 			Name:    EngineNameAllow,
@@ -136,14 +134,6 @@ func (s *Storage) FilterRequest(
 
 // Close closes the underlying rule-list engines.
 func (s *Storage) Close() (err error) {
-	s.refreshMu.Lock()
-	defer s.refreshMu.Unlock()
-
-	if s.closed {
-		return nil
-	}
-	s.closed = true
-
 	// Don't wrap the errors since they are informative enough as is.
 	return errors.Join(
 		s.allow.Close(),
@@ -151,18 +141,11 @@ func (s *Storage) Close() (err error) {
 	)
 }
 
-// Refresh updates all engines in s.
+// Refresh updates all engines in s.  It is safe to call Close while the refresh
+// is in progress: the result of the refresh is discarded.
 //
 // TODO(a.garipov): Refresh allow and block separately?
 func (s *Storage) Refresh(ctx context.Context) (err error) {
-	s.refreshMu.Lock()
-	defer s.refreshMu.Unlock()
-
-	if s.closed {
-		// The storage has already been closed, so there is nothing to update.
-		return nil
-	}
-
 	// Don't wrap the errors since they are informative enough as is.
 	return errors.Join(
 		s.allow.Refresh(ctx, s.parseBuf, s.httpCli, s.cacheDir, s.maxSize),
@@ -171,19 +154,19 @@ func (s *Storage) Refresh(ctx context.Context) (err error) {
 }
 
 // LoadFromCache loads the rule lists from their cache files and updates the
-// engines.  returns true if at least one rule list has been loaded.
+// engines.
 func (s *Storage) LoadFromCache(ctx context.Context) (ok bool, err error) {
-	s.refreshMu.Lock()
-	defer s.refreshMu.Unlock()
-
-	if s.closed {
-		// The storage has already been closed, so there is nothing to load.
-		return false, nil
-	}
-
 	aOk, aErr := s.allow.loadFromCache(ctx, s.parseBuf, s.cacheDir)
 	bOk, bErr := s.block.loadFromCache(ctx, s.parseBuf, s.cacheDir)
 
+	s.loaded = aOk && bOk
+
 	// Don't wrap the errors since they are informative enough as is.
-	return aOk || bOk, errors.Join(aErr, bErr)
+	return s.loaded, errors.Join(aErr, bErr)
+}
+
+// IsLoadedFromCache returns true if the rule lists have been loaded from the
+// cache files.
+func (s *Storage) IsLoadedFromCache() (ok bool) {
+	return s.loaded
 }
