@@ -404,8 +404,19 @@ func (d *DNSFilter) setFilters(
 	return d.initFiltering(ctx, allowFilters, blockFilters)
 }
 
-// Close - close the object
+// Close closes the object.  Use Shutdown to pass a context.
 func (d *DNSFilter) Close() {
+	ctx := context.Background()
+
+	if err := d.Shutdown(ctx); err != nil {
+		d.logger.ErrorContext(ctx, "shutting down filtering", slogutil.KeyError, err)
+	}
+}
+
+// Shutdown stops the filtering and closes the object.  It is safe to call
+// Shutdown while a storage update is in progress: the result of the update is
+// discarded.
+func (d *DNSFilter) Shutdown(ctx context.Context) (err error) {
 	d.engineLock.Lock()
 	defer d.engineLock.Unlock()
 
@@ -413,27 +424,28 @@ func (d *DNSFilter) Close() {
 		d.done <- struct{}{}
 	}
 
-	ctx := context.TODO()
-
 	d.reset(ctx)
 
+	var errs []error
 	if d.storageWorker != nil {
-		err := d.storageWorker.Shutdown(ctx)
+		err = d.storageWorker.Shutdown(ctx)
 		if err != nil {
-			d.logger.ErrorContext(ctx, "shutting down storage worker", slogutil.KeyError, err)
+			errs = append(errs, fmt.Errorf("shutting down storage worker: %w", err))
 		}
 
 		d.storageWorker = nil
 	}
 
 	if d.storage != nil {
-		err := d.storage.Close()
+		err = d.storage.Close()
 		if err != nil {
-			d.logger.ErrorContext(ctx, "closing rule-list storage", slogutil.KeyError, err)
+			errs = append(errs, fmt.Errorf("closing rule-list storage: %w", err))
 		}
 
 		d.storage = nil
 	}
+
+	return errors.Join(errs...)
 }
 
 func (d *DNSFilter) reset(ctx context.Context) {
@@ -1157,14 +1169,15 @@ func (d *DNSFilter) Start() {
 // startStorageUpdateWorker starts a background worker that periodically updates
 // the rule-list storage from the filter lists.
 func (d *DNSFilter) startStorageUpdateWorker(ctx context.Context) {
-	if d.storage == nil {
+	strg := d.storage
+	if strg == nil {
 		return
 	}
 
 	// Populate the storage from the network only when it has not been loaded
 	// from the cache.
-	if !d.storage.IsLoadedFromCache() {
-		err := d.storage.Refresh(ctx)
+	if !strg.IsLoadedFromCache() {
+		err := strg.Refresh(ctx)
 		if err != nil {
 			d.logger.ErrorContext(ctx, "refreshing rule-list storage", slogutil.KeyError, err)
 		}
@@ -1182,7 +1195,7 @@ func (d *DNSFilter) startStorageUpdateWorker(ctx context.Context) {
 			slog.LevelError,
 			"refreshing storage",
 		),
-		Refresher:         d.storage,
+		Refresher:         strg,
 		Schedule:          timeutil.NewConstSchedule(ivl),
 		RefreshOnShutdown: false,
 	})
