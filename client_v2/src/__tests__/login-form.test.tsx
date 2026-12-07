@@ -1,4 +1,4 @@
-import { fireEvent, render, waitFor } from '@solidjs/testing-library';
+import { fireEvent, render, waitFor, within } from '@solidjs/testing-library';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { copy } from 'panel/__tests__/helpers/copy';
@@ -55,6 +55,26 @@ describe('Login form fields', () => {
 
         await waitFor(() => {
             expect(form.textContent).toContain(copy('form_error_required'));
+        });
+    });
+
+    it('translates a required-field error that is already displayed', async () => {
+        await intl.changeLanguage('en');
+        const form = renderFormElement();
+
+        submitEmptyForm(form);
+        await waitFor(() => {
+            expect(within(form).getAllByText(copy('form_error_required'))).toHaveLength(2);
+        });
+
+        await intl.changeLanguage('ru');
+
+        const translated = intl.getMessage('form_error_required');
+        expect(translated).not.toBe(copy('form_error_required'));
+
+        await waitFor(() => {
+            expect(within(form).getAllByText(translated)).toHaveLength(2);
+            expect(within(form).queryByText(copy('form_error_required'))).not.toBeInTheDocument();
         });
     });
 
