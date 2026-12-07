@@ -138,6 +138,7 @@ func (s *Storage) Close() (err error) {
 	return errors.Join(
 		s.allow.Close(),
 		s.block.Close(),
+		s.custom.Close(),
 	)
 }
 
