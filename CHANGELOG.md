@@ -31,6 +31,8 @@ NOTE: Add new changes BELOW THIS COMMENT.
 
 ### Fixed
 
+- The form fields in the new web interface no longer offer browser spellcheck, and the login form now shows required-field errors in the active interface language.
+
 - DHCP static lease hostnames with multiple labels or uppercase letters being rejected by the new web interface, and a case-only hostname change being reported as a duplicate ([#8786]).
 
 - The per-row switch in *DNS rewrites* toggling the first row when two rewrites share a domain ([#8791]).

@@ -1,5 +1,5 @@
 import { createEffect } from 'solid-js';
-import { createForm, required, setError, setValue } from '@modular-forms/solid';
+import { createForm, setError, setValue } from '@modular-forms/solid';
 import { Input } from 'panel/common/controls/Input';
 import { Button } from 'panel/common/ui/Button';
 import { HTML_PAGES } from 'panel/helpers/constants';
@@ -16,6 +16,12 @@ export type LoginFormValues = {
 type Props = {
     onSubmit: (data: LoginFormValues) => void;
 };
+
+// Resolve the message when the field is validated, not when the form renders:
+// at the first render only the base locale is loaded, so a precomputed string
+// would stay English after the active locale arrives.
+const validateRequired = (value: string | undefined) =>
+    value ? undefined : intl.getMessage('form_error_required');
 
 export const Form = (props: Props) => {
     const [loginForm, { Form, Field }] = createForm<LoginFormValues>({
@@ -35,10 +41,7 @@ export const Form = (props: Props) => {
     return (
         <Form onSubmit={handleSubmit}>
             <div class={theme.auth.group}>
-                <Field
-                    name="username"
-                    validate={[required(intl.getMessage('form_error_required'))]}
-                >
+                <Field name="username" validate={[validateRequired]}>
                     {(field, fieldProps) => (
                         <Input
                             {...fieldProps}
@@ -57,10 +60,7 @@ export const Form = (props: Props) => {
             </div>
 
             <div class={theme.auth.group}>
-                <Field
-                    name="password"
-                    validate={[required(intl.getMessage('form_error_required'))]}
-                >
+                <Field name="password" validate={[validateRequired]}>
                     {(field, fieldProps) => (
                         <PasswordInput
                             {...fieldProps}

@@ -24,6 +24,7 @@ export const Input = forwardRef<HTMLInputElement, Props>(
                 <input
                     className={clsx('form-control', { 'is-invalid': !!error }, className)}
                     ref={ref}
+                    spellCheck={false}
                     onBlur={(e) => {
                         if (trimOnBlur) {
                             e.target.value = e.target.value.trim();

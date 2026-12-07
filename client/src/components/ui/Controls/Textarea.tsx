@@ -26,6 +26,7 @@ export const Textarea = forwardRef<HTMLTextAreaElement, Props>(
                     className,
                 )}
                 ref={ref}
+                spellCheck={false}
                 onBlur={(e) => {
                     if (trimOnBlur) {
                         const normalizedValue = trimLinesAndRemoveEmpty(e.target.value);
