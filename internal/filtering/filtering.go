@@ -28,7 +28,9 @@ import (
 	"github.com/AdguardTeam/golibs/hostsfile"
 	"github.com/AdguardTeam/golibs/logutil/slogutil"
 	"github.com/AdguardTeam/golibs/mathutil"
+	"github.com/AdguardTeam/golibs/service"
 	"github.com/AdguardTeam/golibs/syncutil"
+	"github.com/AdguardTeam/golibs/timeutil"
 	"github.com/AdguardTeam/urlfilter"
 	"github.com/AdguardTeam/urlfilter/filterlist"
 	"github.com/AdguardTeam/urlfilter/rules"
@@ -270,6 +272,15 @@ type DNSFilter struct {
 	rulesStorageAllow    *filterlist.RuleStorage
 	filteringEngineAllow *urlfilter.DNSEngine
 
+	// storage is the rule-list storage built from the filters.
+	//
+	// TODO(d.kolyshev): !! Use it for matching, remove legacy engines above.
+	storage *rulelist.Storage
+
+	// storageWorker is the rule-list storage update worker, if it has been
+	// started.
+	storageWorker *service.RefreshWorker
+
 	safeSearch SafeSearch
 
 	// safeBrowsingChecker is the safe browsing hash-prefix checker.
@@ -403,7 +414,27 @@ func (d *DNSFilter) Close() {
 		d.done <- struct{}{}
 	}
 
-	d.reset(context.TODO())
+	ctx := context.TODO()
+
+	d.reset(ctx)
+
+	if d.storageWorker != nil {
+		err := d.storageWorker.Shutdown(ctx)
+		if err != nil {
+			d.logger.ErrorContext(ctx, "shutting down storage worker", slogutil.KeyError, err)
+		}
+
+		d.storageWorker = nil
+	}
+
+	if d.storage != nil {
+		err := d.storage.Close()
+		if err != nil {
+			d.logger.ErrorContext(ctx, "closing rule-list storage", slogutil.KeyError, err)
+		}
+
+		d.storage = nil
+	}
 }
 
 func (d *DNSFilter) reset(ctx context.Context) {
@@ -905,6 +936,7 @@ func (d *DNSFilter) matchHost(
 		DNSType:           rrtype,
 	}
 
+	// TODO(d.kolyshev): !! Match using d.storage.
 	d.engineLock.RLock()
 	// Keep in mind that this lock must be held no just when calling Match() but
 	// also while using the rules returned by it.
@@ -1058,7 +1090,45 @@ func New(c *Config, blockFilters []Filter) (d *DNSFilter, err error) {
 	d.idGen.fix(d.conf.Filters)
 	d.idGen.fix(d.conf.WhitelistFilters)
 
+	storage, err := d.initFilteringStorage(ctx)
+	if err != nil {
+		d.Close()
+
+		// Do not wrap the error because it's informative enough as is.
+		return nil, err
+	}
+
+	d.storage = storage
+
 	return d, nil
+}
+
+// initFilteringStorage returns new ready-to-use rule-list storage built from
+// the filters.
+//
+// TODO(d.kolyshev): !! Accept [rulelist.Storage] to in [filtering.Config].
+func (d *DNSFilter) initFilteringStorage(ctx context.Context) (s *rulelist.Storage, err error) {
+	storage, err := rulelist.NewStorage(&rulelist.StorageConfig{
+		Logger:              d.logger,
+		HTTPClient:          d.conf.HTTPClient,
+		CacheDir:            filepath.Join(d.conf.DataDir, filterDir),
+		AllowFilters:        toRuleListFilters(ctx, d.logger, d.conf.WhitelistFilters),
+		BlockFilters:        toRuleListFilters(ctx, d.logger, d.conf.Filters),
+		CustomRules:         d.conf.UserRules,
+		MaxRuleListTextSize: d.conf.MaxHTTPSize,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("creating rule-list storage: %w", err)
+	}
+
+	err = storage.LoadFromCache(ctx)
+	if err != nil {
+		d.logger.ErrorContext(ctx, "loading rule-list storage from cache", slogutil.KeyError, err)
+
+		return nil, err
+	}
+
+	return storage, nil
 }
 
 // validateSafeFSPatterns validates and stores patterns for local filtering‑rule
@@ -1085,6 +1155,38 @@ func (d *DNSFilter) Start() {
 	d.RegisterFilteringHandlers()
 
 	go d.updatesLoop(context.TODO())
+
+	d.startStorageUpdateWorker(context.TODO())
+}
+
+// startStorageUpdateWorker starts a background worker that periodically updates
+// the rule-list storage from the filter lists.
+func (d *DNSFilter) startStorageUpdateWorker(ctx context.Context) {
+	if d.storage == nil {
+		return
+	}
+
+	ivl := time.Duration(d.conf.FiltersUpdateIntervalHours) * time.Hour
+	if ivl <= 0 {
+		return
+	}
+
+	d.storageWorker = service.NewRefreshWorker(&service.RefreshWorkerConfig{
+		Clock: timeutil.SystemClock{},
+		ErrorHandler: service.NewSlogErrorHandler(
+			d.logger,
+			slog.LevelError,
+			"refreshing storage",
+		),
+		Refresher:         d.storage,
+		Schedule:          timeutil.NewConstSchedule(ivl),
+		RefreshOnShutdown: false,
+	})
+
+	err := d.storageWorker.Start(ctx)
+	if err != nil {
+		d.logger.ErrorContext(ctx, "starting rule-list update worker", slogutil.KeyError, err)
+	}
 }
 
 // updatesLoop initializes new filters and checks for filters updates in a loop.

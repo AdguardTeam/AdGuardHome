@@ -485,6 +485,9 @@ func parseConfig(
 		return err
 	}
 
+	assignFilterUIDs(config.Filters)
+	assignFilterUIDs(config.WhitelistFilters)
+
 	err = validateConfig(ctx, l, config.fileData)
 	if err != nil {
 		return err
@@ -496,6 +499,17 @@ func parseConfig(
 
 	// Do not wrap the error because it's informative enough as is.
 	return validateTLSCipherIDs(config.TLS.OverrideTLSCiphers)
+}
+
+// assignFilterUIDs sets new unique IDs for the filters in flts that don't have
+// one.  This is done at config load time, before the startup config write, so
+// that the generated IDs are persisted.
+func assignFilterUIDs(flts []filtering.FilterYAML) {
+	for i := range flts {
+		if flts[i].UID == (rulelist.UID{}) {
+			flts[i].UID = rulelist.NewUID()
+		}
+	}
 }
 
 // logIPHint logs an informational message when the config contains an unquoted

@@ -153,6 +153,42 @@ func (e *Engine) Refresh(
 	return errors.Join(errs...)
 }
 
+// loadFromCache loads rule lists of the enabled filters from cache files and
+// updates the storage.  Filters that have no cache file are skipped.
+func (e *Engine) loadFromCache(ctx context.Context, parseBuf []byte, cacheDir string) (err error) {
+	defer func() { err = errors.Annotate(err, "loading engine %q from cache: %w", e.name) }()
+
+	ruleLists := make([]filterlist.Interface, 0, len(e.filters))
+	for _, f := range e.filters {
+		if !f.enabled {
+			continue
+		}
+
+		ok, lErr := f.loadFromCache(parseBuf, cacheDir)
+		if lErr != nil {
+			e.logger.WarnContext(
+				ctx,
+				"loading rule list from cache",
+				"uid", f.uid,
+				slogutil.KeyError, lErr,
+			)
+		} else if !ok {
+			e.logger.DebugContext(ctx, "no cached rule list", "uid", f.uid)
+		} else {
+			ruleLists = append(ruleLists, f.ruleList)
+		}
+	}
+
+	storage, err := filterlist.NewRuleStorage(ruleLists)
+	if err != nil {
+		return fmt.Errorf("creating rule storage: %w", err)
+	}
+
+	e.resetStorage(ctx, storage)
+
+	return nil
+}
+
 // resetStorage sets e.storage and e.engine and closes the previous storage.
 // Errors from closing the previous storage are logged.
 func (e *Engine) resetStorage(ctx context.Context, storage *filterlist.RuleStorage) {
