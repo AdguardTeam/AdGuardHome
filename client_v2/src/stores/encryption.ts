@@ -74,7 +74,7 @@ const [state, setState] = createStore<EncryptionState>(initialState);
  * spelled out — otherwise a cleared value would silently keep the previous one
  * until the page is reloaded and the state is built from scratch.
  *
- * Keep in sync with `tlsConfigSettings` in `internal/home/config.go` and with
+ * Keep in sync with `tlsConfigSettings` in `internal/home/tls.go` and with
  * `tlsConfigStatus` in `internal/home/tls.go`.
  */
 const OMITTED_WHEN_EMPTY: Pick<
