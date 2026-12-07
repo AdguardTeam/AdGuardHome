@@ -847,6 +847,24 @@ func (d *DNSFilter) matchHostProcessDNSResult(
 	return hostResultForOtherQType(dnsRes)
 }
 
+// matchHostProcessAllowResult processes the DNS filtering result matched by the
+// allowlist.  dnsRes must not be nil.
+func (d *DNSFilter) matchHostProcessAllowResult(dnsRes *urlfilter.DNSResult) (res Result) {
+	var matchedRules []rules.Rule
+	switch {
+	case dnsRes.NetworkRule != nil:
+		matchedRules = []rules.Rule{dnsRes.NetworkRule}
+	case len(dnsRes.HostRulesV4) > 0:
+		matchedRules = hostRulesToRules(dnsRes.HostRulesV4)
+	case len(dnsRes.HostRulesV6) > 0:
+		matchedRules = hostRulesToRules(dnsRes.HostRulesV6)
+	default:
+		return Result{}
+	}
+
+	return makeResult(matchedRules, NotFilteredAllowList)
+}
+
 // resultFromHostRules handles the HostRulesV4/HostRulesV6 case for
 // [matchHostProcessDNSResult].  dnsres must not be nil.
 func resultFromHostRules(qtype uint16, dnsres *urlfilter.DNSResult) (res Result, ok bool) {
@@ -887,11 +905,7 @@ func hostResultForOtherQType(dnsres *urlfilter.DNSResult) (res Result) {
 
 // matchHost is a low-level way to check only if host is filtered by rules,
 // skipping expensive safebrowsing and parental lookups.  setts must not be nil.
-func (d *DNSFilter) matchHost(
-	host string,
-	rrtype uint16,
-	setts *Settings,
-) (res Result, err error) {
+func (d *DNSFilter) matchHost(host string, rrtype uint16, setts *Settings) (res Result, err error) {
 	if !setts.FilteringEnabled {
 		return Result{}, nil
 	}
@@ -901,23 +915,19 @@ func (d *DNSFilter) matchHost(
 		return Result{}, nil
 	}
 
-	ctx := context.TODO()
+	req := newDNSReq(host, rrtype, setts)
 
-	// TODO(f.setrakov): Reuse client tags and identifiers.
-	ufReq := &urlfilter.DNSRequest{
-		Hostname:          host,
-		ClientTags:        container.NewSortedSliceSet(setts.ClientTags...),
-		ClientIP:          setts.ClientIP,
-		ClientIdentifiers: container.NewSortedSliceSet(setts.ClientName),
-		DNSType:           rrtype,
+	// The allowlist allows the request regardless of the syntax of the matched
+	// rule, so process it before the rewrites and the blocklist.
+	if setts.ProtectionEnabled {
+		if allowRes, allowMatched := strg.FilterAllow(req); allowMatched {
+			return d.matchHostProcessAllowResult(allowRes), nil
+		}
 	}
 
-	dnsRes, matched := strg.FilterRequest(ufReq)
-	if dnsRes != nil {
-		rwRes := d.processDNSResultRewrites(dnsRes, host)
-		if rwRes.Reason != NotFilteredNotFound {
-			return rwRes, nil
-		}
+	dnsRes, matched := strg.FilterRequest(req)
+	if rwRes, ok := d.matchHostRewrites(dnsRes, host); ok {
+		return rwRes, nil
 	}
 
 	if !matched || !setts.ProtectionEnabled {
@@ -925,6 +935,8 @@ func (d *DNSFilter) matchHost(
 	}
 
 	res = d.matchHostProcessDNSResult(rrtype, dnsRes)
+
+	ctx := context.TODO()
 	for _, r := range res.Rules {
 		d.logger.DebugContext(
 			ctx,
@@ -936,6 +948,36 @@ func (d *DNSFilter) matchHost(
 	}
 
 	return res, nil
+}
+
+// matchHostRewrites returns the result of applying the DNS rewrites in dnsRes.
+func (d *DNSFilter) matchHostRewrites(
+	dnsRes *urlfilter.DNSResult,
+	host string,
+) (res Result, ok bool) {
+	if dnsRes == nil {
+		return Result{}, false
+	}
+
+	rwRes := d.processDNSResultRewrites(dnsRes, host)
+	if rwRes.Reason != NotFilteredNotFound {
+		return rwRes, true
+	}
+
+	return Result{}, false
+}
+
+// newDNSReq returns a new DNS filtering request for host, rrtype, and setts.
+// setts must not be nil.
+func newDNSReq(host string, rrtype uint16, setts *Settings) (req *urlfilter.DNSRequest) {
+	// TODO(f.setrakov): Reuse client tags and identifiers.
+	return &urlfilter.DNSRequest{
+		Hostname:          host,
+		ClientTags:        container.NewSortedSliceSet(setts.ClientTags...),
+		ClientIP:          setts.ClientIP,
+		ClientIdentifiers: container.NewSortedSliceSet(setts.ClientName),
+		DNSType:           rrtype,
+	}
 }
 
 // makeResult returns a properly constructed Result.

@@ -99,15 +99,20 @@ func NewStorage(c *StorageConfig) (s *Storage, err error) {
 	}, nil
 }
 
-// FilterRequest returns the result of filtering req using the allowlist, the
-// custom rules, and the blocklist.  req must not be nil.
+// FilterAllow returns the result of filtering req using the allowlist.  The
+// allowlist is treated as a whole as allowing the request, regardless of
+// whether the matched rule itself is an exception rule.  req must not be nil.
+func (s *Storage) FilterAllow(
+	req *urlfilter.DNSRequest,
+) (res *urlfilter.DNSResult, matched bool) {
+	return s.allow.FilterRequest(req)
+}
+
+// FilterRequest returns the result of filtering req using the custom rules and
+// the blocklist.  req must not be nil.
 func (s *Storage) FilterRequest(
 	req *urlfilter.DNSRequest,
 ) (res *urlfilter.DNSResult, matched bool) {
-	if res, matched = s.allow.FilterRequest(req); matched {
-		return res, true
-	}
-
 	customRes, customMatched := s.custom.FilterRequest(req)
 	if customMatched {
 		return customRes, true

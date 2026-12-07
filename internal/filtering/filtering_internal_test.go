@@ -621,7 +621,7 @@ func TestDNSFilter_CheckHost_allowlist(t *testing.T) {
 	block := []Filter{{
 		ID: 0, Data: []byte(blockRules),
 	}}
-	allowRules := `@@||host1^
+	allowRules := `||host1^
 @@||host3^
 `
 	allow := []Filter{{
@@ -653,7 +653,7 @@ func TestDNSFilter_CheckHost_allowlist(t *testing.T) {
 
 	require.Len(t, res.Rules, 1)
 
-	assert.Equal(t, "@@||host1^", res.Rules[0].Text)
+	assert.Equal(t, "||host1^", res.Rules[0].Text)
 
 	// Not matched by allow filter, but matched by block filter.
 	res, err = d.CheckHost("host2", dns.TypeA, setts)
