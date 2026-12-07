@@ -437,3 +437,7 @@ For the full list of all Node.js packages in use, please take a look at [`client
 Our main idea is that you are the one, who should be in control of your data. So it is only natural, that AdGuard Home does not collect any usage statistics, and does not use any web services unless you configure it to do so. See also the [full privacy policy][privacy] with every bit that *could in theory be sent* by AdGuard Home is available.
 
 [privacy]: https://adguard.com/en/privacy/home.html
+
+## Related MCP server
+
+- [DoH DNS Security Records MCP](https://mcpstamp.com/free-servers/doh-dns-security-records-mcp/) lets AI agents inspect DNS-over-HTTPS records, SPF policies, and DMARC entries with zero API keys.
