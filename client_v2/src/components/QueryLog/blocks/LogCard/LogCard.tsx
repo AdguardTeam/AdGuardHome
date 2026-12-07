@@ -15,11 +15,11 @@ import {
     getQueryReasonDetails,
     getQueryReasonKey,
     getQueryStatusLabel,
-    getQueryStatusKey,
     getStatusClassName,
     hasPersistentClient,
     isBlockedReason,
 } from '../../helpers';
+import { getQueryStatusKey } from 'panel/helpers/queryLog';
 import type { NormalizedQueryLogItem } from 'panel/helpers/helpers';
 import { Service } from '../../types';
 import { ActionsMenu } from '../ActionsMenu';

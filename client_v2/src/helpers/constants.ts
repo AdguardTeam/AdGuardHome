@@ -233,7 +233,7 @@ export const FILTERED_STATUS = {
     FILTERED_SAFE_SEARCH: 'FilteredSafeSearch',
     FILTERED_SAFE_BROWSING: 'FilteredSafeBrowsing',
     FILTERED_PARENTAL: 'FilteredParental',
-};
+} as const;
 
 export const QUERY_LOG_STATUS_FILTER = {
     ALL: {

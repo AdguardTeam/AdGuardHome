@@ -13,6 +13,11 @@ import {
     type QueryLogFilter,
 } from 'panel/helpers/constants';
 import { normalizeLogs, type NormalizedQueryLogItem } from 'panel/helpers/helpers';
+import {
+    filterLogsByStatus,
+    getFilteringReasonsByStatus,
+    type QueryStatus,
+} from 'panel/helpers/queryLog';
 import type { GetQueryLogConfigResponse } from 'panel/api/model/getQueryLogConfigResponse';
 
 type QueryLogsState = {
@@ -75,21 +80,6 @@ const isLatestLogsRequest = (id: number) => id === latestLogsRequest;
 
 // ---------- Short-poll helpers (v2 parity) ----------
 
-/** Maps frontend status filter → exact backend reason strings */
-const STATUS_TO_REASONS: Record<string, string[]> = {
-    blocked: [
-        'FilteredBlackList',
-        'FilteredSafeBrowsing',
-        'FilteredParental',
-        'FilteredBlockedService',
-    ],
-    rewritten: ['Rewrite', 'RewriteEtcHosts', 'RewriteRule', 'FilteredSafeSearch'],
-    processed: ['NotFilteredNotFound'],
-    allowed: ['NotFilteredWhiteList'],
-    error: ['NotFilteredError', 'FilteredInvalid'],
-    all: [],
-};
-
 /** Maps frontend reason filter query → exact backend reason strings */
 const REASON_FILTER_TO_REASONS: Record<string, string[]> = {
     [QUERY_LOG_REASON_FILTER.BLOCKED_BY_FILTER.QUERY]: ['FilteredBlackList'],
@@ -106,7 +96,8 @@ const getReasons = (filter?: QueryLogFilter): string[] => {
     if (reason !== 'all') {
         return REASON_FILTER_TO_REASONS[reason] ?? [];
     }
-    return STATUS_TO_REASONS[status] ?? [];
+
+    return status === 'all' ? [] : getFilteringReasonsByStatus(status as QueryStatus);
 };
 
 const fetchLogsWithParams = async (olderThan: string, filter?: QueryLogFilter) => {
@@ -121,17 +112,6 @@ const fetchLogsWithParams = async (olderThan: string, filter?: QueryLogFilter) =
     }
     const raw = await queryLog(params);
     return { logs: normalizeLogs(raw.data || []), oldest: raw.oldest || '' };
-};
-
-/** Simple stateless filter: count entries matching the status */
-const filterLogsByStatus = (
-    logs: NormalizedQueryLogItem[],
-    status: string,
-): NormalizedQueryLogItem[] => {
-    if (!status || status === 'all') return logs;
-    const reasons = STATUS_TO_REASONS[status];
-    if (!reasons || reasons.length === 0) return logs;
-    return logs.filter((log) => reasons.includes(log.reason ?? ''));
 };
 
 const shortPollQueryLogs = async (

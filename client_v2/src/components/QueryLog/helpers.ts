@@ -2,6 +2,7 @@ import { format as dateFormat, isValid } from 'date-fns';
 
 import intl from 'panel/common/intl';
 import theme from 'panel/lib/theme';
+import { getQueryStatusKey, type QueryStatusKey } from 'panel/helpers/queryLog';
 import {
     FILTERED_STATUS,
     FILTERED_STATUS_TO_COLOR_MAP,
@@ -17,15 +18,13 @@ import {
     getServiceName,
     type Filter,
 } from 'panel/helpers/helpers';
-import { ResponseEntry, WhoisInfo } from './types';
+import { WhoisInfo } from './types';
 
 const parseLogDate = (time: string): Date | null => {
     const parsedTime = new Date(time);
 
     return isValid(parsedTime) ? parsedTime : null;
 };
-
-export type QueryStatusKey = 'all' | 'allowed' | 'processed' | 'blocked' | 'rewritten' | 'error';
 
 export type QueryReasonKey =
     | 'all'
@@ -84,47 +83,6 @@ export const getQueryReasonLabel = (reasonKey: Exclude<QueryReasonKey, 'all'>): 
     }
 };
 
-export const getStatusLabel = (
-    reason: string,
-    originalResponse: ResponseEntry[],
-    isBlockedByResponse: boolean,
-): string => {
-    if (isBlockedByResponse) {
-        return intl.getMessage('blocked_by_cname_or_ip');
-    }
-
-    switch (reason) {
-        case FILTERED_STATUS.NOT_FILTERED_WHITE_LIST:
-            return intl.getMessage('allowed');
-        case FILTERED_STATUS.NOT_FILTERED_NOT_FOUND:
-            return intl.getMessage('show_processed_responses');
-        case FILTERED_STATUS.FILTERED_BLOCKED_SERVICE:
-            return intl.getMessage('blocked_service');
-        case FILTERED_STATUS.FILTERED_SAFE_SEARCH:
-            return intl.getMessage('safe_search');
-        case FILTERED_STATUS.FILTERED_BLACK_LIST:
-            return intl.getMessage('blocked');
-        case FILTERED_STATUS.REWRITE:
-        case FILTERED_STATUS.REWRITE_HOSTS:
-        case FILTERED_STATUS.REWRITE_RULE:
-            return intl.getMessage('rewritten');
-        case FILTERED_STATUS.FILTERED_SAFE_BROWSING:
-            return intl.getMessage('blocked_threats');
-        case FILTERED_STATUS.FILTERED_PARENTAL:
-            return intl.getMessage('blocked_adult_websites');
-        case FILTERED_STATUS.NOT_FILTERED_ERROR:
-            return intl.getMessage('error');
-        case FILTERED_STATUS.FILTERED_INVALID:
-            return intl.getMessage('invalid');
-        default:
-            if (originalResponse && originalResponse.length > 0) {
-                return intl.getMessage('rewritten');
-            }
-
-            return intl.getMessage('show_processed_responses');
-    }
-};
-
 const STATUS_COLOR_TO_CLASS: Record<string, string> = {
     [QUERY_STATUS_COLORS.RED]: theme.status.statusRed,
     [QUERY_STATUS_COLORS.GREEN]: theme.status.statusGreen,
@@ -149,7 +107,7 @@ export const getStatusClassName = (reason?: string): string =>
     ] || '';
 
 export const isBlockedReason = (reason?: string): boolean =>
-    !!reason && reason.startsWith('Filtered') && reason !== 'FilteredSafeSearch';
+    getQueryStatusKey(reason) === 'blocked';
 
 export const getProtocolName = (clientProto: string): string => {
     const key = SCHEME_TO_PROTOCOL_MAP[clientProto as keyof typeof SCHEME_TO_PROTOCOL_MAP];
@@ -195,33 +153,6 @@ type ResponseDetailsParams = {
     serviceName?: string;
     services?: { id: string; name: string }[];
     whitelistFilters: Filter[];
-};
-
-// The status comes from the reason alone: a CNAME/IP block keeps
-// `FilteredBlackList` and only adds the original answer, so an
-// `original_answer` must not turn a blocked row into a rewritten one.
-export const getQueryStatusKey = (reason?: string): Exclude<QueryStatusKey, 'all'> => {
-    switch (reason) {
-        case FILTERED_STATUS.NOT_FILTERED_WHITE_LIST:
-            return 'allowed';
-        case FILTERED_STATUS.REWRITE:
-        case FILTERED_STATUS.REWRITE_HOSTS:
-        case FILTERED_STATUS.REWRITE_RULE:
-        case FILTERED_STATUS.FILTERED_SAFE_SEARCH:
-            return 'rewritten';
-        case FILTERED_STATUS.NOT_FILTERED_NOT_FOUND:
-            return 'processed';
-        case FILTERED_STATUS.NOT_FILTERED_ERROR:
-        case FILTERED_STATUS.FILTERED_INVALID:
-            return 'error';
-        case FILTERED_STATUS.FILTERED_BLACK_LIST:
-        case FILTERED_STATUS.FILTERED_BLOCKED_SERVICE:
-        case FILTERED_STATUS.FILTERED_SAFE_BROWSING:
-        case FILTERED_STATUS.FILTERED_PARENTAL:
-            return 'blocked';
-        default:
-            return reason && reason.startsWith('Filtered') ? 'blocked' : 'processed';
-    }
 };
 
 export const getQueryReasonKey = (
@@ -283,17 +214,6 @@ export const getQueryReasonDetails = ({
         default:
             return '';
     }
-};
-
-export const filterLogsByStatus = <T extends { reason?: string }>(
-    logs: T[],
-    status: QueryStatusKey | string,
-): T[] => {
-    if (status === 'all') {
-        return logs;
-    }
-
-    return logs.filter((log) => getQueryStatusKey(log.reason ?? '') === status);
 };
 
 export const hasPersistentClient = (

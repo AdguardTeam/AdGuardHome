@@ -17,12 +17,12 @@ import {
     getQueryReasonLabel,
     getQueryReasonKey,
     getQueryStatusLabel,
-    getQueryStatusKey,
     getStatusClassName,
     getProtocolName,
     formatLogTimeDetailed,
     formatLogDate,
 } from '../../helpers';
+import { getQueryStatusKey } from 'panel/helpers/queryLog';
 import type { NormalizedQueryLogItem } from 'panel/helpers/helpers';
 import { Service } from '../../types';
 import type { RewriteEntry } from 'panel/api/model/rewriteEntry';
