@@ -290,7 +290,8 @@
       - 'Build'
       - 'DeployToStaticStorage'
     'permissions':
-      'contents': 'read'
+      # Accordingly, the workflow requires write access.
+      'contents': 'write'
       # Octopass OIDC for the cross-repo token.
       'id-token': 'write'
     'uses': 'AdGuardSoftwareLimited/actions/.github/workflows/create-gh-release.yml@master'
