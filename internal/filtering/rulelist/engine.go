@@ -171,11 +171,14 @@ func (e *Engine) loadFromCache(
 ) (ok bool, err error) {
 	defer func() { err = errors.Annotate(err, "loading engine %q from cache: %w", e.name) }()
 
+	var hasEnabled bool
 	ruleLists := make([]filterlist.Interface, 0, len(e.filters))
 	for _, f := range e.filters {
 		if !f.enabled {
 			continue
 		}
+
+		hasEnabled = true
 
 		loaded, lErr := f.loadFromCache(parseBuf, cacheDir)
 		if lErr != nil {
@@ -192,6 +195,12 @@ func (e *Engine) loadFromCache(
 
 			ruleLists = append(ruleLists, f.ruleList)
 		}
+	}
+
+	// An engine with no enabled filters has nothing to load, so it is
+	// considered loaded from the cache.
+	if !hasEnabled {
+		ok = true
 	}
 
 	storage, err := filterlist.NewRuleStorage(ruleLists)

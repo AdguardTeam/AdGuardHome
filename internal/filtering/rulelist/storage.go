@@ -27,7 +27,8 @@ type Storage struct {
 	maxSize  datasize.ByteSize
 
 	// loaded is true if the rule lists have been loaded from the cache, so that
-	// the initial network refresh can be skipped.
+	// the initial network refresh can be skipped.  An engine with no enabled
+	// filters counts as loaded.
 	loaded bool
 }
 
