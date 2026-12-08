@@ -25,6 +25,7 @@ import (
 	"time"
 
 	"github.com/AdguardTeam/AdGuardHome/internal/agh"
+	"github.com/AdguardTeam/AdGuardHome/internal/aghhttp"
 	"github.com/AdguardTeam/AdGuardHome/internal/aghnet"
 	"github.com/AdguardTeam/AdGuardHome/internal/aghos"
 	"github.com/AdguardTeam/AdGuardHome/internal/aghtest"
@@ -168,10 +169,12 @@ func newTestDNSFilter(
 		URL:     rulesPath,
 	}}
 	conf.MaxHTTPSize = cmp.Or(conf.MaxHTTPSize, rulelist.DefaultMaxRuleListSize)
+	conf.HTTPReg = cmp.Or[aghhttp.Registrar](conf.HTTPReg, aghhttp.EmptyRegistrar{})
 
 	f, err := filtering.New(conf, nil)
 	require.NoError(tb, err)
 
+	f.Start()
 	tb.Cleanup(f.Close)
 
 	return f
@@ -203,6 +206,7 @@ func createTestServer(
 	filterConf.DataDir = cmp.Or(filterConf.DataDir, dir)
 	filterConf.Filters = []filtering.FilterYAML{{ID: testFilterID, Enabled: true, URL: rulesPath}}
 	filterConf.MaxHTTPSize = cmp.Or(filterConf.MaxHTTPSize, rulelist.DefaultMaxRuleListSize)
+	filterConf.HTTPReg = cmp.Or[aghhttp.Registrar](filterConf.HTTPReg, aghhttp.EmptyRegistrar{})
 
 	filterConf.BlockedServices = cmp.Or(filterConf.BlockedServices, emptyFilteringBlockedServices())
 
@@ -214,6 +218,7 @@ func createTestServer(
 	require.NoError(tb, err)
 	tb.Cleanup(f.Close)
 
+	f.Start()
 	f.SetEnabled(true)
 
 	dhcp := &testDHCP{

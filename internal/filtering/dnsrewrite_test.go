@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/AdguardTeam/AdGuardHome/internal/aghhttp"
 	"github.com/AdguardTeam/AdGuardHome/internal/filtering"
 	"github.com/AdguardTeam/AdGuardHome/internal/filtering/rulelist"
 	"github.com/AdguardTeam/golibs/netutil"
@@ -73,6 +74,7 @@ func TestDNSFilter_CheckHostRules_dnsrewrite(t *testing.T) {
 			URL:     rulesPath,
 		}},
 		MaxHTTPSize:           rulelist.DefaultMaxRuleListSize,
+		HTTPReg:               aghhttp.EmptyRegistrar{},
 		SafeBrowsingCacheSize: 10000,
 		ParentalCacheSize:     10000,
 		SafeSearchCacheSize:   1000,
@@ -81,6 +83,9 @@ func TestDNSFilter_CheckHostRules_dnsrewrite(t *testing.T) {
 
 	f, err := filtering.New(conf, nil)
 	require.NoError(t, err)
+
+	f.Start()
+	t.Cleanup(f.Close)
 
 	setts := &filtering.Settings{
 		FilteringEnabled: true,
