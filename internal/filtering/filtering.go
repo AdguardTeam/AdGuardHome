@@ -266,7 +266,7 @@ type DNSFilter struct {
 	// bufPool is a pool of buffers used for filtering-rule list parsing.
 	bufPool *syncutil.Pool[[]byte]
 
-	// TODO(d.kolyshev): !! Remove legacy filtering engines.
+	// TODO(d.kolyshev):  Remove legacy filtering engines.
 	rulesStorage    *filterlist.RuleStorage
 	filteringEngine *urlfilter.DNSEngine
 
@@ -274,10 +274,11 @@ type DNSFilter struct {
 	filteringEngineAllow *urlfilter.DNSEngine
 
 	// storage is the rule-list storage built from the filters.
-	storage *rulelist.Storage
+	storage rulelist.Storage
 
 	// storageWorker is the rule-list storage update worker, if it has been
-	// started.
+	// started.  It is set to nil by Close after being shut down, since its
+	// Shutdown method must not be called more than once.
 	storageWorker *service.RefreshWorker
 
 	safeSearch SafeSearch
@@ -423,6 +424,9 @@ func (d *DNSFilter) Close() {
 			d.logger.ErrorContext(ctx, "shutting down storage worker", slogutil.KeyError, err)
 		}
 
+		// Set to nil so that a repeated Close does not call Shutdown again,
+		// since [service.RefreshWorker.Shutdown] must not be called more than
+		// once.
 		d.storageWorker = nil
 	}
 
@@ -431,8 +435,6 @@ func (d *DNSFilter) Close() {
 		if err != nil {
 			d.logger.ErrorContext(ctx, "closing rule-list storage", slogutil.KeyError, err)
 		}
-
-		d.storage = nil
 	}
 }
 
@@ -1101,10 +1103,8 @@ func New(c *Config, blockFilters []Filter) (d *DNSFilter, err error) {
 
 // initFilteringStorage returns new ready-to-use rule-list storage built from
 // the filters.
-//
-// TODO(d.kolyshev): !! Accept [rulelist.Storage] to in [filtering.Config].
-func (d *DNSFilter) initFilteringStorage(ctx context.Context) (s *rulelist.Storage, err error) {
-	storage, err := rulelist.NewStorage(&rulelist.StorageConfig{
+func (d *DNSFilter) initFilteringStorage(ctx context.Context) (s rulelist.Storage, err error) {
+	storage, err := rulelist.NewStorage(&rulelist.DefaultStorageConfig{
 		Logger:              d.logger,
 		HTTPClient:          d.conf.HTTPClient,
 		CacheDir:            filepath.Join(d.conf.DataDir, filterDir),
@@ -1159,9 +1159,11 @@ func (d *DNSFilter) Start() {
 
 	d.RegisterFilteringHandlers()
 
-	go d.updatesLoop(context.TODO())
+	ctx := context.TODO()
 
-	d.startStorageUpdateWorker(context.TODO())
+	go d.updatesLoop(ctx)
+
+	d.startStorageUpdateWorker(ctx)
 }
 
 // startStorageUpdateWorker starts a background worker that periodically updates

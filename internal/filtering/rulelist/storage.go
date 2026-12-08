@@ -3,21 +3,64 @@ package rulelist
 import (
 	"context"
 	"fmt"
+	"io"
 	"log/slog"
 	"net/http"
+	"os"
+	"strconv"
 	"sync"
 
 	"github.com/AdguardTeam/golibs/errors"
+	"github.com/AdguardTeam/golibs/service"
 	"github.com/AdguardTeam/urlfilter"
 	"github.com/c2h5oh/datasize"
 )
 
-// Storage contains the main filtering engines, including the allowlist, the
-// blocklist, and the user's custom filtering rules.
-type Storage struct {
-	// refreshMu makes sure that only one update takes place at a time.  It also
-	// protects closed.
-	refreshMu *sync.Mutex
+// Storage is a rule-list storage that contains the main filtering engines,
+// including the allowlist, the blocklist, and the user's custom filtering
+// rules.
+type Storage interface {
+	// Refresher updates the stored data.  It must be safe for concurrent use.
+	service.Refresher
+
+	// Closer closes the storage.  It must be safe for concurrent use.
+	io.Closer
+
+	// LoadFromCache loads the rule lists from their cache files and updates the
+	// engines.  It returns [ErrClosed] if the storage has already been closed.
+	// It must be safe for concurrent use.
+	LoadFromCache(ctx context.Context) (err error)
+}
+
+// type check
+var _ Storage = EmptyStorage{}
+
+// EmptyStorage is a no-op implementation of the [Storage] interface.
+type EmptyStorage struct{}
+
+// Refresh implements the [Storage] interface for EmptyStorage.  It always
+// returns nil.
+func (EmptyStorage) Refresh(_ context.Context) (err error) {
+	return nil
+}
+
+// Close implements the [Storage] interface for EmptyStorage.  It always returns
+// nil.
+func (EmptyStorage) Close() (err error) {
+	return nil
+}
+
+// LoadFromCache implements the [Storage] interface for EmptyStorage.  It always
+// returns nil.
+func (EmptyStorage) LoadFromCache(ctx context.Context) (err error) {
+	return nil
+}
+
+// DefaultStorage is the default rule-list storage.
+type DefaultStorage struct {
+	// lifecycleMu protects closed and prevents concurrent refresh, load from
+	// cache, and close operations.
+	lifecycleMu *sync.Mutex
 
 	allow    *Engine
 	block    *Engine
@@ -27,12 +70,12 @@ type Storage struct {
 	parseBuf []byte
 	maxSize  datasize.ByteSize
 
-	// closed is true if s has been closed.  It is protected by refreshMu.
+	// closed is true if s has been closed.
 	closed bool
 }
 
-// StorageConfig is the configuration for the filtering-engine storage.
-type StorageConfig struct {
+// DefaultStorageConfig is the configuration for DefaultStorage.
+type DefaultStorageConfig struct {
 	// Logger is used to log the operation of the storage.  It must not be nil.
 	Logger *slog.Logger
 
@@ -63,9 +106,10 @@ type StorageConfig struct {
 	MaxRuleListTextSize datasize.ByteSize
 }
 
-// NewStorage creates a new filtering-engine storage.  The engines are not
-// refreshed, so a refresh should be performed before use.
-func NewStorage(c *StorageConfig) (s *Storage, err error) {
+// NewDefaultStorage creates a new filtering-engine storage.  The engines are
+// not refreshed, so a refresh should be performed before use.  c must not be
+// nil.
+func NewDefaultStorage(c *DefaultStorageConfig) (s *DefaultStorage, err error) {
 	custom, err := NewTextEngine(&TextEngineConfig{
 		Name:  EngineNameCustom,
 		Rules: c.CustomRules,
@@ -75,8 +119,8 @@ func NewStorage(c *StorageConfig) (s *Storage, err error) {
 		return nil, fmt.Errorf("creating custom engine: %w", err)
 	}
 
-	return &Storage{
-		refreshMu: &sync.Mutex{},
+	return &DefaultStorage{
+		lifecycleMu: &sync.Mutex{},
 		allow: NewEngine(&EngineConfig{
 			Logger:  c.Logger.With("engine", EngineNameAllow),
 			Name:    EngineNameAllow,
@@ -93,6 +137,87 @@ func NewStorage(c *StorageConfig) (s *Storage, err error) {
 		parseBuf: make([]byte, DefaultRuleBufSize),
 		maxSize:  c.MaxRuleListTextSize,
 	}, nil
+}
+
+// type check
+var _ Storage = (*DefaultStorage)(nil)
+
+// enabledWithEnv returns true if the new rule-list storage is enabled via the
+// environment variable.
+//
+// TODO(d.kolyshev):  Remove this when AGH-573 is finished.
+func enabledWithEnv() (ok bool) {
+	const storageEnvVar = "ADGUARD_HOME_RULELIST_STORAGE"
+
+	ok, _ = strconv.ParseBool(os.Getenv(storageEnvVar))
+
+	return ok
+}
+
+// NewStorage returns a new rule-list storage.  If the new storage is disabled
+// by the environment feature flag, it returns an [EmptyStorage].  Otherwise, it
+// returns a [DefaultStorage].  c must not be nil.
+func NewStorage(c *DefaultStorageConfig) (s Storage, err error) {
+	if !enabledWithEnv() {
+		return EmptyStorage{}, nil
+	}
+
+	return NewDefaultStorage(c)
+}
+
+// Close implements the [Storage] interface for *DefaultStorage.  It returns
+// [ErrClosed] if s has already been closed.
+func (s *DefaultStorage) Close() (err error) {
+	s.lifecycleMu.Lock()
+	defer s.lifecycleMu.Unlock()
+
+	if s.closed {
+		return ErrClosed
+	}
+
+	s.closed = true
+
+	// Don't wrap the errors since they are informative enough as is.
+	return errors.Join(
+		s.allow.Close(),
+		s.block.Close(),
+	)
+}
+
+// Refresh implements the [Storage] interface for *DefaultStorage.  It returns
+// [ErrClosed] if s has already been closed.
+//
+// TODO(a.garipov): Refresh allow and block separately?
+func (s *DefaultStorage) Refresh(ctx context.Context) (err error) {
+	s.lifecycleMu.Lock()
+	defer s.lifecycleMu.Unlock()
+
+	if s.closed {
+		return ErrClosed
+	}
+
+	// Don't wrap the errors since they are informative enough as is.
+	return errors.Join(
+		s.allow.Refresh(ctx, s.parseBuf, s.httpCli, s.cacheDir, s.maxSize),
+		s.block.Refresh(ctx, s.parseBuf, s.httpCli, s.cacheDir, s.maxSize),
+	)
+}
+
+// LoadFromCache implements the [Storage] interface for *DefaultStorage.
+// Returns true if at least one rule list has been loaded.
+func (s *DefaultStorage) LoadFromCache(ctx context.Context) (ok bool, err error) {
+	s.lifecycleMu.Lock()
+	defer s.lifecycleMu.Unlock()
+
+	if s.closed {
+		return false, ErrClosed
+	}
+
+	aOk, aErr := s.allow.loadFromCache(ctx, s.parseBuf, s.cacheDir)
+	bOk, bErr := s.block.loadFromCache(ctx, s.parseBuf, s.cacheDir)
+
+	// Don't wrap the errors since they are informative enough as is.
+	return aOk || bOk, errors.Join(aErr, bErr)
 }
 
 // FilterAllow returns the result of filtering req using the allowlist.  The
@@ -132,58 +257,4 @@ func (s *Storage) FilterRequest(
 	blockRes.NetworkRules = append(customRewrites, blockRes.NetworkRules...)
 
 	return blockRes, blockMatched
-}
-
-// Close closes the underlying rule-list engines.
-func (s *Storage) Close() (err error) {
-	s.refreshMu.Lock()
-	defer s.refreshMu.Unlock()
-
-	if s.closed {
-		return nil
-	}
-	s.closed = true
-
-	// Don't wrap the errors since they are informative enough as is.
-	return errors.Join(
-		s.allow.Close(),
-		s.block.Close(),
-	)
-}
-
-// Refresh updates all engines in s.
-//
-// TODO(a.garipov): Refresh allow and block separately?
-func (s *Storage) Refresh(ctx context.Context) (err error) {
-	s.refreshMu.Lock()
-	defer s.refreshMu.Unlock()
-
-	if s.closed {
-		// The storage has already been closed, so there is nothing to update.
-		return nil
-	}
-
-	// Don't wrap the errors since they are informative enough as is.
-	return errors.Join(
-		s.allow.Refresh(ctx, s.parseBuf, s.httpCli, s.cacheDir, s.maxSize),
-		s.block.Refresh(ctx, s.parseBuf, s.httpCli, s.cacheDir, s.maxSize),
-	)
-}
-
-// LoadFromCache loads the rule lists from their cache files and updates the
-// engines.  returns true if at least one rule list has been loaded.
-func (s *Storage) LoadFromCache(ctx context.Context) (ok bool, err error) {
-	s.refreshMu.Lock()
-	defer s.refreshMu.Unlock()
-
-	if s.closed {
-		// The storage has already been closed, so there is nothing to load.
-		return false, nil
-	}
-
-	aOk, aErr := s.allow.loadFromCache(ctx, s.parseBuf, s.cacheDir)
-	bOk, bErr := s.block.loadFromCache(ctx, s.parseBuf, s.cacheDir)
-
-	// Don't wrap the errors since they are informative enough as is.
-	return aOk || bOk, errors.Join(aErr, bErr)
 }
