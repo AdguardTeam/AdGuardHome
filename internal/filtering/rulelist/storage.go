@@ -6,6 +6,8 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"os"
+	"strconv"
 	"sync"
 
 	"github.com/AdguardTeam/golibs/errors"
@@ -138,6 +140,29 @@ func NewDefaultStorage(c *DefaultStorageConfig) (s *DefaultStorage, err error) {
 
 // type check
 var _ Storage = (*DefaultStorage)(nil)
+
+// enabledWithEnv returns true if the new rule-list storage is enabled via the
+// environment variable.
+//
+// TODO(d.kolyshev):  Remove this when AGH-573 is finished.
+func enabledWithEnv() (ok bool) {
+	const storageEnvVar = "ADGUARD_HOME_RULELIST_STORAGE"
+
+	ok, _ = strconv.ParseBool(os.Getenv(storageEnvVar))
+
+	return ok
+}
+
+// NewStorage returns a new rule-list storage.  If the new storage is disabled
+// by the environment feature flag, it returns an [EmptyStorage].  Otherwise, it
+// returns a [DefaultStorage].  c must not be nil.
+func NewStorage(c *DefaultStorageConfig) (s Storage, err error) {
+	if !enabledWithEnv() {
+		return EmptyStorage{}, nil
+	}
+
+	return NewDefaultStorage(c)
+}
 
 // Close implements the [Storage] interface for *DefaultStorage.  It returns
 // [ErrClosed] if s has already been closed.

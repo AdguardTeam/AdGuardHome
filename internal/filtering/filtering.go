@@ -1107,7 +1107,7 @@ func New(c *Config, blockFilters []Filter) (d *DNSFilter, err error) {
 // initFilteringStorage returns new ready-to-use rule-list storage built from
 // the filters.
 func (d *DNSFilter) initFilteringStorage(ctx context.Context) (s rulelist.Storage, err error) {
-	storage, err := rulelist.NewDefaultStorage(&rulelist.DefaultStorageConfig{
+	storage, err := rulelist.NewStorage(&rulelist.DefaultStorageConfig{
 		Logger:              d.logger,
 		HTTPClient:          d.conf.HTTPClient,
 		CacheDir:            filepath.Join(d.conf.DataDir, filterDir),
