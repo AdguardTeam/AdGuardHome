@@ -29,7 +29,17 @@ type Storage interface {
 	// LoadFromCache loads the rule lists from their cache files and updates the
 	// engines.  It returns [ErrClosed] if the storage has already been closed.
 	// It must be safe for concurrent use.
-	LoadFromCache(ctx context.Context) (err error)
+	LoadFromCache(ctx context.Context) (ok bool, err error)
+
+	// FilterAllow returns the result of filtering req using the allowlist.  The
+	// allowlist is treated as a whole as allowing the request, regardless of
+	// whether the matched rule itself is an exception rule.  req must not be
+	// nil.
+	FilterAllow(req *urlfilter.DNSRequest) (res *urlfilter.DNSResult, matched bool)
+
+	// FilterRequest returns the result of filtering req using the custom rules
+	// and the blocklist.  req must not be nil.
+	FilterRequest(req *urlfilter.DNSRequest) (res *urlfilter.DNSResult, matched bool)
 }
 
 // type check
@@ -51,9 +61,21 @@ func (EmptyStorage) Close() (err error) {
 }
 
 // LoadFromCache implements the [Storage] interface for EmptyStorage.  It always
-// returns nil.
-func (EmptyStorage) LoadFromCache(ctx context.Context) (err error) {
-	return nil
+// returns true and nil.
+func (EmptyStorage) LoadFromCache(_ context.Context) (ok bool, err error) {
+	return true, nil
+}
+
+// FilterAllow implements the [Storage] interface for EmptyStorage.  It always
+// returns nil and false.
+func (EmptyStorage) FilterAllow(_ *urlfilter.DNSRequest) (res *urlfilter.DNSResult, matched bool) {
+	return nil, false
+}
+
+// FilterRequest implements the [Storage] interface for EmptyStorage.  It always
+// returns nil and false.
+func (EmptyStorage) FilterRequest(_ *urlfilter.DNSRequest) (res *urlfilter.DNSResult, matched bool) {
+	return nil, false
 }
 
 // DefaultStorage is the default rule-list storage.
@@ -220,18 +242,15 @@ func (s *DefaultStorage) LoadFromCache(ctx context.Context) (ok bool, err error)
 	return aOk || bOk, errors.Join(aErr, bErr)
 }
 
-// FilterAllow returns the result of filtering req using the allowlist.  The
-// allowlist is treated as a whole as allowing the request, regardless of
-// whether the matched rule itself is an exception rule.  req must not be nil.
-func (s *Storage) FilterAllow(
+// FilterAllow implements the [Storage] interface for *DefaultStorage.
+func (s *DefaultStorage) FilterAllow(
 	req *urlfilter.DNSRequest,
 ) (res *urlfilter.DNSResult, matched bool) {
 	return s.allow.FilterRequest(req)
 }
 
-// FilterRequest returns the result of filtering req using the custom rules and
-// the blocklist.  req must not be nil.
-func (s *Storage) FilterRequest(
+// FilterRequest implements the [Storage] interface for *DefaultStorage.
+func (s *DefaultStorage) FilterRequest(
 	req *urlfilter.DNSRequest,
 ) (res *urlfilter.DNSResult, matched bool) {
 	customRes, customMatched := s.custom.FilterRequest(req)

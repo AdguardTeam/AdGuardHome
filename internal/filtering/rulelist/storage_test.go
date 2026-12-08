@@ -76,7 +76,7 @@ func TestStorage_FilterRequest_customRewrite(t *testing.T) {
 	t.Run("no_block", func(t *testing.T) {
 		t.Parallel()
 
-		strg, err := rulelist.NewStorage(&rulelist.StorageConfig{
+		strg, err := rulelist.NewStorage(&rulelist.DefaultStorageConfig{
 			Logger:              testLogger,
 			HTTPClient:          httpClient,
 			CacheDir:            t.TempDir(),
@@ -108,7 +108,7 @@ func TestStorage_FilterRequest_customRewrite(t *testing.T) {
 		blockURL, _ := newFilterLocations(t, cacheDir, blockRuleText+"\n", "")
 		blockFlt := newFilter(t, blockURL, "Block")
 
-		strg, err := rulelist.NewStorage(&rulelist.StorageConfig{
+		strg, err := rulelist.NewStorage(&rulelist.DefaultStorageConfig{
 			Logger:              testLogger,
 			HTTPClient:          httpClient,
 			CacheDir:            cacheDir,
