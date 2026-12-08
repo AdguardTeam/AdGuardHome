@@ -1119,9 +1119,9 @@ func (d *DNSFilter) initFilteringStorage(ctx context.Context) (s rulelist.Storag
 
 	ok, err := storage.LoadFromCache(ctx)
 	if err != nil {
+		// Loading from the cache is best-effort, so the storage is still
+		// returned, and the rule lists are refreshed later.
 		d.logger.ErrorContext(ctx, "loading rule-list storage from cache", slogutil.KeyError, err)
-
-		return nil, err
 	}
 
 	// Populate the storage from the network only when it has not been loaded
