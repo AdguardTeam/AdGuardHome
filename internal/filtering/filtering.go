@@ -275,7 +275,7 @@ type DNSFilter struct {
 	// storage is the rule-list storage built from the filters.
 	//
 	// TODO(d.kolyshev):  Use it for matching, remove legacy engines above.
-	storage *rulelist.Storage
+	storage rulelist.Storage
 
 	// storageWorker is the rule-list storage update worker, if it has been
 	// started.  It is set to nil by Close after being shut down, since its
@@ -1106,8 +1106,8 @@ func New(c *Config, blockFilters []Filter) (d *DNSFilter, err error) {
 
 // initFilteringStorage returns new ready-to-use rule-list storage built from
 // the filters.
-func (d *DNSFilter) initFilteringStorage(ctx context.Context) (s *rulelist.Storage, err error) {
-	storage, err := rulelist.NewStorage(&rulelist.StorageConfig{
+func (d *DNSFilter) initFilteringStorage(ctx context.Context) (s rulelist.Storage, err error) {
+	storage, err := rulelist.NewDefaultStorage(&rulelist.DefaultStorageConfig{
 		Logger:              d.logger,
 		HTTPClient:          d.conf.HTTPClient,
 		CacheDir:            filepath.Join(d.conf.DataDir, filterDir),

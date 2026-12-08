@@ -3,17 +3,34 @@ package rulelist
 import (
 	"context"
 	"fmt"
+	"io"
 	"log/slog"
 	"net/http"
 	"sync"
 
 	"github.com/AdguardTeam/golibs/errors"
+	"github.com/AdguardTeam/golibs/service"
 	"github.com/c2h5oh/datasize"
 )
 
-// Storage contains the main filtering engines, including the allowlist, the
-// blocklist, and the user's custom filtering rules.
-type Storage struct {
+// Storage is a rule-list storage that contains the main filtering engines,
+// including the allowlist, the blocklist, and the user's custom filtering
+// rules.
+type Storage interface {
+	// Refresher updates the stored data.  It must be safe for concurrent use.
+	service.Refresher
+
+	// Closer closes the storage.  It must be safe for concurrent use.
+	io.Closer
+
+	// LoadFromCache loads the rule lists from their cache files and updates the
+	// engines.  It returns [ErrClosed] if the storage has already been closed.
+	// It must be safe for concurrent use.
+	LoadFromCache(ctx context.Context) (err error)
+}
+
+// DefaultStorage is the default rule-list storage.
+type DefaultStorage struct {
 	// lifecycleMu protects closed and prevents concurrent refresh, load from
 	// cache, and close operations.
 	lifecycleMu *sync.Mutex
@@ -30,8 +47,8 @@ type Storage struct {
 	closed bool
 }
 
-// StorageConfig is the configuration for the filtering-engine storage.
-type StorageConfig struct {
+// DefaultStorageConfig is the configuration for DefaultStorage.
+type DefaultStorageConfig struct {
 	// Logger is used to log the operation of the storage.  It must not be nil.
 	Logger *slog.Logger
 
@@ -62,9 +79,10 @@ type StorageConfig struct {
 	MaxRuleListTextSize datasize.ByteSize
 }
 
-// NewStorage creates a new filtering-engine storage.  The engines are not
-// refreshed, so a refresh should be performed before use.
-func NewStorage(c *StorageConfig) (s *Storage, err error) {
+// NewDefaultStorage creates a new filtering-engine storage.  The engines are
+// not refreshed, so a refresh should be performed before use.  c must not be
+// nil.
+func NewDefaultStorage(c *DefaultStorageConfig) (s *DefaultStorage, err error) {
 	custom, err := NewTextEngine(&TextEngineConfig{
 		Name:  EngineNameCustom,
 		Rules: c.CustomRules,
@@ -74,7 +92,7 @@ func NewStorage(c *StorageConfig) (s *Storage, err error) {
 		return nil, fmt.Errorf("creating custom engine: %w", err)
 	}
 
-	return &Storage{
+	return &DefaultStorage{
 		lifecycleMu: &sync.Mutex{},
 		allow: NewEngine(&EngineConfig{
 			Logger:  c.Logger.With("engine", EngineNameAllow),
@@ -94,8 +112,12 @@ func NewStorage(c *StorageConfig) (s *Storage, err error) {
 	}, nil
 }
 
-// Close closes the underlying rule-list engines.
-func (s *Storage) Close() (err error) {
+// type check
+var _ Storage = (*DefaultStorage)(nil)
+
+// Close implements the [Storage] interface for *DefaultStorage.  It returns
+// [ErrClosed] if s has already been closed.
+func (s *DefaultStorage) Close() (err error) {
 	s.lifecycleMu.Lock()
 	defer s.lifecycleMu.Unlock()
 
@@ -112,10 +134,11 @@ func (s *Storage) Close() (err error) {
 	)
 }
 
-// Refresh updates all engines in s.
+// Refresh implements the [Storage] interface for *DefaultStorage.  It returns
+// [ErrClosed] if s has already been closed.
 //
 // TODO(a.garipov): Refresh allow and block separately?
-func (s *Storage) Refresh(ctx context.Context) (err error) {
+func (s *DefaultStorage) Refresh(ctx context.Context) (err error) {
 	s.lifecycleMu.Lock()
 	defer s.lifecycleMu.Unlock()
 
@@ -130,9 +153,8 @@ func (s *Storage) Refresh(ctx context.Context) (err error) {
 	)
 }
 
-// LoadFromCache loads the rule lists from their cache files and updates the
-// engines.
-func (s *Storage) LoadFromCache(ctx context.Context) (err error) {
+// LoadFromCache implements the [Storage] interface for *DefaultStorage.
+func (s *DefaultStorage) LoadFromCache(ctx context.Context) (err error) {
 	s.lifecycleMu.Lock()
 	defer s.lifecycleMu.Unlock()
 
