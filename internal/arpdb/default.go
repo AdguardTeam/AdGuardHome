@@ -60,7 +60,11 @@ func (d *Default) Refresh(ctx context.Context) (err error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 
-	d.neighbors = t.Neighbors
+	if t == nil {
+		d.neighbors = nil
+	} else {
+		d.neighbors = t.Neighbors
+	}
 
 	return nil
 }

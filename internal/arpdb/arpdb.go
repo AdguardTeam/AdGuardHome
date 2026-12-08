@@ -24,10 +24,10 @@ type Empty struct{}
 // type check
 var _ Interface = Empty{}
 
-// Refresh implements the [Interface] interface for EmptyARPContainer.  It does
-// nothing and always returns nil error.
+// Refresh implements the [Interface] for Empty.  It does nothing and returns
+// nil.
 func (Empty) Refresh(_ context.Context) (err error) { return nil }
 
-// Neighbors implements the [Interface] interface for EmptyARPContainer.  It
-// always returns nil.
+// Neighbors implements the [Interface] for Empty.  It does nothing and returns
+// nil.
 func (Empty) Neighbors() (ns []*arp.Neighbor) { return nil }
