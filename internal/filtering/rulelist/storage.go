@@ -14,9 +14,9 @@ import (
 // Storage contains the main filtering engines, including the allowlist, the
 // blocklist, and the user's custom filtering rules.
 type Storage struct {
-	// refreshMu makes sure that only one update takes place at a time.  It also
-	// protects closed.
-	refreshMu *sync.Mutex
+	// lifecycleMu protects closed and prevents concurrent refresh, load from
+	// cache, and close operations.
+	lifecycleMu *sync.Mutex
 
 	allow    *Engine
 	block    *Engine
@@ -26,7 +26,7 @@ type Storage struct {
 	parseBuf []byte
 	maxSize  datasize.ByteSize
 
-	// closed is true if s has been closed.  It is protected by refreshMu.
+	// closed is true if s has been closed.
 	closed bool
 }
 
@@ -75,7 +75,7 @@ func NewStorage(c *StorageConfig) (s *Storage, err error) {
 	}
 
 	return &Storage{
-		refreshMu: &sync.Mutex{},
+		lifecycleMu: &sync.Mutex{},
 		allow: NewEngine(&EngineConfig{
 			Logger:  c.Logger.With("engine", EngineNameAllow),
 			Name:    EngineNameAllow,
@@ -96,12 +96,13 @@ func NewStorage(c *StorageConfig) (s *Storage, err error) {
 
 // Close closes the underlying rule-list engines.
 func (s *Storage) Close() (err error) {
-	s.refreshMu.Lock()
-	defer s.refreshMu.Unlock()
+	s.lifecycleMu.Lock()
+	defer s.lifecycleMu.Unlock()
 
 	if s.closed {
 		return nil
 	}
+
 	s.closed = true
 
 	// Don't wrap the errors since they are informative enough as is.
@@ -115,8 +116,8 @@ func (s *Storage) Close() (err error) {
 //
 // TODO(a.garipov): Refresh allow and block separately?
 func (s *Storage) Refresh(ctx context.Context) (err error) {
-	s.refreshMu.Lock()
-	defer s.refreshMu.Unlock()
+	s.lifecycleMu.Lock()
+	defer s.lifecycleMu.Unlock()
 
 	if s.closed {
 		// The storage has already been closed, so there is nothing to update.
@@ -133,8 +134,8 @@ func (s *Storage) Refresh(ctx context.Context) (err error) {
 // LoadFromCache loads the rule lists from their cache files and updates the
 // engines.
 func (s *Storage) LoadFromCache(ctx context.Context) (err error) {
-	s.refreshMu.Lock()
-	defer s.refreshMu.Unlock()
+	s.lifecycleMu.Lock()
+	defer s.lifecycleMu.Unlock()
 
 	if s.closed {
 		// The storage has already been closed, so there is nothing to load.

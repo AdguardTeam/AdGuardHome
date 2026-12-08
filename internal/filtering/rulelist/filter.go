@@ -146,6 +146,7 @@ func (f *Filter) Refresh(
 
 // cachePath returns the path of the cache file for this rule-list filter.
 func (f *Filter) cachePath(cacheDir string) (p string) {
+	// TODO(d.kolyshev):  Consider saving the result of + ".txt".
 	return filepath.Join(cacheDir, f.uid.String()+".txt")
 }
 

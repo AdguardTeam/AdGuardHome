@@ -158,19 +158,20 @@ func (e *Engine) Refresh(
 func (e *Engine) loadFromCache(ctx context.Context, parseBuf []byte, cacheDir string) (err error) {
 	defer func() { err = errors.Annotate(err, "loading engine %q from cache: %w", e.name) }()
 
+	var ok bool
 	ruleLists := make([]filterlist.Interface, 0, len(e.filters))
 	for _, f := range e.filters {
 		if !f.enabled {
 			continue
 		}
 
-		ok, lErr := f.loadFromCache(parseBuf, cacheDir)
-		if lErr != nil {
+		ok, err = f.loadFromCache(parseBuf, cacheDir)
+		if err != nil {
 			e.logger.WarnContext(
 				ctx,
 				"loading rule list from cache",
 				"uid", f.uid,
-				slogutil.KeyError, lErr,
+				slogutil.KeyError, err,
 			)
 		} else if !ok {
 			e.logger.DebugContext(ctx, "no cached rule list", "uid", f.uid)

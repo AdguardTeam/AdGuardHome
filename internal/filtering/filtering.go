@@ -274,11 +274,12 @@ type DNSFilter struct {
 
 	// storage is the rule-list storage built from the filters.
 	//
-	// TODO(d.kolyshev): !! Use it for matching, remove legacy engines above.
+	// TODO(d.kolyshev):  Use it for matching, remove legacy engines above.
 	storage *rulelist.Storage
 
 	// storageWorker is the rule-list storage update worker, if it has been
-	// started.
+	// started.  It is set to nil by Close after being shut down, since its
+	// Shutdown method must not be called more than once.
 	storageWorker *service.RefreshWorker
 
 	safeSearch SafeSearch
@@ -424,6 +425,9 @@ func (d *DNSFilter) Close() {
 			d.logger.ErrorContext(ctx, "shutting down storage worker", slogutil.KeyError, err)
 		}
 
+		// Set to nil so that a repeated Close does not call Shutdown again,
+		// since [service.RefreshWorker.Shutdown] must not be called more than
+		// once.
 		d.storageWorker = nil
 	}
 
@@ -432,8 +436,6 @@ func (d *DNSFilter) Close() {
 		if err != nil {
 			d.logger.ErrorContext(ctx, "closing rule-list storage", slogutil.KeyError, err)
 		}
-
-		d.storage = nil
 	}
 }
 
@@ -936,7 +938,6 @@ func (d *DNSFilter) matchHost(
 		DNSType:           rrtype,
 	}
 
-	// TODO(d.kolyshev): !! Match using d.storage.
 	d.engineLock.RLock()
 	// Keep in mind that this lock must be held no just when calling Match() but
 	// also while using the rules returned by it.
@@ -1105,8 +1106,6 @@ func New(c *Config, blockFilters []Filter) (d *DNSFilter, err error) {
 
 // initFilteringStorage returns new ready-to-use rule-list storage built from
 // the filters.
-//
-// TODO(d.kolyshev): !! Accept [rulelist.Storage] to in [filtering.Config].
 func (d *DNSFilter) initFilteringStorage(ctx context.Context) (s *rulelist.Storage, err error) {
 	storage, err := rulelist.NewStorage(&rulelist.StorageConfig{
 		Logger:              d.logger,
@@ -1154,9 +1153,11 @@ func (d *DNSFilter) Start() {
 
 	d.RegisterFilteringHandlers()
 
-	go d.updatesLoop(context.TODO())
+	ctx := context.TODO()
 
-	d.startStorageUpdateWorker(context.TODO())
+	go d.updatesLoop(ctx)
+
+	d.startStorageUpdateWorker(ctx)
 }
 
 // startStorageUpdateWorker starts a background worker that periodically updates
