@@ -352,25 +352,29 @@ func TestDNSForward_HandleSetConfig_upstreamFile(t *testing.T) {
 	aghtest.WriteFile(t, filepath.Join(dir, "invalid"), "SECRET: value/with:colons and spaces\n")
 
 	testCases := []struct {
-		name       string
-		wantErrMsg string
-		wantCode   int
+		name         string
+		upstreamFile string
+		wantSuccess  bool
 	}{{
-		name:       "valid",
-		wantErrMsg: "",
-		wantCode:   http.StatusOK,
+		name:         "empty_req",
+		upstreamFile: "",
+		wantSuccess:  true,
 	}, {
-		name:       "empty",
-		wantErrMsg: "validating dns config: bad upstream_dns_file\n",
-		wantCode:   http.StatusBadRequest,
+		name:         "valid",
+		upstreamFile: filepath.Join(dir, "valid"),
+		wantSuccess:  true,
 	}, {
-		name:       "missing",
-		wantErrMsg: "validating dns config: bad upstream_dns_file\n",
-		wantCode:   http.StatusBadRequest,
+		name:         "empty",
+		upstreamFile: filepath.Join(dir, "empty"),
+		wantSuccess:  false,
 	}, {
-		name:       "invalid",
-		wantErrMsg: "could not reconfigure the server: bad upstream_dns_file\n",
-		wantCode:   http.StatusInternalServerError,
+		name:         "missing",
+		upstreamFile: filepath.Join(dir, "missing"),
+		wantSuccess:  false,
+	}, {
+		name:         "invalid",
+		upstreamFile: filepath.Join(dir, "invalid"),
+		wantSuccess:  false,
 	}}
 
 	for _, tc := range testCases {
@@ -383,7 +387,7 @@ func TestDNSForward_HandleSetConfig_upstreamFile(t *testing.T) {
 			})
 
 			reqBody, reqErr := json.Marshal(map[string]string{
-				"upstream_dns_file": filepath.Join(dir, tc.name),
+				"upstream_dns_file": tc.upstreamFile,
 			})
 			require.NoError(t, reqErr)
 
@@ -396,12 +400,16 @@ func TestDNSForward_HandleSetConfig_upstreamFile(t *testing.T) {
 
 			w := httptest.NewRecorder()
 			s.handleSetConfig(w, r)
-			assert.Equal(t, tc.wantCode, w.Code)
 
-			body := w.Body.String()
+			if tc.wantSuccess {
+				assert.Equal(t, http.StatusOK, w.Code)
+				assert.Empty(t, w.Body.String())
 
-			assert.Equal(t, tc.wantCode, w.Code)
-			assert.Equal(t, tc.wantErrMsg, body)
+				return
+			}
+
+			assert.Equal(t, http.StatusBadRequest, w.Code)
+			assert.Equal(t, w.Body.String(), "validating dns config: bad upstream_dns_file\n")
 		})
 	}
 }

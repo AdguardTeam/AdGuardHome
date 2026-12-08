@@ -605,7 +605,7 @@ func (s *Server) prepareUpstreamSettings(ctx context.Context, boot upstream.Reso
 		if isFile {
 			// Don't return the original error as it may contain sensitive
 			// information.
-			return errBadUpstreamFile
+			err = errBadUpstreamFile
 		}
 
 		return fmt.Errorf("preparing upstream config: %w", err)

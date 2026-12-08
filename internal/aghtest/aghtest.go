@@ -97,6 +97,8 @@ func StartLocalhostUpstream(tb testing.TB, h dns.Handler) (addr *url.URL) {
 
 // WriteFile is a helper that writes data to a file with default permissions.
 // Note, that it doesn't remove the file after test finishes.
+//
+// TODO(e.burkov):  Consider moving to golibs.
 func WriteFile(tb testing.TB, filename, data string) {
 	tb.Helper()
 
