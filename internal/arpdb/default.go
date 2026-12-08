@@ -63,6 +63,7 @@ func (d *Default) Refresh(ctx context.Context) (err error) {
 	if t == nil {
 		d.neighbors = nil
 	} else {
+		// TODO(f.setrakov): Consider merging those values.
 		d.neighbors = t.Neighbors
 	}
 
