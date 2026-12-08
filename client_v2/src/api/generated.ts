@@ -2,6 +2,7 @@ import type {
     AccessList,
     AddUrlRequest,
     AddressesInfo,
+    AnswerRewriteConfig,
     BlockedServicesAll,
     BlockedServicesSchedule,
     CheckConfigRequest,
@@ -102,6 +103,39 @@ export const dnsConfig = async (dNSConfig?: DNSConfig, options?: RequestInit): P
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...options?.headers },
         body: JSON.stringify(dNSConfig),
+    });
+};
+
+export const getAnswerRewriteConfigUrl = () => {
+    return `control/answer_rewrite/config`;
+};
+
+/**
+ * @summary Get answer rewriting configuration
+ */
+export const answerRewriteConfig = async (options?: RequestInit): Promise<AnswerRewriteConfig> => {
+    return customFetch<AnswerRewriteConfig>(getAnswerRewriteConfigUrl(), {
+        ...options,
+        method: 'GET',
+    });
+};
+
+export const getAnswerRewriteConfigSetUrl = () => {
+    return `control/answer_rewrite/config`;
+};
+
+/**
+ * @summary Set answer rewriting configuration
+ */
+export const answerRewriteConfigSet = async (
+    answerRewriteConfig: AnswerRewriteConfig,
+    options?: RequestInit,
+): Promise<void> => {
+    return customFetch<void>(getAnswerRewriteConfigSetUrl(), {
+        ...options,
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...options?.headers },
+        body: JSON.stringify(answerRewriteConfig),
     });
 };
 

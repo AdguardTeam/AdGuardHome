@@ -38,6 +38,7 @@ func (s *Server) ServeDNS(ctx context.Context, _ *proxy.Proxy, pctx *proxy.DNSCo
 		s.processFilteringBeforeRequest,
 		s.processUpstream,
 		s.processFilteringAfterResponse,
+		s.processAnswerRewrite,
 		s.ipset.process,
 		s.processQueryLogsAndStats,
 	}

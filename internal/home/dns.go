@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"time"
 
 	"github.com/AdguardTeam/AdGuardHome/internal/agh"
@@ -337,6 +338,7 @@ func dnsConfigToInternal(
 		CacheOptimisticAnswerTTL: c.CacheOptimisticAnswerTTL,
 		CacheOptimisticMaxAge:    c.CacheOptimisticMaxAge,
 		BogusNXDomain:            c.BogusNXDomain,
+		AnswerRewrites:           answerRewritesToInternal(c.AnswerRewrites),
 		AAAADisabled:             c.AAAADisabled,
 		EnableDNSSEC:             c.EnableDNSSEC,
 		EDNSClientSubnet:         ednsClientSubnet,
@@ -346,6 +348,31 @@ func dnsConfigToInternal(
 		IpsetListFileName:        c.IpsetListFileName,
 		BootstrapPreferIPv6:      c.BootstrapPreferIPv6,
 	}
+}
+
+// answerRewritesToInternal converts c to the DNS forward answer rewriting
+// configuration.  c may be nil.
+func answerRewritesToInternal(c *configmgr.AnswerRewrites) (r dnsforward.AnswerRewrites) {
+	if c == nil {
+		return dnsforward.AnswerRewrites{}
+	}
+
+	r.Enabled = c.Enabled
+	r.Rules = make([]dnsforward.AnswerRewriteRule, len(c.Rules))
+	for i, rule := range c.Rules {
+		r.Rules[i] = dnsforward.AnswerRewriteRule{
+			Name: rule.Name,
+			From: slices.Clone(rule.From),
+			To:   slices.Clone(rule.To),
+		}
+
+		if rule.TTL != nil {
+			ttl := *rule.TTL
+			r.Rules[i].TTL = &ttl
+		}
+	}
+
+	return r
 }
 
 // newDNSTLSConfig converts values from the configuration file into the internal

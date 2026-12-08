@@ -136,6 +136,10 @@ type Config struct {
 	// transformed to NXDOMAIN.
 	BogusNXDomain []string `yaml:"bogus_nxdomain"`
 
+	// AnswerRewrites is the configuration for rewriting IP addresses in DNS
+	// responses.
+	AnswerRewrites AnswerRewrites `yaml:"-"`
+
 	// AAAADisabled, if true, respond with an empty answer to all AAAA
 	// requests.
 	AAAADisabled bool `yaml:"aaaa_disabled"`
