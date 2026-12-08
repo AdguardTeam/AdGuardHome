@@ -100,7 +100,7 @@ func (s *Storage) Close() (err error) {
 	defer s.lifecycleMu.Unlock()
 
 	if s.closed {
-		return nil
+		return ErrClosed
 	}
 
 	s.closed = true
@@ -120,8 +120,7 @@ func (s *Storage) Refresh(ctx context.Context) (err error) {
 	defer s.lifecycleMu.Unlock()
 
 	if s.closed {
-		// The storage has already been closed, so there is nothing to update.
-		return nil
+		return ErrClosed
 	}
 
 	// Don't wrap the errors since they are informative enough as is.
@@ -138,8 +137,7 @@ func (s *Storage) LoadFromCache(ctx context.Context) (err error) {
 	defer s.lifecycleMu.Unlock()
 
 	if s.closed {
-		// The storage has already been closed, so there is nothing to load.
-		return nil
+		return ErrClosed
 	}
 
 	// Don't wrap the errors since they are informative enough as is.
