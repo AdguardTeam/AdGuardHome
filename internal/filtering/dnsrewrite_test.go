@@ -65,7 +65,7 @@ func TestDNSFilter_CheckHostRules_dnsrewrite(t *testing.T) {
 
 	conf := &filtering.Config{
 		Logger:     testLogger,
-		HTTPClient: &http.Client{},
+		HTTPClient: &http.Client{Timeout: testTimeout},
 		DataDir:    tempDir,
 		Filters: []filtering.FilterYAML{{
 			ID:      testListID,

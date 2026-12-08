@@ -71,7 +71,9 @@ func TestDefaultStorage_FilterRequest_customRewrite(t *testing.T) {
 		DNSType:  dns.TypeA,
 	}
 
-	httpClient := &http.Client{Timeout: testTimeout}
+	httpClient := &http.Client{
+		Timeout: testTimeout,
+	}
 
 	t.Run("no_block", func(t *testing.T) {
 		t.Parallel()

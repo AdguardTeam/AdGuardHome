@@ -72,6 +72,9 @@ const testTimeout = 1 * time.Second
 // TODO(a.garipov): Use more.
 const testQuestionTarget = "target.example"
 
+// testFilterID is the common rule-list ID for tests.
+const testFilterID = 1
+
 const (
 	tlsServerName     = "testdns.adguard.com"
 	testMessagesCount = 10
@@ -145,6 +148,8 @@ func emptyFilteringBlockedServices() (bsvc *filtering.BlockedServices) {
 
 // newTestDNSFilter returns a DNSFilter instance built from the given rules
 // written to a temporary file.  conf must not be nil.
+//
+// TODO(d.kolyshev):  Do not require a non-nil conf.
 func newTestDNSFilter(
 	tb testing.TB,
 	conf *filtering.Config,
@@ -158,7 +163,7 @@ func newTestDNSFilter(
 
 	conf.DataDir = cmp.Or(conf.DataDir, tempDir)
 	conf.Filters = []filtering.FilterYAML{{
-		ID:      1,
+		ID:      testFilterID,
 		Enabled: true,
 		URL:     rulesPath,
 	}}
@@ -196,7 +201,7 @@ func createTestServer(
 	require.NoError(tb, os.WriteFile(rulesPath, []byte(rules), 0o644))
 
 	filterConf.DataDir = cmp.Or(filterConf.DataDir, dir)
-	filterConf.Filters = []filtering.FilterYAML{{ID: 1, Enabled: true, URL: rulesPath}}
+	filterConf.Filters = []filtering.FilterYAML{{ID: testFilterID, Enabled: true, URL: rulesPath}}
 	filterConf.MaxHTTPSize = cmp.Or(filterConf.MaxHTTPSize, rulelist.DefaultMaxRuleListSize)
 
 	filterConf.BlockedServices = cmp.Or(filterConf.BlockedServices, emptyFilteringBlockedServices())

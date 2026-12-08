@@ -166,7 +166,7 @@ func TestServer_filterDNSResponse(t *testing.T) {
 				Reason:     filtering.FilteredBlockList,
 				Rules: []*filtering.ResultRule{{
 					Text:         tc.wantRule,
-					FilterListID: 1,
+					FilterListID: testFilterID,
 				}},
 			}
 
