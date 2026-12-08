@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"net/netip"
 	"net/url"
+	"os"
 	"testing"
 	"testing/fstest"
 	"time"
@@ -17,6 +18,7 @@ import (
 	"github.com/AdguardTeam/AdGuardHome/internal/filtering/rulelist"
 	"github.com/AdguardTeam/golibs/logutil/slogutil"
 	"github.com/AdguardTeam/golibs/netutil"
+	"github.com/AdguardTeam/golibs/testutil"
 	"github.com/AdguardTeam/urlfilter/rules"
 	"github.com/miekg/dns"
 	"github.com/stretchr/testify/assert"
@@ -33,6 +35,15 @@ const (
 
 // testLogger is the common logger for tests.
 var testLogger = slogutil.NewDiscardLogger()
+
+func TestMain(m *testing.M) {
+	// TODO(d.kolyshev): Remove after AGH-573.
+	if err := os.Setenv("ADGUARD_HOME_RULELIST_STORAGE", "true"); err != nil {
+		panic(err)
+	}
+
+	testutil.DiscardLogOutput(m)
+}
 
 // Helpers.
 

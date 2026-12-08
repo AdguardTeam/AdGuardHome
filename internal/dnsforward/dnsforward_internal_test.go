@@ -54,6 +54,11 @@ var testLogger = slogutil.NewDiscardLogger()
 var testTLSManager = &aghtls.EmptyManager{}
 
 func TestMain(m *testing.M) {
+	// TODO(d.kolyshev): Remove after AGH-573.
+	if err := os.Setenv("ADGUARD_HOME_RULELIST_STORAGE", "true"); err != nil {
+		panic(err)
+	}
+
 	testutil.DiscardLogOutput(m)
 }
 

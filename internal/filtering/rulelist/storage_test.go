@@ -17,7 +17,7 @@ import (
 // maxRuleListTextSize is the maximum size of rule list text for tests.
 const maxRuleListTextSize = 1 * datasize.KB
 
-func TestStorage_Refresh(t *testing.T) {
+func TestDefaultStorage_Refresh(t *testing.T) {
 	t.Parallel()
 
 	cacheDir := t.TempDir()
@@ -53,7 +53,7 @@ func TestStorage_Refresh(t *testing.T) {
 	assert.NoError(t, err)
 }
 
-func TestStorage_FilterRequest_customRewrite(t *testing.T) {
+func TestDefaultStorage_FilterRequest_customRewrite(t *testing.T) {
 	t.Parallel()
 
 	const (
@@ -76,7 +76,7 @@ func TestStorage_FilterRequest_customRewrite(t *testing.T) {
 	t.Run("no_block", func(t *testing.T) {
 		t.Parallel()
 
-		strg, err := rulelist.NewStorage(&rulelist.DefaultStorageConfig{
+		strg, err := rulelist.NewDefaultStorage(&rulelist.DefaultStorageConfig{
 			Logger:              testLogger,
 			HTTPClient:          httpClient,
 			CacheDir:            t.TempDir(),
@@ -108,7 +108,7 @@ func TestStorage_FilterRequest_customRewrite(t *testing.T) {
 		blockURL, _ := newFilterLocations(t, cacheDir, blockRuleText+"\n", "")
 		blockFlt := newFilter(t, blockURL, "Block")
 
-		strg, err := rulelist.NewStorage(&rulelist.DefaultStorageConfig{
+		strg, err := rulelist.NewDefaultStorage(&rulelist.DefaultStorageConfig{
 			Logger:              testLogger,
 			HTTPClient:          httpClient,
 			CacheDir:            cacheDir,
