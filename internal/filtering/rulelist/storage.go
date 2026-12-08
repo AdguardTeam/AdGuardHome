@@ -29,6 +29,30 @@ type Storage interface {
 	LoadFromCache(ctx context.Context) (err error)
 }
 
+// type check
+var _ Storage = EmptyStorage{}
+
+// EmptyStorage is a no-op implementation of the [Storage] interface.
+type EmptyStorage struct{}
+
+// Refresh implements the [Storage] interface for EmptyStorage.  It always
+// returns nil.
+func (EmptyStorage) Refresh(_ context.Context) (err error) {
+	return nil
+}
+
+// Close implements the [Storage] interface for EmptyStorage.  It always returns
+// nil.
+func (EmptyStorage) Close() (err error) {
+	return nil
+}
+
+// LoadFromCache implements the [Storage] interface for EmptyStorage.  It always
+// returns nil.
+func (EmptyStorage) LoadFromCache(ctx context.Context) (err error) {
+	return nil
+}
+
 // DefaultStorage is the default rule-list storage.
 type DefaultStorage struct {
 	// lifecycleMu protects closed and prevents concurrent refresh, load from
