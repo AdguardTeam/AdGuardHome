@@ -23,6 +23,7 @@ import (
 	"github.com/AdguardTeam/AdGuardHome/internal/filtering/rulelist"
 	"github.com/AdguardTeam/AdGuardHome/internal/schedule"
 	"github.com/AdguardTeam/dnsproxy/proxy"
+	"github.com/AdguardTeam/golibs/container"
 	"github.com/AdguardTeam/golibs/errors"
 	"github.com/AdguardTeam/golibs/logutil/slogutil"
 	"github.com/AdguardTeam/golibs/netutil"
@@ -485,8 +486,9 @@ func parseConfig(
 		return err
 	}
 
-	assignFilterUIDs(config.Filters)
-	assignFilterUIDs(config.WhitelistFilters)
+	seen := container.NewMapSet[rulelist.UID]()
+	assignFilterUIDs(ctx, l, seen, config.Filters)
+	assignFilterUIDs(ctx, l, seen, config.WhitelistFilters)
 
 	err = validateConfig(ctx, l, config.fileData)
 	if err != nil {
@@ -503,12 +505,41 @@ func parseConfig(
 
 // assignFilterUIDs sets new unique IDs for the filters in flts that don't have
 // one.  This is done at config load time, before the startup config write, so
-// that the generated IDs are persisted.
-func assignFilterUIDs(flts []filtering.FilterYAML) {
-	for i := range flts {
-		if flts[i].UID == (rulelist.UID{}) {
-			flts[i].UID = rulelist.NewUID()
+// that the generated IDs are persisted.  seen and l must not be nil.
+func assignFilterUIDs(
+	ctx context.Context,
+	l *slog.Logger,
+	seen *container.MapSet[rulelist.UID],
+	flts []filtering.FilterYAML,
+) {
+	for i, f := range flts {
+		uid := f.UID
+		if uid == (rulelist.UID{}) {
+			uid = rulelist.NewUID()
+			flts[i].UID = uid
 		}
+
+		if !seen.Has(uid) {
+			seen.Add(uid)
+
+			continue
+		}
+
+		newUID := rulelist.NewUID()
+		for seen.Has(newUID) {
+			newUID = rulelist.NewUID()
+		}
+
+		l.WarnContext(
+			ctx,
+			"duplicate filter uid; reassigning",
+			"idx", i,
+			"old_uid", uid,
+			"new_uid", newUID,
+		)
+
+		flts[i].UID = newUID
+		seen.Add(newUID)
 	}
 }
 
