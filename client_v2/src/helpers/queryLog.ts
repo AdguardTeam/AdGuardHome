@@ -30,7 +30,7 @@ const statusByReason: Record<string, QueryStatus> = FILTERING_REASON_TO_QUERY_ST
 // A CNAME/IP block keeps the FilteredBlackList reason and only adds the
 // upstream answer, so the status must never come from `original_answer`.
 export const getQueryStatusKey = (reason?: string): QueryStatus =>
-    (reason ? statusByReason[reason] : undefined) || 'processed';
+    reason && Object.hasOwn(statusByReason, reason) ? statusByReason[reason] : 'processed';
 
 export const getFilteringReasonsByStatus = (status: QueryStatus): FilteringReason[] =>
     (Object.keys(FILTERING_REASON_TO_QUERY_STATUS) as FilteringReason[]).filter(

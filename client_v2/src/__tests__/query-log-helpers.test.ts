@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test, vi } from 'vitest';
 
 import intl from 'panel/common/intl';
-import { FILTERING_REASON_TO_QUERY_STATUS } from 'panel/helpers/queryLog';
+import { FILTERING_REASON_TO_QUERY_STATUS, getFilteringReasonsByStatus } from 'panel/helpers/queryLog';
 import { FILTERED_STATUS, SPECIAL_FILTER_ID } from '../helpers/constants';
 import { filterLogsByStatus, getQueryStatusKey } from '../helpers/queryLog';
 import {
@@ -44,6 +44,28 @@ describe('getQueryStatusKey', () => {
 
     test('falls back to processed when the reason is unknown', () => {
         expect(getQueryStatusKey('UnexpectedReason')).toBe('processed');
+    });
+
+    test('ignores inherited object properties', () => {
+        expect(getQueryStatusKey('constructor')).toBe('processed');
+        expect(getQueryStatusKey('toString')).toBe('processed');
+    });
+});
+
+describe('getFilteringReasonsByStatus', () => {
+    test('returns the backend reason list in request order', () => {
+        expect(getFilteringReasonsByStatus('blocked')).toEqual([
+            FILTERED_STATUS.FILTERED_BLACK_LIST,
+            FILTERED_STATUS.FILTERED_SAFE_BROWSING,
+            FILTERED_STATUS.FILTERED_PARENTAL,
+            FILTERED_STATUS.FILTERED_BLOCKED_SERVICE,
+        ]);
+        expect(getFilteringReasonsByStatus('rewritten')).toEqual([
+            FILTERED_STATUS.REWRITE,
+            FILTERED_STATUS.REWRITE_HOSTS,
+            FILTERED_STATUS.REWRITE_RULE,
+            FILTERED_STATUS.FILTERED_SAFE_SEARCH,
+        ]);
     });
 });
 
