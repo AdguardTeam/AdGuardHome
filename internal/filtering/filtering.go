@@ -1111,8 +1111,8 @@ func (d *DNSFilter) initFilteringStorage(ctx context.Context) (s rulelist.Storag
 		Logger:              d.logger,
 		HTTPClient:          d.conf.HTTPClient,
 		CacheDir:            filepath.Join(d.conf.DataDir, filterDir),
-		AllowFilters:        toRuleListFilters(ctx, d.logger, d.conf.WhitelistFilters),
-		BlockFilters:        toRuleListFilters(ctx, d.logger, d.conf.Filters),
+		AllowFilters:        d.toRuleListFilters(ctx, d.conf.WhitelistFilters),
+		BlockFilters:        d.toRuleListFilters(ctx, d.conf.Filters),
 		CustomRules:         d.conf.UserRules,
 		MaxRuleListTextSize: d.conf.MaxHTTPSize,
 	})

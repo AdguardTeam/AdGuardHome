@@ -80,11 +80,18 @@ func (filter *FilterYAML) ensureName(title string) {
 }
 
 // toInternal converts the filter into a rule-list filter for the new rule-list
-// storage.
-func (filter *FilterYAML) toInternal() (flt *rulelist.Filter, err error) {
+// storage.  Local file paths must match one of safeFSPatterns.
+func (filter *FilterYAML) toInternal(safeFSPatterns []string) (flt *rulelist.Filter, err error) {
 	u, err := parseFilterURL(filter.URL)
 	if err != nil {
 		return nil, fmt.Errorf("parsing url: %w", err)
+	}
+
+	if u.Scheme == urlutil.SchemeFile {
+		p := filepath.Clean(u.Path)
+		if !pathMatchesAny(safeFSPatterns, p) {
+			return nil, fmt.Errorf("path %q does not match safe patterns", p)
+		}
 	}
 
 	return rulelist.NewFilter(&rulelist.FilterConfig{
@@ -110,17 +117,16 @@ func parseFilterURL(urlStr string) (u *url.URL, err error) {
 }
 
 // toRuleListFilters converts flts into rule-list filters.  Invalid filters are
-// logged and skipped.  l must not be nil.
-func toRuleListFilters(
+// logged and skipped.
+func (d *DNSFilter) toRuleListFilters(
 	ctx context.Context,
-	l *slog.Logger,
 	flts []FilterYAML,
 ) (res []*rulelist.Filter) {
 	res = make([]*rulelist.Filter, 0, len(flts))
 	for _, f := range flts {
-		flt, err := f.toInternal()
+		flt, err := f.toInternal(d.safeFSPatterns)
 		if err != nil {
-			l.WarnContext(ctx, "filter to rule-list", "url", f.URL, slogutil.KeyError, err)
+			d.logger.WarnContext(ctx, "filter to rule-list", "url", f.URL, slogutil.KeyError, err)
 
 			continue
 		}
