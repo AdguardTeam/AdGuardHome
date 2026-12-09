@@ -156,36 +156,31 @@ func (f *Filter) loadFromCache(parseBuf []byte, cacheDir string) (ok bool, err e
 
 	cachePath := f.cachePath(cacheDir)
 
-	// #nosec G304 -- Assume that cachePath is always within cacheDir.
-	file, err := os.Open(cachePath)
+	fi, err := os.Stat(cachePath)
 	if errors.Is(err, os.ErrNotExist) {
 		return false, nil
 	} else if err != nil {
-		return false, fmt.Errorf("opening cache file: %w", err)
-	}
-	defer func() { err = errors.WithDeferred(err, file.Close()) }()
-
-	fi, err := file.Stat()
-	if err != nil {
 		return false, fmt.Errorf("getting cache file stat: %w", err)
 	}
 
+	// #nosec G304 -- Assume that cachePath is always within cacheDir.
+	data, err := os.ReadFile(cachePath)
+	if err != nil {
+		return false, fmt.Errorf("reading cache file: %w", err)
+	}
+
 	parser := NewParser()
-	parseRes, err := parser.Parse(io.Discard, file, parseBuf)
+	parseRes, err := parser.Parse(io.Discard, bytes.NewReader(data), parseBuf)
 	if err != nil {
 		return false, fmt.Errorf("parsing cache file: %w", err)
 	}
 
-	rl, err := filterlist.NewFile(&filterlist.FileConfig{
+	f.ruleList = filterlist.NewBytes(&filterlist.BytesConfig{
 		ID:             f.urlFilterID,
-		Path:           cachePath,
+		RulesText:      data,
 		IgnoreCosmetic: true,
 	})
-	if err != nil {
-		return false, fmt.Errorf("opening cached rule list: %w", err)
-	}
 
-	f.ruleList = rl
 	f.checksum = parseRes.Checksum
 	f.rulesCount = parseRes.RulesCount
 	f.setName(parseRes.Title)
