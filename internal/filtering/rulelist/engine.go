@@ -51,12 +51,13 @@ type EngineConfig struct {
 	Name string
 
 	// Filters is the data about rule lists in this engine.  There must be no
-	// other references to the items of this slice.  Each item must not be nil.
+	// other references to the items of this slice.  Each item must not be nil
+	// and must have a unique [Filter.urlFilterID].
 	Filters []*Filter
 }
 
 // NewEngine returns a new rule-list filtering engine.  The engine is not
-// refreshed, so a refresh should be performed before use.
+// refreshed, so a refresh should be performed before use.  c must be valid.
 func NewEngine(c *EngineConfig) (e *Engine) {
 	return &Engine{
 		logger:  c.Logger,
@@ -182,7 +183,9 @@ func (e *Engine) loadFromCache(ctx context.Context, parseBuf []byte, cacheDir st
 
 	storage, err := filterlist.NewRuleStorage(ruleLists)
 	if err != nil {
-		return fmt.Errorf("creating rule storage: %w", err)
+		// Should never happen, since all the filters have unique IDs.  See
+		// [EngineConfig.Filters].
+		panic(fmt.Errorf("creating rule storage: %w", err))
 	}
 
 	e.resetStorage(ctx, storage)
