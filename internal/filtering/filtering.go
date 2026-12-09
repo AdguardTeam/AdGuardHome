@@ -1136,7 +1136,12 @@ func (d *DNSFilter) initFilteringStorage(ctx context.Context) (s rulelist.Storag
 		return nil, fmt.Errorf("creating rule-list storage: %w", err)
 	}
 
-	// TODO(d.kolyshev):  Load storage from cache.
+	err = storage.LoadFromCache(ctx)
+	if err != nil {
+		// Should not happen.  The only expected error here is
+		// [rulelist.ErrClosed], which cannot happen right after construction.
+		d.logger.ErrorContext(ctx, "loading rule-list storage from cache", slogutil.KeyError, err)
+	}
 
 	return storage, nil
 }
@@ -1188,9 +1193,12 @@ func (d *DNSFilter) startStorageUpdateWorker(ctx context.Context) {
 		return
 	}
 
-	// Populate the storage from the network on start.
-	if err := strg.Refresh(ctx); err != nil {
-		d.logger.ErrorContext(ctx, "refreshing rule-list storage", slogutil.KeyError, err)
+	// Refresh the storage only when it has not been loaded from the cache.
+	if !strg.IsLoadedFromCache(ctx) {
+		err := strg.Refresh(ctx)
+		if err != nil {
+			d.logger.ErrorContext(ctx, "refreshing rule-list storage", slogutil.KeyError, err)
+		}
 	}
 
 	ivl := d.filtersUpdateIvl()
