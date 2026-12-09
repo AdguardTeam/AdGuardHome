@@ -1,12 +1,5 @@
-import { createEffect, on } from 'solid-js';
-import {
-    createForm,
-    getError,
-    getValue,
-    setError,
-    setValue,
-    validate,
-} from '@modular-forms/solid';
+import { createEffect } from 'solid-js';
+import { createForm, setError, setValue } from '@modular-forms/solid';
 import { Input } from 'panel/common/controls/Input';
 import { Button } from 'panel/common/ui/Button';
 import { HTML_PAGES } from 'panel/helpers/constants';
@@ -35,34 +28,6 @@ export const Form = (props: Props) => {
             setError(loginForm, 'password', intl.getMessage('password_login_error'));
         }
     });
-
-    // modular forms keeps the message a validator returned, so re-run the
-    // validators to follow the language signal when it changes.
-    createEffect(
-        on(
-            () => intl.getUILanguage(),
-            async () => {
-                if (getError(loginForm, 'username')) {
-                    await validate(loginForm, 'username', { shouldFocus: false });
-                }
-
-                if (!getError(loginForm, 'password')) {
-                    return;
-                }
-
-                // Revalidating a non-empty password would drop the
-                // wrong-password error, so restore it instead.
-                if (loginState.error && getValue(loginForm, 'password')) {
-                    setError(loginForm, 'password', intl.getMessage('password_login_error'), {
-                        shouldFocus: false,
-                    });
-                    return;
-                }
-
-                await validate(loginForm, 'password', { shouldFocus: false });
-            },
-        ),
-    );
 
     const handleSubmit = (values: LoginFormValues) => {
         props.onSubmit(values);
