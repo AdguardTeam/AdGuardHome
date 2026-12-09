@@ -1122,8 +1122,8 @@ func (d *DNSFilter) initFilteringStorage(ctx context.Context) (s rulelist.Storag
 
 	err = storage.LoadFromCache(ctx)
 	if err != nil {
-		// Loading from the cache is best-effort, so the storage is still
-		// returned, and the rule lists are refreshed later.
+		// Should not happen.  The only expected error here is
+		// [rulelist.ErrClosed], which cannot happen right after construction.
 		d.logger.ErrorContext(ctx, "loading rule-list storage from cache", slogutil.KeyError, err)
 	}
 
@@ -1161,6 +1161,7 @@ func (d *DNSFilter) Start() {
 }
 
 // filtersUpdateIvl returns the current interval between filter-list updates.
+// It must not be called while d.conf.filtersMu is held.
 func (d *DNSFilter) filtersUpdateIvl() (ivl time.Duration) {
 	d.conf.filtersMu.RLock()
 	defer d.conf.filtersMu.RUnlock()

@@ -212,8 +212,8 @@ func (s *DefaultStorage) LoadFromCache(ctx context.Context) (err error) {
 	}
 
 	// Don't wrap the errors since they are informative enough as is.
-	return errors.Join(
-		s.allow.loadFromCache(ctx, s.parseBuf, s.cacheDir),
-		s.block.loadFromCache(ctx, s.parseBuf, s.cacheDir),
-	)
+	s.allow.loadFromCache(ctx, s.parseBuf, s.cacheDir)
+	s.block.loadFromCache(ctx, s.parseBuf, s.cacheDir)
+
+	return nil
 }

@@ -89,7 +89,9 @@ func (filter *FilterYAML) toInternal(safeFSPatterns []string) (flt *rulelist.Fil
 
 	if u.Scheme == urlutil.SchemeFile {
 		p := filepath.Clean(u.Path)
-		if !pathMatchesAny(safeFSPatterns, p) {
+		if !filepath.IsAbs(p) {
+			return nil, fmt.Errorf("path %q is not absolute", p)
+		} else if !pathMatchesAny(safeFSPatterns, p) {
 			return nil, fmt.Errorf("path %q does not match safe patterns", p)
 		}
 	}
