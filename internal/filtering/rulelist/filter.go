@@ -150,45 +150,6 @@ func (f *Filter) cachePath(cacheDir string) (p string) {
 	return filepath.Join(cacheDir, f.uid.String()+".txt")
 }
 
-// loadFromCache loads the rule-list filter's data from its cache file.
-func (f *Filter) loadFromCache(parseBuf []byte, cacheDir string) (ok bool, err error) {
-	defer func() { err = errors.Annotate(err, "loading %s from cache: %w", f.uid) }()
-
-	cachePath := f.cachePath(cacheDir)
-
-	fi, err := os.Stat(cachePath)
-	if errors.Is(err, os.ErrNotExist) {
-		return false, nil
-	} else if err != nil {
-		return false, fmt.Errorf("getting cache file stat: %w", err)
-	}
-
-	// #nosec G304 -- Assume that cachePath is always within cacheDir.
-	data, err := os.ReadFile(cachePath)
-	if err != nil {
-		return false, fmt.Errorf("reading cache file: %w", err)
-	}
-
-	parser := NewParser()
-	parseRes, err := parser.Parse(io.Discard, bytes.NewReader(data), parseBuf)
-	if err != nil {
-		return false, fmt.Errorf("parsing cache file: %w", err)
-	}
-
-	f.ruleList = filterlist.NewBytes(&filterlist.BytesConfig{
-		ID:             f.urlFilterID,
-		RulesText:      data,
-		IgnoreCosmetic: true,
-	})
-
-	f.checksum = parseRes.Checksum
-	f.rulesCount = parseRes.RulesCount
-	f.setName(parseRes.Title)
-	f.updated = fi.ModTime()
-
-	return true, nil
-}
-
 // setFromHTTP sets the rule-list filter's data from its URL.  It also caches
 // the data into a file.
 func (f *Filter) setFromHTTP(
