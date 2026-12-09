@@ -149,7 +149,7 @@ func (e *Engine) Refresh(
 	ruleLists, errs := engRefr.process(ctx, filtersToRefresh)
 	if isOneTimeoutError(errs) {
 		// Don't wrap the error since it's informative enough as is.
-		return err
+		return errs[0]
 	}
 
 	storage, err := filterlist.NewRuleStorage(ruleLists)
