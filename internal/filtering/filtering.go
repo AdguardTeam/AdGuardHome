@@ -1160,6 +1160,14 @@ func (d *DNSFilter) Start() {
 	d.startStorageUpdateWorker(ctx)
 }
 
+// filtersUpdateIvl returns the current interval between filter-list updates.
+func (d *DNSFilter) filtersUpdateIvl() (ivl time.Duration) {
+	d.conf.filtersMu.RLock()
+	defer d.conf.filtersMu.RUnlock()
+
+	return time.Duration(d.conf.FiltersUpdateIntervalHours) * time.Hour
+}
+
 // startStorageUpdateWorker starts a background worker that periodically updates
 // the rule-list storage from the filter lists.
 func (d *DNSFilter) startStorageUpdateWorker(ctx context.Context) {
@@ -1167,7 +1175,7 @@ func (d *DNSFilter) startStorageUpdateWorker(ctx context.Context) {
 		return
 	}
 
-	ivl := time.Duration(d.conf.FiltersUpdateIntervalHours) * time.Hour
+	ivl := d.filtersUpdateIvl()
 	if ivl <= 0 {
 		return
 	}
@@ -1222,7 +1230,7 @@ func (d *DNSFilter) updatesLoop(ctx context.Context) {
 func (d *DNSFilter) periodicallyRefreshFilters(ivl time.Duration) (nextIvl time.Duration) {
 	const maxInterval = time.Hour
 
-	if d.conf.FiltersUpdateIntervalHours == 0 {
+	if d.filtersUpdateIvl() == 0 {
 		return ivl
 	}
 
