@@ -29,6 +29,10 @@ type Storage interface {
 	// engines.  It returns [ErrClosed] if the storage has already been closed.
 	// It must be safe for concurrent use.
 	LoadFromCache(ctx context.Context) (err error)
+
+	// IsLoadedFromCache returns true if the rule lists have been loaded from
+	// cache files.
+	IsLoadedFromCache(ctx context.Context) (ok bool)
 }
 
 // type check
@@ -51,15 +55,28 @@ func (EmptyStorage) Close() (err error) {
 
 // LoadFromCache implements the [Storage] interface for EmptyStorage.  It always
 // returns nil.
-func (EmptyStorage) LoadFromCache(ctx context.Context) (err error) {
+func (EmptyStorage) LoadFromCache(_ context.Context) (err error) {
 	return nil
 }
 
-// DefaultStorage is the default rule-list storage.
+// IsLoadedFromCache implements the [Storage] interface for EmptyStorage.  It
+// always returns true.
+func (EmptyStorage) IsLoadedFromCache(_ context.Context) (ok bool) {
+	return true
+}
+
+// DefaultStorage is the default rule-list storage.  Refresh operations are
+// serialized by lifecycleMu.  Close doesn't take it, so closing the storage
+// while an update is in progress is safe: the engines discard the result of
+// the update once they are closed.
 type DefaultStorage struct {
-	// lifecycleMu protects closed and prevents concurrent refresh, load from
-	// cache, and close operations.
+	// lifecycleMu serializes the rule-list refreshes and protects parseBuf and
+	// loadedFromCache.  It is not used by Close, see [DefaultStorage.stateMu].
 	lifecycleMu *sync.Mutex
+
+	// stateMu protects closed.  It is separate from lifecycleMu so that Close
+	// does not wait for an in-progress refresh to finish.
+	stateMu *sync.Mutex
 
 	allow    *Engine
 	block    *Engine
@@ -68,6 +85,9 @@ type DefaultStorage struct {
 	cacheDir string
 	parseBuf []byte
 	maxSize  datasize.ByteSize
+
+	// loadedFromCache is true if rule lists have been loaded from cache.
+	loadedFromCache bool
 
 	// closed is true if s has been closed.
 	closed bool
@@ -120,6 +140,7 @@ func NewDefaultStorage(c *DefaultStorageConfig) (s *DefaultStorage, err error) {
 
 	return &DefaultStorage{
 		lifecycleMu: &sync.Mutex{},
+		stateMu:     &sync.Mutex{},
 		allow: NewEngine(&EngineConfig{
 			Logger:  c.Logger.With("engine", EngineNameAllow),
 			Name:    EngineNameAllow,
@@ -167,8 +188,8 @@ func NewStorage(c *DefaultStorageConfig) (s Storage, err error) {
 // Close implements the [Storage] interface for *DefaultStorage.  It returns
 // [ErrClosed] if s has already been closed.
 func (s *DefaultStorage) Close() (err error) {
-	s.lifecycleMu.Lock()
-	defer s.lifecycleMu.Unlock()
+	s.stateMu.Lock()
+	defer s.stateMu.Unlock()
 
 	if s.closed {
 		return ErrClosed
@@ -183,6 +204,14 @@ func (s *DefaultStorage) Close() (err error) {
 	)
 }
 
+// isClosed returns true if s has been closed.
+func (s *DefaultStorage) isClosed() (ok bool) {
+	s.stateMu.Lock()
+	defer s.stateMu.Unlock()
+
+	return s.closed
+}
+
 // Refresh implements the [Storage] interface for *DefaultStorage.  It returns
 // [ErrClosed] if s has already been closed.
 //
@@ -191,7 +220,7 @@ func (s *DefaultStorage) Refresh(ctx context.Context) (err error) {
 	s.lifecycleMu.Lock()
 	defer s.lifecycleMu.Unlock()
 
-	if s.closed {
+	if s.isClosed() {
 		return ErrClosed
 	}
 
@@ -202,18 +231,28 @@ func (s *DefaultStorage) Refresh(ctx context.Context) (err error) {
 	)
 }
 
-// LoadFromCache implements the [Storage] interface for *DefaultStorage.
+// LoadFromCache implements the [Storage] interface for *DefaultStorage.  It
+// returns [ErrClosed] if s has already been closed.
 func (s *DefaultStorage) LoadFromCache(ctx context.Context) (err error) {
 	s.lifecycleMu.Lock()
 	defer s.lifecycleMu.Unlock()
 
-	if s.closed {
+	if s.isClosed() {
 		return ErrClosed
 	}
 
-	// Don't wrap the errors since they are informative enough as is.
-	s.allow.loadFromCache(ctx, s.parseBuf, s.cacheDir)
-	s.block.loadFromCache(ctx, s.parseBuf, s.cacheDir)
+	aOk := s.allow.loadFromCache(ctx, s.parseBuf, s.cacheDir)
+	bOk := s.block.loadFromCache(ctx, s.parseBuf, s.cacheDir)
+
+	s.loadedFromCache = aOk && bOk
 
 	return nil
+}
+
+// IsLoadedFromCache implements the [Storage] interface for *DefaultStorage.
+func (s *DefaultStorage) IsLoadedFromCache(_ context.Context) (ok bool) {
+	s.lifecycleMu.Lock()
+	defer s.lifecycleMu.Unlock()
+
+	return s.loadedFromCache
 }

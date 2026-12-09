@@ -22,7 +22,7 @@ type Engine struct {
 	// logger is used to log the operation of the engine and its refreshes.
 	logger *slog.Logger
 
-	// mu protects engine and storage.
+	// mu protects engine, storage, and closed.
 	//
 	// TODO(a.garipov): See if anything else should be protected.
 	mu *sync.RWMutex
@@ -38,6 +38,9 @@ type Engine struct {
 
 	// filters is the data about rule filters in this engine.
 	filters []*Filter
+
+	// closed is true if engine has been closed.
+	closed bool
 }
 
 // EngineConfig is the configuration for rule-list filtering engines created by
@@ -72,11 +75,18 @@ func (e *Engine) Close() (err error) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 
+	if e.closed {
+		return nil
+	}
+
+	e.closed = true
+
 	if e.storage == nil {
 		return nil
 	}
 
 	err = e.storage.Close()
+	e.storage, e.engine = nil, nil
 	if err != nil {
 		return fmt.Errorf("closing engine %q: %w", e.name, err)
 	}
@@ -155,15 +165,20 @@ func (e *Engine) Refresh(
 }
 
 // loadFromCache loads rule lists of the enabled filters from cache files and
-// updates the storage.  Filters that have no cache file are skipped.
-func (e *Engine) loadFromCache(ctx context.Context, parseBuf []byte, cacheDir string) {
+// updates the storage.  Filters that have no cache file are skipped.  It
+// returns true if at least one rule list has been loaded or if there are no
+// enabled filters.
+func (e *Engine) loadFromCache(ctx context.Context, parseBuf []byte, cacheDir string) (ok bool) {
+	var hasEnabled bool
 	ruleLists := make([]filterlist.Interface, 0, len(e.filters))
 	for _, f := range e.filters {
 		if !f.enabled {
 			continue
 		}
 
-		ok, err := f.loadFromCache(parseBuf, cacheDir)
+		hasEnabled = true
+
+		loaded, err := f.loadFromCache(parseBuf, cacheDir)
 		if err != nil {
 			e.logger.WarnContext(
 				ctx,
@@ -171,11 +186,19 @@ func (e *Engine) loadFromCache(ctx context.Context, parseBuf []byte, cacheDir st
 				"uid", f.uid,
 				slogutil.KeyError, err,
 			)
-		} else if !ok {
+		} else if !loaded {
 			e.logger.DebugContext(ctx, "no cached rule list", "uid", f.uid)
 		} else {
+			ok = true
+
 			ruleLists = append(ruleLists, f.ruleList)
 		}
+	}
+
+	// An engine with no enabled filters has nothing to load, so it is
+	// considered loaded from the cache.
+	if !hasEnabled {
+		ok = true
 	}
 
 	storage, err := filterlist.NewRuleStorage(ruleLists)
@@ -186,6 +209,8 @@ func (e *Engine) loadFromCache(ctx context.Context, parseBuf []byte, cacheDir st
 	}
 
 	e.resetStorage(ctx, storage)
+
+	return ok
 }
 
 // resetStorage sets e.storage and e.engine and closes the previous storage.
@@ -193,6 +218,15 @@ func (e *Engine) loadFromCache(ctx context.Context, parseBuf []byte, cacheDir st
 func (e *Engine) resetStorage(ctx context.Context, storage *filterlist.RuleStorage) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
+
+	if e.closed {
+		err := storage.Close()
+		if err != nil {
+			e.logger.WarnContext(ctx, "closing discarded storage", slogutil.KeyError, err)
+		}
+
+		return
+	}
 
 	prevStorage := e.storage
 	e.storage, e.engine = storage, urlfilter.NewDNSEngine(storage)

@@ -557,7 +557,10 @@ func closeDNSServer(ctx context.Context, l *slog.Logger) {
 	}
 
 	if globalContext.filters != nil {
-		globalContext.filters.Close()
+		err := globalContext.filters.Shutdown(ctx)
+		if err != nil {
+			l.ErrorContext(ctx, "shutting down filtering", slogutil.KeyError, err)
+		}
 	}
 
 	if globalContext.stats != nil {

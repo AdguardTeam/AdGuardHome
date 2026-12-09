@@ -406,8 +406,22 @@ func (d *DNSFilter) setFilters(
 	return d.initFiltering(ctx, allowFilters, blockFilters)
 }
 
-// Close - close the object
+// Close closes the object.  Use Shutdown to pass a context.
 func (d *DNSFilter) Close() {
+	ctx := context.TODO()
+
+	if err := d.Shutdown(ctx); err != nil {
+		d.logger.ErrorContext(ctx, "shutting down filtering", slogutil.KeyError, err)
+	}
+}
+
+// type check
+var _ service.Shutdowner = (*DNSFilter)(nil)
+
+// Shutdown implements the [service.Shutdowner] interface.  It stops the
+// filtering and closes the object.  It is safe to call Shutdown while a
+// storage update is in progress: the result of the update is discarded.
+func (d *DNSFilter) Shutdown(ctx context.Context) (err error) {
 	d.engineLock.Lock()
 	defer d.engineLock.Unlock()
 
@@ -415,28 +429,30 @@ func (d *DNSFilter) Close() {
 		d.done <- struct{}{}
 	}
 
-	ctx := context.TODO()
-
 	d.reset(ctx)
 
+	var errs []error
 	if d.storageWorker != nil {
-		err := d.storageWorker.Shutdown(ctx)
+		err = d.storageWorker.Shutdown(ctx)
 		if err != nil {
-			d.logger.ErrorContext(ctx, "shutting down storage worker", slogutil.KeyError, err)
+			errs = append(errs, fmt.Errorf("shutting down storage worker: %w", err))
 		}
 
-		// Set to nil so that a repeated Close does not call Shutdown again,
-		// since [service.RefreshWorker.Shutdown] must not be called more than
-		// once.
+		// Set to nil so that a repeated Shutdown does not call Shutdown again.
 		d.storageWorker = nil
 	}
 
 	if d.storage != nil {
-		err := d.storage.Close()
+		err = d.storage.Close()
 		if err != nil {
-			d.logger.ErrorContext(ctx, "closing rule-list storage", slogutil.KeyError, err)
+			errs = append(errs, fmt.Errorf("closing rule-list storage: %w", err))
 		}
+
+		// Set to nil so that a repeated Shutdown does not call Close again.
+		d.storage = nil
 	}
+
+	return errors.Join(errs...)
 }
 
 func (d *DNSFilter) reset(ctx context.Context) {
@@ -1172,8 +1188,17 @@ func (d *DNSFilter) filtersUpdateIvl() (ivl time.Duration) {
 // startStorageUpdateWorker starts a background worker that periodically updates
 // the rule-list storage from the filter lists.
 func (d *DNSFilter) startStorageUpdateWorker(ctx context.Context) {
-	if d.storage == nil {
+	strg := d.storage
+	if strg == nil {
 		return
+	}
+
+	// Refresh the storage only when it has not been loaded from the cache.
+	if !strg.IsLoadedFromCache(ctx) {
+		err := strg.Refresh(ctx)
+		if err != nil {
+			d.logger.ErrorContext(ctx, "refreshing rule-list storage", slogutil.KeyError, err)
+		}
 	}
 
 	ivl := d.filtersUpdateIvl()
@@ -1181,14 +1206,22 @@ func (d *DNSFilter) startStorageUpdateWorker(ctx context.Context) {
 		return
 	}
 
+	errHdlr := service.NewSlogErrorHandler(
+		d.logger,
+		slog.LevelError,
+		"refreshing storage",
+	)
+
 	d.storageWorker = service.NewRefreshWorker(&service.RefreshWorkerConfig{
 		Clock: timeutil.SystemClock{},
-		ErrorHandler: service.NewSlogErrorHandler(
-			d.logger,
-			slog.LevelError,
-			"refreshing storage",
-		),
-		Refresher:         d.storage,
+		ErrorHandler: service.ErrorHandlerFunc(func(ctx context.Context, err error) {
+			// Ignore ErrClosed, since the worker's timer may fire after the
+			// storage has been closed during shutdown.  This is not an error.
+			if !errors.Is(err, rulelist.ErrClosed) {
+				errHdlr.Handle(ctx, err)
+			}
+		}),
+		Refresher:         strg,
 		Schedule:          timeutil.NewConstSchedule(ivl),
 		RefreshOnShutdown: false,
 	})
