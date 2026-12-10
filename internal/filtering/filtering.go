@@ -1208,6 +1208,20 @@ func (d *DNSFilter) filtersUpdateIvl() (ivl time.Duration) {
 // the rule-list storage from the filter lists.
 func (d *DNSFilter) startStorageUpdateWorker(ctx context.Context) {
 	ivl := d.filtersUpdateIvl()
+
+	d.storageMu.Lock()
+	defer d.storageMu.Unlock()
+
+	strg := d.storage
+	if strg == nil {
+		return
+	}
+
+	// Populate the storage.  This is done here, because the filter lists are
+	// downloaded via the HTTP client that dials through the DNS server, which
+	// isn't created until Start.
+	go d.refreshStorage(ctx, strg)
+
 	if ivl <= 0 {
 		return
 	}
@@ -1217,31 +1231,6 @@ func (d *DNSFilter) startStorageUpdateWorker(ctx context.Context) {
 		slog.LevelError,
 		"refreshing storage",
 	)
-
-	d.storageMu.Lock()
-	defer d.storageMu.Unlock()
-
-	strg := d.storage
-
-	// The storage may have been closed already.
-	if strg == nil {
-		return
-	}
-
-	// Refresh the storage only when it has not been loaded from the cache.
-	if !strg.IsLoadedFromCache(ctx) {
-		// Populate the storage.  This is done here, because the filter lists
-		// are downloaded via the HTTP client that dials through the DNS server,
-		// which isn't created until Start.
-		err := d.storage.Refresh(ctx)
-		if errors.Is(err, rulelist.ErrClosed) {
-			// Discard closed storage.
-			return
-		} else if err != nil {
-			d.logger.ErrorContext(ctx, "refreshing rule-list storage", slogutil.KeyError, err)
-		}
-	}
-
 	d.storageWorker = service.NewRefreshWorker(&service.RefreshWorkerConfig{
 		Clock: timeutil.SystemClock{},
 		ErrorHandler: service.ErrorHandlerFunc(func(ctx context.Context, err error) {
@@ -1259,6 +1248,23 @@ func (d *DNSFilter) startStorageUpdateWorker(ctx context.Context) {
 	err := d.storageWorker.Start(ctx)
 	if err != nil {
 		d.logger.ErrorContext(ctx, "starting rule-list update worker", slogutil.KeyError, err)
+	}
+}
+
+// refreshStorage refreshes strg if its rule lists have not been loaded from the
+// cache.  The refresh may take a long time, so it is meant to be run in a
+// separate goroutine.  strg must not be nil.
+func (d *DNSFilter) refreshStorage(ctx context.Context, strg rulelist.Storage) {
+	if strg.IsLoadedFromCache(ctx) {
+		return
+	}
+
+	err := strg.Refresh(ctx)
+	if errors.Is(err, rulelist.ErrClosed) {
+		// Discard closed storage.
+		return
+	} else if err != nil {
+		d.logger.ErrorContext(ctx, "refreshing rule-list storage", slogutil.KeyError, err)
 	}
 }
 
