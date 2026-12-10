@@ -286,12 +286,18 @@ func TestConfig_Validate(t *testing.T) {
 
 	confV4Only := *confValid
 	confV4Only.Interfaces = map[string]*dhcpsvc.InterfaceConfig{
-		testIfaceName: {IPv4: testIPv4Conf},
+		testIfaceName: {
+			IPv4: testIPv4Conf,
+			IPv6: disabledIPv6Conf,
+		},
 	}
 
 	confV6Only := *confValid
 	confV6Only.Interfaces = map[string]*dhcpsvc.InterfaceConfig{
-		testIfaceName: {IPv6: testIPv6Conf},
+		testIfaceName: {
+			IPv4: disabledIPv4Conf,
+			IPv6: testIPv6Conf,
+		},
 	}
 
 	confDisabled := *confValid
@@ -304,16 +310,28 @@ func TestConfig_Validate(t *testing.T) {
 
 	confEmptyName := *confValid
 	confEmptyName.Interfaces = map[string]*dhcpsvc.InterfaceConfig{
-		"":            {IPv4: testIPv4Conf},
-		testIfaceName: {IPv4: testIPv4Conf},
+		"": {
+			IPv4: testIPv4Conf,
+			IPv6: disabledIPv6Conf,
+		},
+		testIfaceName: {
+			IPv4: testIPv4Conf,
+			IPv6: disabledIPv6Conf,
+		},
 	}
 
 	confOverlapping4 := *confValid
 	ifaceConfOverlap4 := *testIPv4Conf
 	ifaceConfOverlap4.RangeEnd = testIPv4Conf.RangeEnd.Next()
 	confOverlapping4.Interfaces = map[string]*dhcpsvc.InterfaceConfig{
-		"iface0": {IPv4: testIPv4Conf},
-		"iface1": {IPv4: &ifaceConfOverlap4},
+		"iface0": {
+			IPv4: testIPv4Conf,
+			IPv6: disabledIPv6Conf,
+		},
+		"iface1": {
+			IPv4: &ifaceConfOverlap4,
+			IPv6: disabledIPv6Conf,
+		},
 	}
 
 	confNonOverlapping4 := *confValid
@@ -321,8 +339,14 @@ func TestConfig_Validate(t *testing.T) {
 	ifaceConfNonOverlap4.RangeStart = netip.MustParseAddr("192.0.2.20")
 	ifaceConfNonOverlap4.RangeEnd = netip.MustParseAddr("192.0.2.30")
 	confNonOverlapping4.Interfaces = map[string]*dhcpsvc.InterfaceConfig{
-		"iface0": {IPv4: testIPv4Conf},
-		"iface1": {IPv4: &ifaceConfNonOverlap4},
+		"iface0": {
+			IPv4: testIPv4Conf,
+			IPv6: disabledIPv6Conf,
+		},
+		"iface1": {
+			IPv4: &ifaceConfNonOverlap4,
+			IPv6: disabledIPv6Conf,
+		},
 	}
 
 	ifaceConfOverlap6 := *testIPv6Conf
@@ -330,8 +354,14 @@ func TestConfig_Validate(t *testing.T) {
 
 	confOverlapping6 := *confValid
 	confOverlapping6.Interfaces = map[string]*dhcpsvc.InterfaceConfig{
-		"iface0": {IPv6: testIPv6Conf},
-		"iface1": {IPv6: &ifaceConfOverlap6},
+		"iface0": {
+			IPv4: disabledIPv4Conf,
+			IPv6: testIPv6Conf,
+		},
+		"iface1": {
+			IPv4: disabledIPv4Conf,
+			IPv6: &ifaceConfOverlap6,
+		},
 	}
 
 	testCases := []struct {

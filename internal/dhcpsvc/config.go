@@ -151,16 +151,10 @@ func (ic *InterfaceConfig) Validate() (err error) {
 		return errors.ErrNoValue
 	}
 
-	var errs []error
-	if ic.IPv4 != nil {
-		errs = append(errs, errors.Annotate(ic.IPv4.Validate(), "ipv4: %w"))
-	}
-
-	if ic.IPv6 != nil {
-		errs = append(errs, errors.Annotate(ic.IPv6.Validate(), "ipv6: %w"))
-	}
-
-	return errors.Join(errs...)
+	return errors.Join(
+		errors.Annotate(ic.IPv4.Validate(), "ipv4: %w"),
+		errors.Annotate(ic.IPv6.Validate(), "ipv6: %w"),
+	)
 }
 
 // validateOverlaps returns errors for overlapping address ranges of the
