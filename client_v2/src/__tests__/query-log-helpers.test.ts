@@ -1,15 +1,15 @@
 import { afterEach, describe, expect, test, vi } from 'vitest';
 
 import intl from 'panel/common/intl';
+import { FILTERING_REASON_TO_QUERY_STATUS, getFilteringReasonsByStatus } from 'panel/helpers/queryLog';
 import { FILTERED_STATUS, SPECIAL_FILTER_ID } from '../helpers/constants';
+import { filterLogsByStatus, getQueryStatusKey } from '../helpers/queryLog';
 import {
-    filterLogsByStatus,
     getProtocolName,
     getQueryReasonLabel,
     getQueryReasonDetails,
     getQueryReasonKey,
     getQueryStatusLabel,
-    getQueryStatusKey,
 } from '../components/QueryLog/helpers';
 import { copy } from './helpers/copy';
 
@@ -18,6 +18,12 @@ afterEach(() => {
 });
 
 describe('getQueryStatusKey', () => {
+    test('maps every backend reason to its status', () => {
+        for (const [reason, status] of Object.entries(FILTERING_REASON_TO_QUERY_STATUS)) {
+            expect(getQueryStatusKey(reason)).toBe(status);
+        }
+    });
+
     test('maps safe search and rewrites to rewritten status', () => {
         expect(getQueryStatusKey(FILTERED_STATUS.FILTERED_SAFE_SEARCH)).toBe('rewritten');
         expect(getQueryStatusKey(FILTERED_STATUS.REWRITE)).toBe('rewritten');
@@ -28,10 +34,38 @@ describe('getQueryStatusKey', () => {
         expect(getQueryStatusKey(FILTERED_STATUS.NOT_FILTERED_NOT_FOUND)).toBe('processed');
     });
 
-    test('falls back to rewritten when the row has an original response', () => {
-        expect(
-            getQueryStatusKey('UnexpectedReason', [{ value: '203.0.113.10', type: 'A', ttl: 300 }]),
-        ).toBe('rewritten');
+    test('maps blocklist blocks to blocked status', () => {
+        expect(getQueryStatusKey(FILTERED_STATUS.FILTERED_BLACK_LIST)).toBe('blocked');
+    });
+
+    test('keeps a Filtered reason that is not a block out of the blocked status', () => {
+        expect(getQueryStatusKey(FILTERED_STATUS.FILTERED_INVALID)).toBe('error');
+    });
+
+    test('falls back to processed when the reason is unknown', () => {
+        expect(getQueryStatusKey('UnexpectedReason')).toBe('processed');
+    });
+
+    test('ignores inherited object properties', () => {
+        expect(getQueryStatusKey('constructor')).toBe('processed');
+        expect(getQueryStatusKey('toString')).toBe('processed');
+    });
+});
+
+describe('getFilteringReasonsByStatus', () => {
+    test('returns the backend reason list in request order', () => {
+        expect(getFilteringReasonsByStatus('blocked')).toEqual([
+            FILTERED_STATUS.FILTERED_BLACK_LIST,
+            FILTERED_STATUS.FILTERED_SAFE_BROWSING,
+            FILTERED_STATUS.FILTERED_PARENTAL,
+            FILTERED_STATUS.FILTERED_BLOCKED_SERVICE,
+        ]);
+        expect(getFilteringReasonsByStatus('rewritten')).toEqual([
+            FILTERED_STATUS.REWRITE,
+            FILTERED_STATUS.REWRITE_HOSTS,
+            FILTERED_STATUS.REWRITE_RULE,
+            FILTERED_STATUS.FILTERED_SAFE_SEARCH,
+        ]);
     });
 });
 
@@ -194,18 +228,39 @@ describe('getQueryReasonDetails', () => {
 });
 
 describe('filterLogsByStatus', () => {
-    const logs = [
+    type LogFixture = {
+        reason: string;
+        originalResponse: { value: string; type: string; ttl: number }[];
+    };
+
+    const logs: LogFixture[] = [
         { reason: FILTERED_STATUS.NOT_FILTERED_NOT_FOUND, originalResponse: [] },
         { reason: FILTERED_STATUS.FILTERED_BLACK_LIST, originalResponse: [] },
+        {
+            // A CNAME/IP block keeps the blocklist reason and only gains the
+            // upstream answer.
+            reason: FILTERED_STATUS.FILTERED_BLACK_LIST,
+            originalResponse: [{ value: 'diagnostics.example.', type: 'CNAME', ttl: 300 }],
+        },
         { reason: FILTERED_STATUS.NOT_FILTERED_WHITE_LIST, originalResponse: [] },
         { reason: FILTERED_STATUS.REWRITE, originalResponse: [] },
-    ] as any[];
+    ];
 
     test('filters logs by generic status category', () => {
         expect(filterLogsByStatus(logs, 'processed')).toHaveLength(1);
-        expect(filterLogsByStatus(logs, 'blocked')).toHaveLength(1);
+        expect(filterLogsByStatus(logs, 'blocked')).toHaveLength(2);
         expect(filterLogsByStatus(logs, 'allowed')).toHaveLength(1);
         expect(filterLogsByStatus(logs, 'rewritten')).toHaveLength(1);
-        expect(filterLogsByStatus(logs, 'all')).toHaveLength(4);
+        expect(filterLogsByStatus(logs, 'all')).toHaveLength(5);
+    });
+
+    test('keeps CNAME and IP blocks out of the rewritten status', () => {
+        expect(filterLogsByStatus(logs, 'rewritten').map((log) => log.reason)).toEqual([
+            FILTERED_STATUS.REWRITE,
+        ]);
+        expect(filterLogsByStatus(logs, 'blocked').map((log) => log.reason)).toEqual([
+            FILTERED_STATUS.FILTERED_BLACK_LIST,
+            FILTERED_STATUS.FILTERED_BLACK_LIST,
+        ]);
     });
 });

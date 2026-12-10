@@ -3,10 +3,10 @@ import cn from 'clsx';
 
 import theme from 'panel/lib/theme';
 import type { NormalizedQueryLogItem } from 'panel/helpers/helpers';
+import { getQueryStatusKey } from 'panel/helpers/queryLog';
 import {
     getQueryStatusLabel,
     getQueryStatusDetails,
-    getQueryStatusKey,
     getStatusClassName,
 } from 'panel/components/QueryLog/helpers';
 
@@ -17,9 +17,7 @@ type Props = {
 };
 
 export const StatusCell = (props: Props) => {
-    const statusKey = createMemo(() =>
-        getQueryStatusKey(props.row.reason, props.row.originalResponse ?? []),
-    );
+    const statusKey = createMemo(() => getQueryStatusKey(props.row.reason));
 
     return (
         <div class={s.statusCell}>
