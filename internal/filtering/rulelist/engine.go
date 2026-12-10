@@ -177,23 +177,14 @@ func (e *Engine) loadFromCache(ctx context.Context, parseBuf []byte, cacheDir st
 			continue
 		}
 
-		loaded, err := f.loadFromCache(parseBuf, cacheDir)
-		if err != nil {
-			e.logger.WarnContext(
-				ctx,
-				"loading rule list from cache",
-				"uid", f.uid,
-				slogutil.KeyError, err,
-			)
-
+		loaded := e.loadFilterFromCache(ctx, f, parseBuf, cacheDir)
+		if !loaded {
 			ok = false
-		} else if !loaded {
-			e.logger.DebugContext(ctx, "no cached rule list", "uid", f.uid)
 
-			ok = false
-		} else {
-			ruleLists = append(ruleLists, f.ruleList)
+			continue
 		}
+
+		ruleLists = append(ruleLists, f.ruleList)
 	}
 
 	storage, err := filterlist.NewRuleStorage(ruleLists)
@@ -206,6 +197,35 @@ func (e *Engine) loadFromCache(ctx context.Context, parseBuf []byte, cacheDir st
 	e.resetStorage(ctx, storage)
 
 	return ok
+}
+
+// loadFilterFromCache returns true if rule-list filter's data has been loaded
+// from the cache.  f must not be nil.
+func (e *Engine) loadFilterFromCache(
+	ctx context.Context,
+	f *Filter,
+	parseBuf []byte,
+	cacheDir string,
+) (ok bool) {
+	loaded, err := f.loadFromCache(parseBuf, cacheDir)
+	if err != nil {
+		e.logger.WarnContext(
+			ctx,
+			"loading rule list from cache",
+			"uid", f.uid,
+			slogutil.KeyError, err,
+		)
+
+		return false
+	}
+
+	if !loaded {
+		e.logger.DebugContext(ctx, "no cached rule list", "uid", f.uid)
+
+		return false
+	}
+
+	return true
 }
 
 // resetStorage sets e.storage and e.engine and closes the previous storage.

@@ -1182,7 +1182,10 @@ func (d *DNSFilter) Start() {
 
 	go d.updatesLoop(ctx)
 
-	d.startStorageUpdateWorker(ctx)
+	// Start the storage worker in the background, so that the initial refresh,
+	// which may download the filter lists, doesn't block Start and, therefore,
+	// the DNS server startup.
+	go d.startStorageUpdateWorker(ctx)
 }
 
 // filtersUpdateIvl returns the current interval between filter-list updates.
@@ -1195,8 +1198,14 @@ func (d *DNSFilter) filtersUpdateIvl() (ivl time.Duration) {
 }
 
 // startStorageUpdateWorker starts a background worker that periodically updates
-// the rule-list storage from the filter lists.
+// the rule-list storage from the filter lists.  It performs the initial refresh
+// synchronously, so it should be run in a separate goroutine.
 func (d *DNSFilter) startStorageUpdateWorker(ctx context.Context) {
+	strg := d.initStorage(ctx)
+	if strg == nil {
+		return
+	}
+
 	ivl := d.filtersUpdateIvl()
 	if ivl <= 0 {
 		return
@@ -1211,25 +1220,10 @@ func (d *DNSFilter) startStorageUpdateWorker(ctx context.Context) {
 	d.storageMu.Lock()
 	defer d.storageMu.Unlock()
 
-	strg := d.storage
-
-	// The storage may have been closed already.
-	if strg == nil {
+	// The storage may have been closed already, in that case don't start the
+	// worker.
+	if d.storage != strg {
 		return
-	}
-
-	// Refresh the storage only when it has not been loaded from the cache.
-	if !strg.IsLoadedFromCache(ctx) {
-		// Populate the storage.  This is done here, because the filter lists
-		// are downloaded via the HTTP client that dials through the DNS server,
-		// which isn't created until Start.
-		err := d.storage.Refresh(ctx)
-		if errors.Is(err, rulelist.ErrClosed) {
-			// Discard closed storage.
-			return
-		} else if err != nil {
-			d.logger.ErrorContext(ctx, "refreshing rule-list storage", slogutil.KeyError, err)
-		}
 	}
 
 	d.storageWorker = service.NewRefreshWorker(&service.RefreshWorkerConfig{
@@ -1250,6 +1244,41 @@ func (d *DNSFilter) startStorageUpdateWorker(ctx context.Context) {
 	if err != nil {
 		d.logger.ErrorContext(ctx, "starting rule-list update worker", slogutil.KeyError, err)
 	}
+}
+
+// initStorage returns the current rule-list storage, refreshing it if its rule
+// lists have not been loaded from the cache.  It returns nil if the storage is
+// absent or has already been closed.  The refresh is done outside of storageMu,
+// so that it doesn't block Shutdown or other storage operations for the whole
+// download.
+func (d *DNSFilter) initStorage(ctx context.Context) (strg rulelist.Storage) {
+	// Take a snapshot of the storage and release storageMu before the
+	// potentially long refresh.  Holding it would block every operation that
+	// needs storageMu, including Shutdown, for the whole download.
+	d.storageMu.Lock()
+	strg = d.storage
+	d.storageMu.Unlock()
+
+	// The storage may have been closed already.
+	if strg == nil {
+		return nil
+	}
+
+	// Refresh the storage only when it has not been loaded from the cache.
+	if !strg.IsLoadedFromCache(ctx) {
+		// Populate the storage.  This is done here, because the filter lists
+		// are downloaded via the HTTP client that dials through the DNS server,
+		// which isn't created until Start.
+		err := strg.Refresh(ctx)
+		if errors.Is(err, rulelist.ErrClosed) {
+			// Discard closed storage.
+			return nil
+		} else if err != nil {
+			d.logger.ErrorContext(ctx, "refreshing rule-list storage", slogutil.KeyError, err)
+		}
+	}
+
+	return strg
 }
 
 // updatesLoop initializes new filters and checks for filters updates in a loop.
