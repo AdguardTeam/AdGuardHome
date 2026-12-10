@@ -2,14 +2,18 @@ package arpdb
 
 import (
 	"context"
-	"fmt"
+	"log/slog"
 	"sync"
 
+	"github.com/AdguardTeam/golibs/logutil/slogutil"
 	"github.com/AdguardTeam/golibs/netutil/arp"
 )
 
 // DefaultConfig is the configuration structure for [*Default].
 type DefaultConfig struct {
+	// Logger is used to log arpdb operations.  It must not be nil.
+	Logger *slog.Logger
+
 	// ARP is used to retrieve the network neighbors table.  It must not be nil.
 	ARP arp.Interface
 }
@@ -18,6 +22,7 @@ type DefaultConfig struct {
 // retrieve neighbors table.
 type Default struct {
 	arp arp.Interface
+	l   *slog.Logger
 
 	// mu protects the neighbors slice.
 	mu *sync.RWMutex
@@ -30,6 +35,7 @@ type Default struct {
 func NewDefault(conf *DefaultConfig) (d *Default) {
 	return &Default{
 		arp: conf.ARP,
+		l:   conf.Logger,
 		mu:  &sync.RWMutex{},
 	}
 }
@@ -50,18 +56,20 @@ func (d *Default) Neighbors() (ns []*arp.Neighbor) {
 	return ns
 }
 
-// Refresh implements the [Interface] for *Default.
+// Refresh implements the [Interface] for *Default.  It always returns nil.
 func (d *Default) Refresh(ctx context.Context) (err error) {
 	t, err := d.arp.Table(ctx)
 	if err != nil {
-		return fmt.Errorf("querying arp: %w", err)
+		d.l.ErrorContext(ctx, "querying system arp", slogutil.KeyError, err)
 	}
 
 	d.mu.Lock()
 	defer d.mu.Unlock()
 
 	if t == nil {
-		d.neighbors = nil
+		if err == nil {
+			d.neighbors = nil
+		}
 	} else {
 		// TODO(f.setrakov): Consider merging those values.
 		d.neighbors = t.Neighbors

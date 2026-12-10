@@ -418,12 +418,14 @@ func initContextClients(
 
 	var arpDB arpdb.Interface
 	if config.Clients.Sources.ARP {
+		l := logger.With(slogutil.KeyPrefix, "arpdb")
 		s := arp.NewSystem(ctx, &arp.SystemConfig{
-			Logger: logger.With(slogutil.KeyPrefix, "arpdb"),
+			Logger: l,
 		})
 
 		arpDB = arpdb.NewDefault(&arpdb.DefaultConfig{
-			ARP: s,
+			Logger: l,
+			ARP:    s,
 		})
 	}
 

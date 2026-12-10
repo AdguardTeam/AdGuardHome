@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/AdguardTeam/AdGuardHome/internal/arpdb"
+	"github.com/AdguardTeam/golibs/logutil/slogutil"
 	"github.com/AdguardTeam/golibs/netutil/arp"
 	"github.com/AdguardTeam/golibs/testutil"
 	"github.com/stretchr/testify/assert"
@@ -15,6 +16,9 @@ import (
 
 // testTimeout is a common timeout for tests.
 const testTimeout = 1 * time.Second
+
+// testLogger is a common logger for tests.
+var testLogger = slogutil.NewDiscardLogger()
 
 func TestDefault(t *testing.T) {
 	t.Parallel()
@@ -38,6 +42,7 @@ func TestDefault(t *testing.T) {
 		}}
 
 		d := arpdb.NewDefault(&arpdb.DefaultConfig{
+			Logger: testLogger,
 			ARP: arp.NewStatic(&arp.StaticConfig{
 				Neighbors: want,
 			}),
@@ -59,6 +64,7 @@ func TestDefault(t *testing.T) {
 		t.Parallel()
 
 		d := arpdb.NewDefault(&arpdb.DefaultConfig{
+			Logger: testLogger,
 			ARP: arp.NewStatic(&arp.StaticConfig{
 				Neighbors: nil,
 			}),
