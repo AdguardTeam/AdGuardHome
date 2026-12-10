@@ -230,8 +230,9 @@ func (e *Engine) loadFilterFromCache(
 }
 
 // addFilters adds filters to this engine and rebuilds the rule storage.
-// Filters that have not been loaded are skipped.  If e is already closed,
-// the filters' rule lists are closed and discarded.
+// Filters that have not been loaded are skipped.  It returns an error if a
+// filter with the same UID as an existing one is added.  If e is already
+// closed, the filters' rule lists are closed and discarded.
 func (e *Engine) addFilters(ctx context.Context, filters []*Filter) (err error) {
 	if len(filters) == 0 {
 		return nil
@@ -244,6 +245,16 @@ func (e *Engine) addFilters(ctx context.Context, filters []*Filter) (err error) 
 		e.closeRuleLists(ctx, filters)
 
 		return nil
+	}
+
+	for _, f := range filters {
+		if slices.ContainsFunc(e.filters, func(existing *Filter) (ok bool) {
+			return existing.uid == f.uid
+		}) {
+			e.closeRuleLists(ctx, filters)
+
+			return fmt.Errorf("engine %q: filter with uid %s already exists", e.name, f.uid)
+		}
 	}
 
 	all := slices.Concat(e.filters, filters)

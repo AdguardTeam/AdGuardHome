@@ -57,10 +57,24 @@ func newURLFilterID() (id rules.ListID) {
 func newFilter(tb testing.TB, u *url.URL, name string) (f *rulelist.Filter) {
 	tb.Helper()
 
+	return newFilterWithUID(tb, u, rulelist.NewUID(), name)
+}
+
+// newFilterWithUID is a helper for creating new filters in tests.  It does not
+// register the closing of the filter using t.Cleanup; callers must do that
+// either directly or by using the filter in an engine.
+func newFilterWithUID(
+	tb testing.TB,
+	u *url.URL,
+	uid rulelist.UID,
+	name string,
+) (f *rulelist.Filter) {
+	tb.Helper()
+
 	f, err := rulelist.NewFilter(&rulelist.FilterConfig{
 		URL:         u,
 		Name:        name,
-		UID:         rulelist.NewUID(),
+		UID:         uid,
 		URLFilterID: newURLFilterID(),
 		Enabled:     true,
 	})
