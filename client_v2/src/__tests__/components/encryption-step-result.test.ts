@@ -255,7 +255,7 @@ describe('mapStepResult — step 2 (private key)', () => {
                 ...validStatus,
                 valid_key: false,
                 warning_validation:
-                    'validating certificate pair: ED25519 keys are not supported by browsers; did you mean to use X25519 for key exchange?',
+                    'validating certificate pair: ED25519 keys are not supported by browsers',
             },
             certValues,
         );

@@ -127,20 +127,10 @@ const (
 func TestValidateCertificates(t *testing.T) {
 	ctx := testutil.ContextWithTimeout(t, testTimeout)
 
-	tlsManager := &DefaultManager{}
-
 	var err error
 	t.Run("bad_certificate", func(t *testing.T) {
 		status := &TLSConfigStatus{}
-		err = validateCertificates(
-			ctx,
-			testLogger,
-			tlsManager,
-			status,
-			[]byte("bad cert"),
-			nil,
-			"",
-		)
+		err = validateCertificates(ctx, testLogger, nil, status, []byte("bad cert"), nil, "")
 		testutil.AssertErrorMsg(t, "empty certificate", err)
 		assert.False(t, status.ValidCert)
 		assert.False(t, status.ValidChain)
@@ -148,15 +138,7 @@ func TestValidateCertificates(t *testing.T) {
 
 	t.Run("bad_private_key", func(t *testing.T) {
 		status := &TLSConfigStatus{}
-		err = validateCertificates(
-			ctx,
-			testLogger,
-			tlsManager,
-			status,
-			nil,
-			[]byte("bad priv key"),
-			"",
-		)
+		err = validateCertificates(ctx, testLogger, nil, status, nil, []byte("bad priv key"), "")
 		testutil.AssertErrorMsg(t, "no valid keys were found", err)
 		assert.False(t, status.ValidKey)
 	})
@@ -170,7 +152,7 @@ func TestValidateCertificates(t *testing.T) {
 		err = validateCertificates(
 			ctx,
 			testLogger,
-			tlsManager,
+			nil,
 			status,
 			testCertChainData,
 			testPrivateKeyData,
@@ -198,8 +180,6 @@ func TestValidateCertificates(t *testing.T) {
 		pool := x509.NewCertPool()
 		pool.AddCert(caCert)
 
-		tlsManager = &DefaultManager{rootCerts: pool}
-
 		status := &TLSConfigStatus{}
 		var ok bool
 		ok, err = validateCertificate(ctx, testLogger, pool, status, chainPEM, "")
@@ -209,15 +189,7 @@ func TestValidateCertificates(t *testing.T) {
 		assert.True(t, status.ValidChain)
 
 		status = &TLSConfigStatus{}
-		err = validateCertificates(
-			ctx,
-			testLogger,
-			tlsManager,
-			status,
-			chainPEM,
-			leafKeyPEM,
-			"",
-		)
+		err = validateCertificates(ctx, testLogger, pool, status, chainPEM, leafKeyPEM, "")
 		assert.ErrorIs(t, err, errNoIPInCert)
 		assert.True(t, status.ValidCert)
 		assert.True(t, status.ValidChain)

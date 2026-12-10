@@ -125,6 +125,9 @@ const mapKeyText = (text: string, field: KeyField): StepMessage => {
     if (text.includes('ED25519 keys are not supported')) {
         return { field, kind: 'error', message: intl.getMessage('tls_setup_error_ed25519_key') };
     }
+    if (text.includes('X25519 keys are for key exchange only')) {
+        return { field, kind: 'error', message: intl.getMessage('tls_setup_error_ecdh_key') };
+    }
     if (text.includes('certificate-key pair')) {
         return { field, kind: 'error', message: intl.getMessage('tls_setup_error_key_mismatch') };
     }

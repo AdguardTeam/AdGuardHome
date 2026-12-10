@@ -778,6 +778,7 @@
   "tls_setup_error_cert_incomplete": "Certificate is incomplete. Paste the full text, including the BEGIN and END lines",
   "tls_setup_error_duplicate_port": "Port %port% is used by more than one protocol. Choose a different port for each encrypted DNS protocol",
   "tls_setup_error_ed25519_key": "This key type is not supported by browsers. Use an RSA or ECDSA key instead",
+  "tls_setup_error_ecdh_key": "X25519 keys are for key exchange only and cannot sign certificates. Use an RSA or ECDSA key instead",
   "tls_setup_error_enable_failed": "Unable to enable encrypted DNS. Check the settings and try again",
   "tls_setup_error_key_incomplete": "Private key is incomplete. Paste the full text, including the BEGIN and END lines",
   "tls_setup_error_key_mismatch": "This private key does not match the certificate from the previous step",

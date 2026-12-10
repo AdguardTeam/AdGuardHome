@@ -3,8 +3,10 @@ package aghtls
 import (
 	"context"
 	"crypto"
+	"crypto/ecdh"
 	"crypto/ecdsa"
 	"crypto/ed25519"
+	"crypto/mldsa"
 	"crypto/rsa"
 	"crypto/tls"
 	"crypto/x509"
@@ -583,7 +585,7 @@ func LoadTLSConfig(
 	err = validateCertificates(
 		ctx,
 		logger,
-		tlsConfProvider,
+		tlsConfProvider.RootCAs(),
 		status,
 		extTLSConf.CertificateChainData,
 		extTLSConf.PrivateKeyData,
@@ -667,7 +669,7 @@ func loadPrivateKeyData(extTLSConf *ExtendedTLSConfig) (err error) {
 func validateCertChain(
 	ctx context.Context,
 	logger *slog.Logger,
-	rootCAs *x509.CertPool,
+	root *x509.CertPool,
 	certs []*x509.Certificate,
 	srvName string,
 ) (err error) {
@@ -689,7 +691,7 @@ func validateCertChain(
 
 	opts := x509.VerifyOptions{
 		DNSName:       srvName,
-		Roots:         rootCAs,
+		Roots:         root,
 		Intermediates: pool,
 	}
 	_, err = main.Verify(opts)
@@ -757,8 +759,7 @@ func parsePEMCerts(certs []*pem.Block) (parsedCerts []*x509.Certificate, err err
 	return parsedCerts, nil
 }
 
-// validatePKey validates the private key, returning its type.  It returns an
-// empty string if error occurs.
+// validatePKey validates the private key, returning its type.
 func validatePKey(pkey []byte) (keyType string, err error) {
 	var key *pem.Block
 
@@ -783,80 +784,78 @@ func validatePKey(pkey []byte) (keyType string, err error) {
 		return "", fmt.Errorf("parsing private key: %w", err)
 	}
 
-	if keyType == keyTypeED25519 {
+	switch keyType {
+	case keyTypeECDH:
 		return "", errors.Error(
-			"ED25519 keys are not supported by browsers; " +
-				"did you mean to use X25519 for key exchange?",
+			"X25519 keys are for key exchange only and cannot sign browser certificates; " +
+				"use an RSA, ECDSA, or MLDSA key instead",
 		)
+	case keyTypeED25519:
+		return "", errors.Error("ED25519 keys are not supported by browsers")
+	default:
+		return keyType, nil
 	}
-
-	return keyType, nil
 }
 
-// validateCertificates processes certificate data and its private key.  status
-// must not be nil, since it's used to accumulate the validation results.
-// logger and tlsManager must not be nil.  Other parameters are optional.
+// validateCertificates processes certificate data and its private key.  logger
+// and status must not be nil.
+//
+// TODO(a.garipov):  Add debug or trace logging to the process.
 func validateCertificates(
 	ctx context.Context,
 	logger *slog.Logger,
-	tlsManager Manager,
+	root *x509.CertPool,
 	status *TLSConfigStatus,
 	certChain []byte,
 	pkey []byte,
 	serverName string,
 ) (err error) {
+	var certErr error
 	// Check only the public certificate separately from the key.
 	if len(certChain) > 0 {
 		var ok bool
-		ok, err = validateCertificate(
-			ctx,
-			logger,
-			tlsManager.RootCAs(),
-			status,
-			certChain,
-			serverName,
-		)
+		ok, certErr = validateCertificate(ctx, logger, root, status, certChain, serverName)
 		if !ok {
 			// Don't wrap the error, because it's informative enough as is.
-			return err
+			return certErr
 		}
+
+		// NOTE:  validateCertificate can return true with a non-nil error.
 	}
 
 	// Validate the private key by parsing it.
 	if len(pkey) > 0 {
-		var keyErr error
-		status.KeyType, keyErr = validatePKey(pkey)
-		if keyErr != nil {
+		status.KeyType, err = validatePKey(pkey)
+		if err != nil {
 			// Don't wrap the error, because it's informative enough as is.
-			return keyErr
+			return err
 		}
 
-		// Set status.ValidKey to true to signal the frontend that the
-		// key is valid.
+		// Set status.ValidKey to true to signal the frontend that the key is
+		// valid.
 		status.ValidKey = true
 	}
 
 	// If both are set, validate together.
 	if len(certChain) > 0 && len(pkey) > 0 {
-		_, pairErr := tls.X509KeyPair(certChain, pkey)
-		if pairErr != nil {
-			return fmt.Errorf("certificate-key pair: %w", pairErr)
+		_, err = tls.X509KeyPair(certChain, pkey)
+		if err != nil {
+			return fmt.Errorf("certificate-key pair: %w", err)
 		}
 
 		status.ValidPair = true
 	}
 
-	return err
+	return certErr
 }
 
 // validateCertificate processes certificate data.  status must not be nil, as
-// it is used to accumulate the validation results.  logger and rootCAs must not
-// be nil. Other parameters are optional.  If ok is true, the returned error, if
-// any, is not critical.
+// it is used to accumulate the validation results.  logger must not be nil.  If
+// ok is true, the returned error, if any, is not critical.
 func validateCertificate(
 	ctx context.Context,
 	logger *slog.Logger,
-	rootCAs *x509.CertPool,
+	root *x509.CertPool,
 	status *TLSConfigStatus,
 	certChain []byte,
 	serverName string,
@@ -880,7 +879,7 @@ func validateCertificate(
 	status.NotBefore = mainCert.NotBefore
 	status.DNSNames = mainCert.DNSNames
 
-	err = validateCertChain(ctx, logger, rootCAs, certs, serverName)
+	err = validateCertChain(ctx, logger, root, certs, serverName)
 	if err != nil {
 		// Let self-signed certs through and don't return this error to set
 		// its message into the status.WarningValidation afterwards.
@@ -893,10 +892,12 @@ func validateCertificate(
 	return true, parseErr
 }
 
-// Key types.
+// Expected key types.
 const (
+	keyTypeECDH    = "ECDH"
 	keyTypeECDSA   = "ECDSA"
 	keyTypeED25519 = "ED25519"
+	keyTypeMLDSA   = "MLDSA"
 	keyTypeRSA     = "RSA"
 )
 
@@ -911,19 +912,21 @@ func parsePrivateKey(der []byte) (key crypto.PrivateKey, typ string, err error) 
 		return key, keyTypeRSA, nil
 	}
 
+	// NOTE:  Keep in sync with the documentation for x509.ParsePKCS8PrivateKey.
 	if key, err = x509.ParsePKCS8PrivateKey(der); err == nil {
 		switch key := key.(type) {
-		case *rsa.PrivateKey:
-			return key, keyTypeRSA, nil
+		case *ecdh.PrivateKey:
+			return key, keyTypeECDH, nil
 		case *ecdsa.PrivateKey:
 			return key, keyTypeECDSA, nil
 		case ed25519.PrivateKey:
 			return key, keyTypeED25519, nil
+		case *mldsa.PrivateKey:
+			return key, keyTypeMLDSA, nil
+		case *rsa.PrivateKey:
+			return key, keyTypeRSA, nil
 		default:
-			return nil, "", fmt.Errorf(
-				"tls: found unknown private key type %T in PKCS#8 wrapping",
-				key,
-			)
+			return nil, "", fmt.Errorf("tls: unknown private key type %T in PKCS#8 wrapping", key)
 		}
 	}
 
@@ -931,5 +934,6 @@ func parsePrivateKey(der []byte) (key crypto.PrivateKey, typ string, err error) 
 		return key, keyTypeECDSA, nil
 	}
 
+	// TODO(a.garipov):  Save the errors above, join them, and add them here.
 	return nil, "", errors.Error("tls: failed to parse private key")
 }

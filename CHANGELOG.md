@@ -29,6 +29,10 @@ See also the [v1.0.3 GitHub milestone][ms-v1.0.3].
 NOTE: Add new changes BELOW THIS COMMENT.
 -->
 
+### Added
+
+- Support for ML-DSA certificates ([#8838]).
+
 ### Fixed
 
 - Requests blocked by a CNAME or IP address in the upstream answer being shown with the *Rewritten* status and missing from the *Blocked* status filter in the new web interface ([#8806]).
@@ -50,6 +54,7 @@ NOTE: Add new changes BELOW THIS COMMENT.
 [#8786]: https://github.com/AdguardTeam/AdGuardHome/issues/8786
 [#8791]: https://github.com/AdguardTeam/AdGuardHome/issues/8791
 [#8806]: https://github.com/AdguardTeam/AdGuardHome/issues/8806
+[#8838]: https://github.com/AdguardTeam/AdGuardHome/issues/8838
 
 <!--
 NOTE: Add new changes ABOVE THIS COMMENT.
