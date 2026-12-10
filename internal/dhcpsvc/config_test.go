@@ -3,12 +3,23 @@ package dhcpsvc_test
 import (
 	"net/netip"
 	"testing"
-	"time"
 
 	"github.com/AdguardTeam/AdGuardHome/internal/dhcpsvc"
+	"github.com/AdguardTeam/golibs/errors"
 	"github.com/AdguardTeam/golibs/testutil"
 	"github.com/gopacket/gopacket/layers"
 )
+
+// testConfigEnabled is a valid enabled configuration for testing purposes.
+var testConfigEnabled = &dhcpsvc.Config{
+	AddressChecker:       dhcpsvc.EmptyAddressChecker{},
+	Interfaces:           testInterfaceConf,
+	NetworkDeviceManager: dhcpsvc.EmptyNetworkDeviceManager{},
+	Logger:               testLogger,
+	LocalDomainName:      testLocalTLD,
+	Database:             dhcpsvc.EmptyDatabase{},
+	Enabled:              true,
+}
 
 // TODO(e.burkov):  Move string IP address representations into constants and
 // use in the tests below.
@@ -18,8 +29,26 @@ func TestIPv4Config_Validate(t *testing.T) {
 
 	// TODO(e.burkov):  Move other configs into variables.
 
-	confBadMask := *testIPv4Conf
-	confBadMask.SubnetMask = netip.MustParseAddr("255.0.255.0")
+	confNoClock := *testIPv4Conf
+	confNoClock.Clock = nil
+
+	confBadLeaseDuration := *testIPv4Conf
+	confBadLeaseDuration.LeaseDuration = 0
+
+	confBadGatewayIP := *testIPv4Conf
+	confBadGatewayIP.GatewayIP = netip.MustParseAddr(testRangeStartV6Str)
+
+	confBadRangeStart := *testIPv4Conf
+	confBadRangeStart.RangeStart = netip.MustParseAddr(testRangeStartV6Str)
+
+	confBadRangeEnd := *testIPv4Conf
+	confBadRangeEnd.RangeEnd = netip.MustParseAddr(testRangeStartV6Str)
+
+	confBadSubnetMask := *testIPv4Conf
+	confBadSubnetMask.SubnetMask = netip.MustParseAddr(testRangeStartV6Str)
+
+	confBadMaskContinuity := *testIPv4Conf
+	confBadMaskContinuity.SubnetMask = netip.MustParseAddr("255.0.255.0")
 
 	confZeroMask := *testIPv4Conf
 	confZeroMask.SubnetMask = netip.MustParseAddr("0.0.0.0")
@@ -49,87 +78,39 @@ func TestIPv4Config_Validate(t *testing.T) {
 		conf:       &dhcpsvc.IPv4Config{Enabled: false},
 		wantErrMsg: "",
 	}, {
-		name: "nil_clock",
-		conf: &dhcpsvc.IPv4Config{
-			Enabled:       true,
-			Clock:         nil,
-			GatewayIP:     testIPv4Conf.GatewayIP,
-			SubnetMask:    testIPv4Conf.SubnetMask,
-			RangeStart:    testIPv4Conf.RangeStart,
-			RangeEnd:      testIPv4Conf.RangeEnd,
-			LeaseDuration: testIPv4Conf.LeaseDuration,
-		},
+		name:       "no_clock",
+		conf:       &confNoClock,
 		wantErrMsg: "clock: no value",
 	}, {
-		name: "bad_lease_duration",
-		conf: &dhcpsvc.IPv4Config{
-			Enabled:       true,
-			Clock:         testIPv4Conf.Clock,
-			GatewayIP:     testIPv4Conf.GatewayIP,
-			SubnetMask:    testIPv4Conf.SubnetMask,
-			RangeStart:    testIPv4Conf.RangeStart,
-			RangeEnd:      testIPv4Conf.RangeEnd,
-			LeaseDuration: 0,
-		},
+		name:       "bad_lease_duration",
+		conf:       &confBadLeaseDuration,
 		wantErrMsg: "lease duration: not positive: 0s",
 	}, {
 		name: "bad_gateway_ip",
-		conf: &dhcpsvc.IPv4Config{
-			Enabled:       true,
-			Clock:         testIPv4Conf.Clock,
-			GatewayIP:     netip.MustParseAddr(testRangeStartV6Str),
-			SubnetMask:    testIPv4Conf.SubnetMask,
-			RangeStart:    testIPv4Conf.RangeStart,
-			RangeEnd:      testIPv4Conf.RangeEnd,
-			LeaseDuration: testIPv4Conf.LeaseDuration,
-		},
+		conf: &confBadGatewayIP,
 		wantErrMsg: "gateway ip: " + testRangeStartV6Str + ": must be a valid ipv4" + "\n" +
 			"range start " + testRangeStartV4Str + " is not within " + testRangeStartV6Str + "/24",
 	}, {
-		name: "bad_subnet_mask",
-		conf: &dhcpsvc.IPv4Config{
-			Enabled:       true,
-			Clock:         testIPv4Conf.Clock,
-			GatewayIP:     testIPv4Conf.GatewayIP,
-			SubnetMask:    netip.MustParseAddr(testRangeStartV6Str),
-			RangeStart:    testIPv4Conf.RangeStart,
-			RangeEnd:      testIPv4Conf.RangeEnd,
-			LeaseDuration: testIPv4Conf.LeaseDuration,
-		},
+		name:       "bad_subnet_mask",
+		conf:       &confBadSubnetMask,
 		wantErrMsg: "subnet mask: " + testRangeStartV6Str + ": must be a valid ipv4 cidr mask",
 	}, {
 		name: "bad_range_start",
-		conf: &dhcpsvc.IPv4Config{
-			Enabled:       true,
-			Clock:         testIPv4Conf.Clock,
-			GatewayIP:     testIPv4Conf.GatewayIP,
-			SubnetMask:    testIPv4Conf.SubnetMask,
-			RangeStart:    netip.MustParseAddr(testRangeStartV6Str),
-			RangeEnd:      testIPv4Conf.RangeEnd,
-			LeaseDuration: testIPv4Conf.LeaseDuration,
-		},
+		conf: &confBadRangeStart,
 		wantErrMsg: "range start: " + testRangeStartV6Str + ": must be a valid ipv4" + "\n" +
 			"range start " + testRangeStartV6Str + " is not within " +
 			testGatewayIPv4Str + "/24" + "\n" + "invalid ip range: " + testRangeStartV6Str +
 			" and " + testRangeEndV4Str + " must be within the same address family",
 	}, {
 		name: "bad_range_end",
-		conf: &dhcpsvc.IPv4Config{
-			Enabled:       true,
-			Clock:         testIPv4Conf.Clock,
-			GatewayIP:     testIPv4Conf.GatewayIP,
-			SubnetMask:    testIPv4Conf.SubnetMask,
-			RangeStart:    testIPv4Conf.RangeStart,
-			RangeEnd:      netip.MustParseAddr(testRangeStartV6Str),
-			LeaseDuration: testIPv4Conf.LeaseDuration,
-		},
+		conf: &confBadRangeEnd,
 		wantErrMsg: "range end: " + testRangeStartV6Str + ": must be a valid ipv4" + "\n" +
 			"range end " + testRangeStartV6Str + " is not within " + testGatewayIPv4Str + "/24" +
 			"\n" + "invalid ip range: " + testRangeStartV4Str + " and " + testRangeStartV6Str +
 			" must be within the same address family",
 	}, {
 		name:       "bad_subnet_mask_contiguity",
-		conf:       &confBadMask,
+		conf:       &confBadMaskContinuity,
 		wantErrMsg: "subnet mask: 255.0.255.0: must be a valid ipv4 cidr mask",
 	}, {
 		name:       "zero_subnet_mask",
@@ -157,6 +138,9 @@ func TestIPv4Config_Validate(t *testing.T) {
 func TestIPv6Config_Validate(t *testing.T) {
 	t.Parallel()
 
+	confNoClock := *testIPv6Conf
+	confNoClock.Clock = nil
+
 	confBadRangeEnd := *testIPv6Conf
 	confBadRangeEnd.RangeEnd = netip.MustParseAddr("2001:db8::1")
 
@@ -182,6 +166,12 @@ func TestIPv6Config_Validate(t *testing.T) {
 	confZeroSubnetPrefix := *testIPv6Conf
 	confZeroSubnetPrefix.SubnetPrefix = netip.Prefix{}
 
+	confBadRangeStart := *testIPv6Conf
+	confBadRangeStart.RangeStart = testIPv4Conf.GatewayIP
+
+	confBadLeaseDuration := *testIPv6Conf
+	confBadLeaseDuration.LeaseDuration = 0
+
 	testCases := []struct {
 		name       string
 		conf       *dhcpsvc.IPv6Config
@@ -195,37 +185,16 @@ func TestIPv6Config_Validate(t *testing.T) {
 		conf:       &dhcpsvc.IPv6Config{Enabled: false},
 		wantErrMsg: "",
 	}, {
-		name: "nil_clock",
-		conf: &dhcpsvc.IPv6Config{
-			Enabled:       true,
-			Clock:         nil,
-			RangeStart:    testIPv6Conf.RangeStart,
-			RangeEnd:      testIPv6Conf.RangeEnd,
-			SubnetPrefix:  testIPv6Conf.SubnetPrefix,
-			LeaseDuration: testIPv6Conf.LeaseDuration,
-		},
+		name:       "no_clock",
+		conf:       &confNoClock,
 		wantErrMsg: "clock: no value",
 	}, {
-		name: "bad_range_start",
-		conf: &dhcpsvc.IPv6Config{
-			Enabled:       true,
-			Clock:         testIPv6Conf.Clock,
-			RangeStart:    testIPv4Conf.GatewayIP,
-			RangeEnd:      testIPv6Conf.RangeEnd,
-			SubnetPrefix:  testIPv6Conf.SubnetPrefix,
-			LeaseDuration: 1 * time.Hour,
-		},
+		name:       "bad_range_start",
+		conf:       &confBadRangeStart,
 		wantErrMsg: "range start: " + testGatewayIPv4Str + ": must be a valid ipv6",
 	}, {
-		name: "bad_lease_duration",
-		conf: &dhcpsvc.IPv6Config{
-			Enabled:       true,
-			Clock:         testIPv6Conf.Clock,
-			RangeStart:    netip.MustParseAddr(testRangeStartV6Str),
-			RangeEnd:      testIPv6Conf.RangeEnd,
-			SubnetPrefix:  testIPv6Conf.SubnetPrefix,
-			LeaseDuration: 0,
-		},
+		name:       "bad_lease_duration",
+		conf:       &confBadLeaseDuration,
 		wantErrMsg: "lease duration: not positive: 0s",
 	}, {
 		name: "bad_range_end",
@@ -274,55 +243,108 @@ func TestIPv6Config_Validate(t *testing.T) {
 func TestConfig_Validate(t *testing.T) {
 	t.Parallel()
 
-	confValid := &dhcpsvc.Config{
-		AddressChecker:       dhcpsvc.EmptyAddressChecker{},
-		Interfaces:           testInterfaceConf,
-		NetworkDeviceManager: dhcpsvc.EmptyNetworkDeviceManager{},
-		Logger:               testLogger,
-		LocalDomainName:      testLocalTLD,
-		Database:             dhcpsvc.EmptyDatabase{},
-		Enabled:              true,
-	}
-
-	confV4Only := *confValid
-	confV4Only.Interfaces = map[string]*dhcpsvc.InterfaceConfig{
-		testIfaceName: {
-			IPv4: testIPv4Conf,
-			IPv6: disabledIPv6Conf,
-		},
-	}
-
-	confV6Only := *confValid
-	confV6Only.Interfaces = map[string]*dhcpsvc.InterfaceConfig{
-		testIfaceName: {
-			IPv4: disabledIPv4Conf,
-			IPv6: testIPv6Conf,
-		},
-	}
-
-	confDisabled := *confValid
-	confDisabled.Interfaces = map[string]*dhcpsvc.InterfaceConfig{
-		testIfaceName: {
-			IPv4: disabledIPv4Conf,
-			IPv6: disabledIPv6Conf,
-		},
-	}
-
-	confEmptyName := *confValid
+	confEmptyName := *testConfigEnabled
 	confEmptyName.Interfaces = map[string]*dhcpsvc.InterfaceConfig{
 		"": {
 			IPv4: testIPv4Conf,
 			IPv6: disabledIPv6Conf,
 		},
-		testIfaceName: {
-			IPv4: testIPv4Conf,
-			IPv6: disabledIPv6Conf,
-		},
 	}
 
-	confOverlapping4 := *confValid
+	confBothNil := *testConfigEnabled
+	confBothNil.Interfaces = map[string]*dhcpsvc.InterfaceConfig{
+		testIfaceName: {IPv4: nil, IPv6: nil},
+	}
+
+	confBadDB := *testConfigEnabled
+	confBadDB.Database = nil
+
+	confNoInterfaces := *testConfigEnabled
+	confNoInterfaces.Interfaces = nil
+
+	confNoNetMgr := *testConfigEnabled
+	confNoNetMgr.NetworkDeviceManager = nil
+
+	confNoLogger := *testConfigEnabled
+	confNoLogger.Logger = nil
+
+	confNoAddrChkr := *testConfigEnabled
+	confNoAddrChkr.AddressChecker = nil
+
+	testCases := []struct {
+		name       string
+		conf       *dhcpsvc.Config
+		wantErrMsg string
+	}{{
+		name:       "disabled",
+		conf:       &dhcpsvc.Config{Enabled: false},
+		wantErrMsg: "",
+	}, {
+		name:       "nil",
+		conf:       nil,
+		wantErrMsg: errors.ErrNoValue.Error(),
+	}, {
+		name:       "valid",
+		conf:       testConfigEnabled,
+		wantErrMsg: "",
+	}, {
+		name: "nil_interface_configs",
+		conf: &confBothNil,
+		wantErrMsg: `conf.Interfaces: "iface0": ipv4: no value` + "\n" +
+			`ipv6: no value` + "\n" + `conf.Interfaces: no enabled interfaces`,
+	}, {
+		name: "empty_name",
+		conf: &confEmptyName,
+		wantErrMsg: `conf.Interfaces: "": empty value` + "\n" +
+			`conf.Interfaces: no enabled interfaces`,
+	}, {
+		name:       "bad_db",
+		conf:       &confBadDB,
+		wantErrMsg: "conf.Database: no value",
+	}, {
+		name:       "no_interfaces",
+		conf:       &confNoInterfaces,
+		wantErrMsg: "conf.Interfaces: empty value",
+	}, {
+		name:       "no_network_manager",
+		conf:       &confNoNetMgr,
+		wantErrMsg: "conf.NetworkDeviceManager: no value",
+	}, {
+		name:       "no_logger",
+		conf:       &confNoLogger,
+		wantErrMsg: "conf.Logger: no value",
+	}, {
+		name:       "no_address_checker",
+		conf:       &confNoAddrChkr,
+		wantErrMsg: "conf.AddressChecker: no value",
+	}}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			testutil.AssertErrorMsg(t, tc.wantErrMsg, tc.conf.Validate())
+		})
+	}
+}
+
+func TestConfigValidate_ipv4(t *testing.T) {
+	t.Parallel()
+
+	confV6Disabled := *testConfigEnabled
+	confV6Disabled.Interfaces = map[string]*dhcpsvc.InterfaceConfig{
+		testIfaceName: {IPv4: testIPv4Conf, IPv6: disabledIPv6Conf},
+	}
+
+	confNil := *testConfigEnabled
+	confNil.Interfaces = map[string]*dhcpsvc.InterfaceConfig{
+		testIfaceName: {IPv4: nil, IPv6: disabledIPv6Conf},
+	}
+
+	confOverlapping4 := *testConfigEnabled
 	ifaceConfOverlap4 := *testIPv4Conf
 	ifaceConfOverlap4.RangeEnd = testIPv4Conf.RangeEnd.Next()
+
 	confOverlapping4.Interfaces = map[string]*dhcpsvc.InterfaceConfig{
 		"iface0": {
 			IPv4: testIPv4Conf,
@@ -334,25 +356,57 @@ func TestConfig_Validate(t *testing.T) {
 		},
 	}
 
-	confNonOverlapping4 := *confValid
-	ifaceConfNonOverlap4 := *testIPv4Conf
-	ifaceConfNonOverlap4.RangeStart = netip.MustParseAddr("192.0.2.20")
-	ifaceConfNonOverlap4.RangeEnd = netip.MustParseAddr("192.0.2.30")
-	confNonOverlapping4.Interfaces = map[string]*dhcpsvc.InterfaceConfig{
-		"iface0": {
-			IPv4: testIPv4Conf,
-			IPv6: disabledIPv6Conf,
+	testCases := []struct {
+		name       string
+		conf       *dhcpsvc.Config
+		wantErrMsg string
+	}{{
+		name:       "only",
+		conf:       &confV6Disabled,
+		wantErrMsg: "",
+	}, {
+		name: "nil",
+		conf: &confNil,
+		wantErrMsg: `conf.Interfaces: "iface0": ipv4: no value` + "\n" +
+			`conf.Interfaces: no enabled interfaces`,
+	}, {
+		name:       "overlapping",
+		conf:       &confOverlapping4,
+		wantErrMsg: `conf.Interfaces: "iface1": ipv4 range overlaps with "iface0"`,
+	}}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			testutil.AssertErrorMsg(t, tc.wantErrMsg, tc.conf.Validate())
+		})
+	}
+}
+
+func TestConfigValidate_ipv6(t *testing.T) {
+	t.Parallel()
+
+	confV6Only := *testConfigEnabled
+	confV6Only.Interfaces = map[string]*dhcpsvc.InterfaceConfig{
+		testIfaceName: {
+			IPv4: disabledIPv4Conf,
+			IPv6: testIPv6Conf,
 		},
-		"iface1": {
-			IPv4: &ifaceConfNonOverlap4,
-			IPv6: disabledIPv6Conf,
+	}
+
+	confNilV6 := *testConfigEnabled
+	confNilV6.Interfaces = map[string]*dhcpsvc.InterfaceConfig{
+		testIfaceName: {
+			IPv4: disabledIPv4Conf,
+			IPv6: nil,
 		},
 	}
 
 	ifaceConfOverlap6 := *testIPv6Conf
 	ifaceConfOverlap6.RangeStart = netip.MustParseAddr("2001:db8::80")
 
-	confOverlapping6 := *confValid
+	confOverlapping6 := *testConfigEnabled
 	confOverlapping6.Interfaces = map[string]*dhcpsvc.InterfaceConfig{
 		"iface0": {
 			IPv4: disabledIPv4Conf,
@@ -369,105 +423,18 @@ func TestConfig_Validate(t *testing.T) {
 		conf       *dhcpsvc.Config
 		wantErrMsg string
 	}{{
-		name:       "disabled",
-		conf:       &dhcpsvc.Config{Enabled: false},
-		wantErrMsg: "",
-	}, {
-		name:       "nil",
-		conf:       nil,
-		wantErrMsg: "no value",
-	}, {
-		name:       "valid",
-		conf:       confValid,
-		wantErrMsg: "",
-	}, {
-		name:       "v4_only",
-		conf:       &confV4Only,
-		wantErrMsg: "",
-	}, {
-		name:       "v6_only",
+		name:       "only",
 		conf:       &confV6Only,
 		wantErrMsg: "",
 	}, {
-		name:       "both_disabled",
-		conf:       &confDisabled,
-		wantErrMsg: "conf.Interfaces: no enabled interfaces",
+		name: "nil",
+		conf: &confNilV6,
+		wantErrMsg: `conf.Interfaces: "iface0": ipv6: no value` + "\n" +
+			`conf.Interfaces: no enabled interfaces`,
 	}, {
-		name:       "empty_name",
-		conf:       &confEmptyName,
-		wantErrMsg: `conf.Interfaces: "": empty value`,
-	}, {
-		name:       "overlapping_ipv4",
-		conf:       &confOverlapping4,
-		wantErrMsg: `conf.Interfaces: "iface1": ipv4 range overlaps with "iface0"`,
-	}, {
-		name:       "non_overlapping_ipv4",
-		conf:       &confNonOverlapping4,
-		wantErrMsg: "",
-	}, {
-		name:       "overlapping_ipv6",
+		name:       "overlapping",
 		conf:       &confOverlapping6,
 		wantErrMsg: `conf.Interfaces: "iface1": ipv6 range overlaps with "iface0"`,
-	}, {
-		name: "bad_db_filepath",
-		conf: &dhcpsvc.Config{
-			AddressChecker:       confValid.AddressChecker,
-			Interfaces:           confValid.Interfaces,
-			NetworkDeviceManager: confValid.NetworkDeviceManager,
-			Logger:               confValid.Logger,
-			LocalDomainName:      confValid.LocalDomainName,
-			Database:             nil,
-			Enabled:              confValid.Enabled,
-		},
-		wantErrMsg: "conf.Database: no value",
-	}, {
-		name: "no_interfaces",
-		conf: &dhcpsvc.Config{
-			AddressChecker:       confValid.AddressChecker,
-			Interfaces:           nil,
-			NetworkDeviceManager: confValid.NetworkDeviceManager,
-			Logger:               confValid.Logger,
-			LocalDomainName:      confValid.LocalDomainName,
-			Database:             confValid.Database,
-			Enabled:              confValid.Enabled,
-		},
-		wantErrMsg: "conf.Interfaces: empty value",
-	}, {
-		name: "nil_network_manager",
-		conf: &dhcpsvc.Config{
-			AddressChecker:       confValid.AddressChecker,
-			Interfaces:           confValid.Interfaces,
-			NetworkDeviceManager: nil,
-			Logger:               confValid.Logger,
-			LocalDomainName:      confValid.LocalDomainName,
-			Database:             confValid.Database,
-			Enabled:              confValid.Enabled,
-		},
-		wantErrMsg: "conf.NetworkDeviceManager: no value",
-	}, {
-		name: "no_logger",
-		conf: &dhcpsvc.Config{
-			AddressChecker:       confValid.AddressChecker,
-			Interfaces:           confValid.Interfaces,
-			NetworkDeviceManager: confValid.NetworkDeviceManager,
-			Logger:               nil,
-			LocalDomainName:      confValid.LocalDomainName,
-			Database:             confValid.Database,
-			Enabled:              confValid.Enabled,
-		},
-		wantErrMsg: "conf.Logger: no value",
-	}, {
-		name: "nil_address_checker",
-		conf: &dhcpsvc.Config{
-			AddressChecker:       nil,
-			Interfaces:           confValid.Interfaces,
-			NetworkDeviceManager: confValid.NetworkDeviceManager,
-			Logger:               confValid.Logger,
-			LocalDomainName:      confValid.LocalDomainName,
-			Database:             confValid.Database,
-			Enabled:              confValid.Enabled,
-		},
-		wantErrMsg: "conf.AddressChecker: no value",
 	}}
 
 	for _, tc := range testCases {

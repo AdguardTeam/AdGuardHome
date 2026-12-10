@@ -56,6 +56,9 @@ type netInterface struct {
 	// expiration checks.
 	clock timeutil.Clock
 
+	// subnet is the network subnet of the interface.
+	subnet netip.Prefix
+
 	// indexMu protects the index, leases, and leasedOffsets.
 	indexMu *sync.RWMutex
 
@@ -69,7 +72,7 @@ type netInterface struct {
 	// leases is the set of DHCP leases assigned to this interface.
 	leases map[macKey]*Lease
 
-	// addrSpace is the IPv4 address space allocated for leasing.
+	// addrSpace is the IP address space allocated for leasing.
 	addrSpace ipRange
 
 	// name is the name of the network interface.

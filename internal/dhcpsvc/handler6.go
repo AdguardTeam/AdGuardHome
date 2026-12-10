@@ -205,7 +205,7 @@ func (iface *dhcpInterfaceV6) handleRequest(
 	}
 
 	reqIP, hasReqIP := iana.requestedAddr()
-	if hasReqIP && !iface.subnetPrefix.Contains(reqIP) {
+	if hasReqIP && !iface.common.subnet.Contains(reqIP) {
 		respIANA := newIANAWithStatus(iana.ID, layers.DHCPv6StatusCodeNotOnLink)
 		resp.Options = iface.newRequestRespOpts(fd, req, cliID, respIANA)
 

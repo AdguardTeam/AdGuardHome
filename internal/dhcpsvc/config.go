@@ -98,11 +98,11 @@ func (conf *Config) validateInterfaces(orig []error) (errs []error) {
 			continue
 		}
 
-		if ifaceConf.isIPv4Enabled() {
+		if ifaceConf.IPv4.Enabled {
 			enabledNames4 = append(enabledNames4, name)
 		}
 
-		if ifaceConf.isIPv6Enabled() {
+		if ifaceConf.IPv6.Enabled {
 			enabledNames6 = append(enabledNames6, name)
 		}
 	}
@@ -135,10 +135,12 @@ func validateNamedInterface(name string, ifaceConf *InterfaceConfig) (err error)
 
 // InterfaceConfig is the configuration of a single DHCP interface.
 type InterfaceConfig struct {
-	// IPv4 is the configuration of DHCP protocol for IPv4 address family.
+	// IPv4 is the configuration of DHCP protocol for IPv4 address family.  It
+	// should not be nil.
 	IPv4 *IPv4Config
 
-	// IPv6 is the configuration of DHCP protocol for IPv6 address family.
+	// IPv6 is the configuration of DHCP protocol for IPv6 address family.  It
+	// should not be nil.
 	IPv6 *IPv6Config
 }
 
@@ -208,16 +210,6 @@ func (conf *Config) validateOverlap6(orig []error, nameA, nameB string) (errs []
 	}
 
 	return errs
-}
-
-// isIPv4Enabled returns true if the IPv4 configuration of ic is enabled.
-func (ic *InterfaceConfig) isIPv4Enabled() (ok bool) {
-	return ic != nil && ic.IPv4 != nil && ic.IPv4.Enabled
-}
-
-// isIPv6Enabled returns true if the IPv6 configuration of ic is enabled.
-func (ic *InterfaceConfig) isIPv6Enabled() (ok bool) {
-	return ic != nil && ic.IPv6 != nil && ic.IPv6.Enabled
 }
 
 // overlaps4 returns true if the IPv4 ranges of the two interfaces overlap.  a
