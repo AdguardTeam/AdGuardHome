@@ -14,7 +14,7 @@ import { type CheckResultData, type ResultActionKind } from '../../types';
 
 import s from './CheckResult.module.pcss';
 
-const STANDALONE_RESULT_REASONS = new Set([
+const STANDALONE_RESULT_REASONS = new Set<string>([
     FILTERED_STATUS.NOT_FILTERED_NOT_FOUND,
     FILTERED_STATUS.NOT_FILTERED_ERROR,
     FILTERED_STATUS.FILTERED_INVALID,

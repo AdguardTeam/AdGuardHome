@@ -110,6 +110,8 @@ type Config struct {
 	CacheEnabled bool `yaml:"cache_enabled"`
 
 	// CacheSize is the DNS cache size (in bytes).
+	//
+	// TODO(f.setrakov): Use [datasize.ByteSize].
 	CacheSize uint32 `yaml:"cache_size"`
 
 	// CacheMinTTL is the override TTL value (minimum) received from upstream
@@ -432,14 +434,13 @@ func prepareCacheConfig(
 	maxTTL uint32,
 ) (prepared *proxy.Config, err error) {
 	if isEnabled {
-		cacheSize := datasize.ByteSize(size)
-		err = validate.Positive("cache_size", cacheSize)
+		err = validate.Positive("cache_size", size)
 		if err != nil {
 			return nil, fmt.Errorf("cache_enabled is true: %w", err)
 		}
 
 		conf.CacheEnabled = true
-		conf.CacheSizeBytes = cacheSize
+		conf.CacheSizeBytes = datasize.ByteSize(size)
 	}
 
 	err = validateCacheTTL(minTTL, maxTTL)
