@@ -193,7 +193,8 @@ func (s *Server) handleAccessList(w http.ResponseWriter, r *http.Request) {
 
 // validateAccessSet checks the internal accessListJSON lists.  To search for
 // duplicates, we cannot compare the new stringutil.Set and []string, because
-// creating a set for a large array can be an unnecessary algorithmic complexity
+// creating a set for a large array can be an unnecessary algorithmic
+// complexity.
 func validateAccessSet(list *accessListJSON) (err error) {
 	allowed, err := validateStrUniq(list.AllowedClients)
 	if err != nil {
@@ -221,9 +222,9 @@ func validateAccessSet(list *accessListJSON) (err error) {
 	)
 }
 
-// validateStrUniq returns an informative error if clients are not unique.
-// It performs a case-insensitive check and returns a map set of the unique
-// lowercased strings.  duplicate values are reported in their original casing.
+// validateStrUniq returns an informative error if strs are not unique.  It
+// performs a case-insensitive check and returns a map set of the unique
+// lowercased strings.  Duplicate values are reported in their original casing.
 func validateStrUniq(strs []string) (m *container.MapSet[string], err error) {
 	var dup []string
 	m = container.NewMapSet[string]()

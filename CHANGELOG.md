@@ -31,7 +31,7 @@ NOTE: Add new changes BELOW THIS COMMENT.
 
 ### Fixed
 
-- ClientID case-sensivity ([#8817])
+- ClientID case-sensitivity ([#8817]).
 
 - Requests blocked by a CNAME or IP address in the upstream answer being shown with the *Rewritten* status and missing from the *Blocked* status filter in the new web interface ([#8806]).
 
