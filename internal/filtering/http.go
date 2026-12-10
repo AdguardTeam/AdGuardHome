@@ -212,9 +212,9 @@ func (d *DNSFilter) handleFilteringRemoveURL(w http.ResponseWriter, r *http.Requ
 		return
 	}
 
-	deleted := d.removeFilter(ctx, req.URL, req.Whitelist)
+	deleted, removed := d.removeFilter(ctx, req.URL, req.Whitelist)
 
-	if d.storage != nil && deleted.UID != (rulelist.UID{}) {
+	if removed && d.storage != nil {
 		sErr := d.storage.RemoveFilters(ctx, []rulelist.UID{deleted.UID})
 		if sErr != nil {
 			d.logger.ErrorContext(ctx, "removing filter from storage", slogutil.KeyError, sErr)
@@ -245,13 +245,14 @@ func (d *DNSFilter) handleFilteringRemoveURL(w http.ResponseWriter, r *http.Requ
 }
 
 // removeFilter removes the filter with url from d and returns it.  isAllowlist
-// selects the allowlist.  It returns zero [FilterYAML] if there is no such
-// filter for the given parameters.
+// selects the allowlist.  removed is false if there is no such filter for the
+// given parameters or if it could not be removed.  It returns zero [FilterYAML]
+// if there is no such filter.
 func (d *DNSFilter) removeFilter(
 	ctx context.Context,
 	url string,
 	isAllowlist bool,
-) (deleted FilterYAML) {
+) (deleted FilterYAML, removed bool) {
 	d.conf.filtersMu.Lock()
 	defer d.conf.filtersMu.Unlock()
 
@@ -271,7 +272,7 @@ func (d *DNSFilter) removeFilter(
 			slogutil.KeyError, errFilterNotExist,
 		)
 
-		return FilterYAML{}
+		return FilterYAML{}, false
 	}
 
 	deleted = (*filters)[delIdx]
@@ -286,14 +287,14 @@ func (d *DNSFilter) removeFilter(
 			slogutil.KeyError, err,
 		)
 
-		return deleted
+		return deleted, false
 	}
 
 	*filters = slices.Delete(*filters, delIdx, delIdx+1)
 
 	d.logger.InfoContext(ctx, "deleted filter", "id", deleted.ID)
 
-	return deleted
+	return deleted, true
 }
 
 type filterURLReqData struct {
