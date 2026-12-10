@@ -33,6 +33,17 @@ type Storage interface {
 	// IsLoadedFromCache returns true if the rule lists have been loaded from
 	// cache files.
 	IsLoadedFromCache(ctx context.Context) (ok bool)
+
+	// AddFilters adds the given filters to the corresponding engines and
+	// rebuilds their rule storages from the rule lists already loaded in
+	// memory.  Only the new filters are refreshed.
+	AddFilters(ctx context.Context, blockFilters, allowFilters []*Filter) (err error)
+
+	// RemoveFilters removes the filters with the given UIDs from the storage.
+	RemoveFilters(ctx context.Context, uids []UID) (err error)
+
+	// SetCustomRules replaces the custom rules of the storage.
+	SetCustomRules(rules []string) (err error)
 }
 
 // type check
@@ -63,6 +74,24 @@ func (EmptyStorage) LoadFromCache(_ context.Context) (err error) {
 // always returns true.
 func (EmptyStorage) IsLoadedFromCache(_ context.Context) (ok bool) {
 	return true
+}
+
+// AddFilters implements the [Storage] interface for EmptyStorage.  It always
+// returns nil.
+func (EmptyStorage) AddFilters(_ context.Context, _, _ []*Filter) (err error) {
+	return nil
+}
+
+// RemoveFilters implements the [Storage] interface for EmptyStorage.  It always
+// returns nil.
+func (EmptyStorage) RemoveFilters(_ context.Context, _ []UID) (err error) {
+	return nil
+}
+
+// SetCustomRules implements the [Storage] interface for EmptyStorage.  It
+// always returns nil.
+func (EmptyStorage) SetCustomRules(_ []string) (err error) {
+	return nil
 }
 
 // DefaultStorage is the default rule-list storage.  Refresh operations are
@@ -201,6 +230,7 @@ func (s *DefaultStorage) Close() (err error) {
 	return errors.Join(
 		s.allow.Close(),
 		s.block.Close(),
+		s.custom.Close(),
 	)
 }
 
@@ -255,4 +285,78 @@ func (s *DefaultStorage) IsLoadedFromCache(_ context.Context) (ok bool) {
 	defer s.lifecycleMu.Unlock()
 
 	return s.loadedFromCache
+}
+
+// refreshFilters refreshes the given filters and returns the ones that have
+// been refreshed successfully along with the refresh errors.  s.lifecycleMu
+// must be locked.
+func (s *DefaultStorage) refreshFilters(
+	ctx context.Context,
+	filters []*Filter,
+) (refreshed []*Filter, errs []error) {
+	refreshed = make([]*Filter, 0, len(filters))
+	for _, f := range filters {
+		_, err := f.Refresh(ctx, s.parseBuf, s.httpCli, s.cacheDir, s.maxSize)
+		if err != nil {
+			errs = append(errs, fmt.Errorf("refreshing filter %s: %w", f.uid, err))
+
+			continue
+		}
+
+		refreshed = append(refreshed, f)
+	}
+
+	return refreshed, errs
+}
+
+// AddFilters implements the [Storage] interface for *DefaultStorage.
+func (s *DefaultStorage) AddFilters(
+	ctx context.Context,
+	blockFilters []*Filter,
+	allowFilters []*Filter,
+) (err error) {
+	s.lifecycleMu.Lock()
+	defer s.lifecycleMu.Unlock()
+
+	if s.isClosed() {
+		return ErrClosed
+	}
+
+	var errs []error
+
+	blockOK, blockErrs := s.refreshFilters(ctx, blockFilters)
+	errs = append(errs, blockErrs...)
+
+	allowOK, allowErrs := s.refreshFilters(ctx, allowFilters)
+	errs = append(errs, allowErrs...)
+
+	errs = append(errs, s.block.addFilters(ctx, blockOK))
+	errs = append(errs, s.allow.addFilters(ctx, allowOK))
+
+	return errors.Join(errs...)
+}
+
+// RemoveFilters implements the [Storage] interface for *DefaultStorage.  Closes
+// the removed filters.
+func (s *DefaultStorage) RemoveFilters(ctx context.Context, uids []UID) (err error) {
+	if len(uids) == 0 {
+		return nil
+	}
+
+	s.lifecycleMu.Lock()
+	defer s.lifecycleMu.Unlock()
+
+	if s.isClosed() {
+		return ErrClosed
+	}
+
+	return errors.Join(
+		s.allow.removeFilters(ctx, uids),
+		s.block.removeFilters(ctx, uids),
+	)
+}
+
+// SetCustomRules implements the [Storage] interface for *DefaultStorage.
+func (s *DefaultStorage) SetCustomRules(rules []string) (err error) {
+	return s.custom.UpdateRules(rules)
 }
