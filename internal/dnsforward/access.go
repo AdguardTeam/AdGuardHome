@@ -55,7 +55,7 @@ func processAccessClients(
 				return fmt.Errorf("value %q at index %d: bad ip, cidr, or clientid", s, i)
 			}
 
-			clientIDs.Add(s)
+			clientIDs.Add(strings.ToLower(s))
 		}
 	}
 
@@ -110,7 +110,8 @@ func (a *accessManager) allowlistMode() (ok bool) {
 	return a.allowedIPs.Len() != 0 || a.allowedClientIDs.Len() != 0 || len(a.allowedNets) != 0
 }
 
-// isBlockedClientID returns true if the ClientID should be blocked.
+// isBlockedClientID returns true if the ClientID should be blocked.  The check
+// is case-insensitive and considers the allowlist mode if enabled.
 func (a *accessManager) isBlockedClientID(id string) (ok bool) {
 	allowlistMode := a.allowlistMode()
 	if id == "" {
@@ -118,6 +119,8 @@ func (a *accessManager) isBlockedClientID(id string) (ok bool) {
 		// default.
 		return allowlistMode
 	}
+
+	id = strings.ToLower(id)
 
 	if allowlistMode {
 		return !a.allowedClientIDs.Has(id)
@@ -219,15 +222,18 @@ func validateAccessSet(list *accessListJSON) (err error) {
 }
 
 // validateStrUniq returns an informative error if clients are not unique.
-func validateStrUniq(clients []string) (m *container.MapSet[string], err error) {
+// It performs a case-insensitive check and returns a map set of the unique
+// lowercased strings.  duplicate values are reported in their original casing.
+func validateStrUniq(strs []string) (m *container.MapSet[string], err error) {
 	var dup []string
 	m = container.NewMapSet[string]()
-	for _, client := range clients {
-		if m.Has(client) {
+	for _, client := range strs {
+		loweredCl := strings.ToLower(client)
+		if m.Has(loweredCl) {
 			dup = append(dup, client)
 		}
 
-		m.Add(client)
+		m.Add(loweredCl)
 	}
 
 	if len(dup) != 0 {
