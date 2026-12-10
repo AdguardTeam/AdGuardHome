@@ -272,13 +272,16 @@ type DNSFilter struct {
 	rulesStorageAllow    *filterlist.RuleStorage
 	filteringEngineAllow *urlfilter.DNSEngine
 
+	// storageMu protects storage and storageWorker.
+	storageMu *sync.Mutex
+
 	// storage is the rule-list storage built from the filters.
 	//
 	// TODO(d.kolyshev):  Use it for matching, remove legacy engines above.
 	storage rulelist.Storage
 
 	// storageWorker is the rule-list storage update worker, if it has been
-	// started.  It is set to nil by Close after being shut down, since its
+	// started.  It is set to nil by Shutdown after being shut down, since its
 	// Shutdown method must not be called more than once.
 	storageWorker *service.RefreshWorker
 
@@ -422,14 +425,19 @@ var _ service.Shutdowner = (*DNSFilter)(nil)
 // filtering and closes the object.  It is safe to call Shutdown while a
 // storage update is in progress: the result of the update is discarded.
 func (d *DNSFilter) Shutdown(ctx context.Context) (err error) {
-	d.engineLock.Lock()
-	defer d.engineLock.Unlock()
+	func() {
+		d.engineLock.Lock()
+		defer d.engineLock.Unlock()
 
-	if d.done != nil {
-		d.done <- struct{}{}
-	}
+		if d.done != nil {
+			d.done <- struct{}{}
+		}
 
-	d.reset(ctx)
+		d.reset(ctx)
+	}()
+
+	d.storageMu.Lock()
+	defer d.storageMu.Unlock()
 
 	var errs []error
 	if d.storageWorker != nil {
@@ -1032,6 +1040,7 @@ func New(c *Config, blockFilters []Filter) (d *DNSFilter, err error) {
 		bufPool:                syncutil.NewSlicePool[byte](rulelist.DefaultRuleBufSize),
 		safeSearch:             c.SafeSearch,
 		refreshLock:            &sync.Mutex{},
+		storageMu:              &sync.Mutex{},
 		safeBrowsingChecker:    c.SafeBrowsingChecker,
 		parentalControlChecker: c.ParentalControlChecker,
 		applyClientFiltering:   c.ApplyClientFiltering,
@@ -1198,8 +1207,8 @@ func (d *DNSFilter) startStorageUpdateWorker(ctx context.Context) {
 		"refreshing storage",
 	)
 
-	d.engineLock.Lock()
-	defer d.engineLock.Unlock()
+	d.storageMu.Lock()
+	defer d.storageMu.Unlock()
 
 	strg := d.storage
 	if strg == nil {
