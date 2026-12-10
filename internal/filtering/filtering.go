@@ -1137,6 +1137,10 @@ func (d *DNSFilter) initFilteringStorage(ctx context.Context) (s rulelist.Storag
 	}
 
 	// TODO(d.kolyshev):  Load storage from cache.
+	err = storage.Refresh(ctx)
+	if err != nil {
+		d.logger.ErrorContext(ctx, "refreshing rule-list storage", slogutil.KeyError, err)
+	}
 
 	return storage, nil
 }
@@ -1183,16 +1187,6 @@ func (d *DNSFilter) filtersUpdateIvl() (ivl time.Duration) {
 // startStorageUpdateWorker starts a background worker that periodically updates
 // the rule-list storage from the filter lists.
 func (d *DNSFilter) startStorageUpdateWorker(ctx context.Context) {
-	strg := d.storage
-	if strg == nil {
-		return
-	}
-
-	// Populate the storage from the network on start.
-	if err := strg.Refresh(ctx); err != nil {
-		d.logger.ErrorContext(ctx, "refreshing rule-list storage", slogutil.KeyError, err)
-	}
-
 	ivl := d.filtersUpdateIvl()
 	if ivl <= 0 {
 		return
@@ -1203,6 +1197,14 @@ func (d *DNSFilter) startStorageUpdateWorker(ctx context.Context) {
 		slog.LevelError,
 		"refreshing storage",
 	)
+
+	d.engineLock.Lock()
+	defer d.engineLock.Unlock()
+
+	strg := d.storage
+	if strg == nil {
+		return
+	}
 
 	d.storageWorker = service.NewRefreshWorker(&service.RefreshWorkerConfig{
 		Clock: timeutil.SystemClock{},
