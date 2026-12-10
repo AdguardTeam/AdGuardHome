@@ -186,7 +186,6 @@ func (f *Filter) loadFromCache(parseBuf []byte, cacheDir string) (ok bool, err e
 
 	f.checksum = parseRes.Checksum
 	f.rulesCount = parseRes.RulesCount
-	f.setName(parseRes.Title)
 	f.updated = fi.ModTime()
 
 	return true, nil
