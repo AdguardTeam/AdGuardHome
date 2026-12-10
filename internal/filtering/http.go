@@ -167,8 +167,8 @@ func (d *DNSFilter) handleFilteringAddURL(w http.ResponseWriter, r *http.Request
 		return
 	}
 
-	if d.storage != nil {
-		d.addFilterToStorage(ctx, filt, filt.white)
+	if strg := d.currentStorage(); strg != nil {
+		d.addFilterToStorage(ctx, strg, filt, filt.white)
 	}
 
 	d.conf.ConfModifier.Apply(ctx)
@@ -214,10 +214,12 @@ func (d *DNSFilter) handleFilteringRemoveURL(w http.ResponseWriter, r *http.Requ
 
 	deleted, removed := d.removeFilter(ctx, req.URL, req.Whitelist)
 
-	if removed && d.storage != nil {
-		sErr := d.storage.RemoveFilters(ctx, []rulelist.UID{deleted.UID})
-		if sErr != nil {
-			d.logger.ErrorContext(ctx, "removing filter from storage", slogutil.KeyError, sErr)
+	if removed {
+		if strg := d.currentStorage(); strg != nil {
+			err = strg.RemoveFilters(ctx, []rulelist.UID{deleted.UID})
+			if err != nil {
+				d.logger.ErrorContext(ctx, "removing filter from storage", slogutil.KeyError, err)
+			}
 		}
 	}
 
@@ -355,8 +357,10 @@ func (d *DNSFilter) handleFilteringSetURL(w http.ResponseWriter, r *http.Request
 		return
 	}
 
-	if restart && d.storage != nil {
-		d.updateStorageFilter(ctx, fj.Data.URL, fj.Whitelist)
+	if restart {
+		if strg := d.currentStorage(); strg != nil {
+			d.updateStorageFilter(ctx, strg, fj.Data.URL, fj.Whitelist)
+		}
 	}
 
 	d.conf.ConfModifier.Apply(ctx)
@@ -382,8 +386,8 @@ func (d *DNSFilter) handleFilteringSetRules(w http.ResponseWriter, r *http.Reque
 	}
 
 	d.conf.UserRules = req.Rules
-	if d.storage != nil {
-		err = d.storage.SetCustomRules(req.Rules)
+	if strg := d.currentStorage(); strg != nil {
+		err = strg.SetCustomRules(req.Rules)
 		if err != nil {
 			d.logger.ErrorContext(ctx, "setting custom rules in storage", slogutil.KeyError, err)
 		}

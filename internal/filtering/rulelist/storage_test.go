@@ -186,5 +186,8 @@ func TestDefaultStorage_SetCustomRules(t *testing.T) {
 	require.NoError(t, err)
 	testutil.CleanupAndRequireSuccess(t, strg.Close)
 
-	require.NoError(t, strg.SetCustomRules(nil))
+	require.NoError(t, strg.SetCustomRules([]string{
+		testRuleTextBlocked,
+		testRuleTextBlocked2,
+	}))
 }

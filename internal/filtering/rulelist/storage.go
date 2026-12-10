@@ -42,7 +42,8 @@ type Storage interface {
 	// RemoveFilters removes the filters with the given UIDs from the storage.
 	RemoveFilters(ctx context.Context, uids []UID) (err error)
 
-	// SetCustomRules replaces the custom rules of the storage.
+	// SetCustomRules replaces the custom rules of the storage.  It returns
+	// [ErrClosed] if the storage has already been closed.
 	SetCustomRules(rules []string) (err error)
 }
 
@@ -356,7 +357,15 @@ func (s *DefaultStorage) RemoveFilters(ctx context.Context, uids []UID) (err err
 	)
 }
 
-// SetCustomRules implements the [Storage] interface for *DefaultStorage.
+// SetCustomRules implements the [Storage] interface for *DefaultStorage.  It
+// returns [ErrClosed] if s has already been closed.
 func (s *DefaultStorage) SetCustomRules(rules []string) (err error) {
+	s.lifecycleMu.Lock()
+	defer s.lifecycleMu.Unlock()
+
+	if s.isClosed() {
+		return ErrClosed
+	}
+
 	return s.custom.UpdateRules(rules)
 }

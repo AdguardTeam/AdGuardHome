@@ -250,15 +250,21 @@ func (d *DNSFilter) findFilter(listURL string, isAllowlist bool) (flt FilterYAML
 	return filters[i], true
 }
 
-// updateStorageFilter updates the rule-list storage for the filter with
-// listURL, removing it and, if it is enabled, adding it back.
-func (d *DNSFilter) updateStorageFilter(ctx context.Context, listURL string, isAllowlist bool) {
+// updateStorageFilter updates the rule-list storage strg for the filter with
+// listURL, removing it and, if it is enabled, adding it back.  strg must not be
+// nil.
+func (d *DNSFilter) updateStorageFilter(
+	ctx context.Context,
+	strg rulelist.Storage,
+	listURL string,
+	isAllowlist bool,
+) {
 	flt, ok := d.findFilter(listURL, isAllowlist)
 	if !ok {
 		return
 	}
 
-	err := d.storage.RemoveFilters(ctx, []rulelist.UID{flt.UID})
+	err := strg.RemoveFilters(ctx, []rulelist.UID{flt.UID})
 	if err != nil {
 		d.logger.ErrorContext(ctx, "removing filter from storage", slogutil.KeyError, err)
 	}
@@ -267,12 +273,17 @@ func (d *DNSFilter) updateStorageFilter(ctx context.Context, listURL string, isA
 		return
 	}
 
-	d.addFilterToStorage(ctx, flt, isAllowlist)
+	d.addFilterToStorage(ctx, strg, flt, isAllowlist)
 }
 
-// addFilterToStorage adds flt to the rule-list storage.  isAllowlist selects
-// the allowlist.
-func (d *DNSFilter) addFilterToStorage(ctx context.Context, flt FilterYAML, isAllowlist bool) {
+// addFilterToStorage adds flt to the rule-list storage strg.  isAllowlist
+// selects the allowlist.  strg must not be nil.
+func (d *DNSFilter) addFilterToStorage(
+	ctx context.Context,
+	strg rulelist.Storage,
+	flt FilterYAML,
+	isAllowlist bool,
+) {
 	rlFlt, err := flt.toInternal(d.safeFSPatterns)
 	if err != nil {
 		d.logger.ErrorContext(ctx, "converting filter for storage", slogutil.KeyError, err)
@@ -281,9 +292,9 @@ func (d *DNSFilter) addFilterToStorage(ctx context.Context, flt FilterYAML, isAl
 	}
 
 	if isAllowlist {
-		err = d.storage.AddFilters(ctx, nil, []*rulelist.Filter{rlFlt})
+		err = strg.AddFilters(ctx, nil, []*rulelist.Filter{rlFlt})
 	} else {
-		err = d.storage.AddFilters(ctx, []*rulelist.Filter{rlFlt}, nil)
+		err = strg.AddFilters(ctx, []*rulelist.Filter{rlFlt}, nil)
 	}
 
 	if err != nil {

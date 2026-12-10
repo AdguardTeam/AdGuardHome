@@ -1155,6 +1155,16 @@ func (d *DNSFilter) initFilteringStorage(ctx context.Context) (s rulelist.Storag
 	return storage, nil
 }
 
+// currentStorage returns the current rule-list storage.  It returns nil if the
+// storage has not been initialized or has already been closed.  It is safe for
+// concurrent use.
+func (d *DNSFilter) currentStorage() (s rulelist.Storage) {
+	d.storageMu.Lock()
+	defer d.storageMu.Unlock()
+
+	return d.storage
+}
+
 // validateSafeFSPatterns validates and stores patterns for local filtering‑rule
 // files.
 func (d *DNSFilter) validateSafeFSPatterns(patterns []string) (err error) {
