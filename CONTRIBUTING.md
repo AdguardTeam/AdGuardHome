@@ -7,7 +7,7 @@ AdGuard-Project-Version: 1
 
 # Contributing
 
-If you want to contribute to AdGuard Home by filing or commenting on an issue or opening a pull request, please follow the instructions below.
+This guide covers three ways to contribute: open an issue, comment on an existing issue, or open a pull request.
 
 ## Scope
 
@@ -20,19 +20,21 @@ AdGuard Home is intended for small closed networks. It is meant to run inside yo
 
 ## General recommendations
 
-- **Avoid posting comments like “+1” or “this”.** Use the :+1: reaction on the issue instead, so we can see the level of support for issues.
+- **React with :+1: on the issue instead of posting “+1” or “this”.** We count reactions to see how much support an issue has.
 
-- **Avoid filing issues about localization errors** or sending localization updates as PRs. We’re using [CrowdIn] to manage our translations and we generally update them before each Beta and Release build. You can learn more about translating AdGuard products [in our Knowledge Base][kb-trans].
+- **Send translation fixes to [Crowdin], not to issues or pull requests.** We update translations from Crowdin before each beta and release build.
 
-- **Avoid filing issues about a filtering-rule list that misbehaves.** Such problems are tracked through the [separate form for filtering issues][form].
+    To learn how it works, see [AdGuard translation program][kb-trans].
+
+- **Report problems with a single blocklist through [the report form][form], not as an issue.** The blocklists are not part of AdGuard Home, so we can’t fix their contents here.
 
 - **Avoid sending or requesting updates to filtering-rule lists,** such as the ones for the Blocked Services feature or the list of approved filtering-rule lists. We update them from the [separate repository][hostlist] once before each Beta and Release build.
 
-- Please **follow the instructions in the issue and PR templates** and provide data for reproducing issues.
+- **Follow the templates.** They ask for the data we need to reproduce a problem or implement a feature.
 
-- Please **write the title of your issue or pull request in English.** Any language is fine in the body. An English title helps people and bots find duplicates.
+- **Write the title of your issue or pull request in English.** An English title helps people and bots find duplicates. The body can be in any language.
 
-[CrowdIn]:  https://crowdin.com/project/adguard-applications/en#/adguard-home
+[Crowdin]:  https://crowdin.com/project/adguard-applications/en#/adguard-home
 [form]:     https://link.adtidy.org/forward.html?action=report&app=home&from=github
 [hostlist]: https://github.com/AdguardTeam/HostlistsRegistry
 [kb-trans]: https://kb.adguard.com/en/general/adguard-translations
@@ -41,40 +43,46 @@ AdGuard Home is intended for small closed networks. It is meant to run inside yo
 
 ### Step 1. Search first
 
-Please **make sure that the issue is not a duplicate or a question.** If it’s a duplicate, please react to the original issue with a thumbs up. If it’s a question, search our [Wiki] first. If you do not find the answer, post the question on the GitHub [Discussions] page.
+**Search the existing issues first: your problem may already be reported.** If you find it, react with :+1: to that issue instead of opening a new one.
+
+If you have a question, look through the [Wiki] first. If you do not find the answer there, ask in [Discussions] instead of opening an issue.
 
 [Discussions]: https://github.com/AdguardTeam/AdGuardHome/discussions/categories/q-a
 [Wiki]:        https://github.com/AdguardTeam/AdGuardHome/wiki
 
 ### Step 2. Use the templates
 
-Developers must reproduce the faulty behavior to fix an issue. Please follow the instructions in the issue template carefully.
+To fix a problem, we first need to reproduce it. The issue template asks for the data that lets us do that. Do not ignore it.
 
 > [!NOTE]
 > We may close issues that do not include the data needed to reproduce the problem.
 
 ### Step 3. Review before submitting
 
-Make sure you’re following the general recommendations above.
+Check that the title is in English and the report has all the necessary information the template asks for.
 
 ## Pull requests
 
 ### Step 1. Search first
 
-Search for the problem first. Other contributors may already be working on it, and the maintainers may have rejected a similar change before.
+Search the existing issues and pull requests first. Other contributors may already be working on the same change, and maintainers may have rejected a similar one before.
 
-### Step 2. Discuss your change before writing code
+### Step 2. Create an issue to discuss your change
 
-Let the maintainers evaluate your proposal before you write code. Because of a recent increase in low-effort and AI-generated (“vibe-coded”) pull requests, we cannot review contributions that were not discussed first.
+Wait for a maintainer to approve the change before you write code. We review only the changes we have agreed on in advance, so you do not spend time on work we cannot use.
+
+Because of a recent increase in low-effort and AI-generated (“vibe-coded”) pull requests, we cannot review contributions that were not discussed first.
 
 > [!IMPORTANT]
-> We may close pull requests without a detailed review if the change was not discussed in an issue first. This is not a judgment on the contribution itself. We do not have the capacity to review unsolicited large changes line by line. If the same contributor repeats this pattern, we may limit their ability to open issues or pull requests here.
+> We may close a pull request without a detailed review if we did not agree on the change in an issue first, or if it falls outside the scope above.
+>
+> If the same person keeps sending changes without discussing them first, we may limit their open pull requests or block them from opening issues and pull requests in our repositories.
 
 ### Step 3. Use the template and the code guidelines
 
 The pull request template asks for a link to the issue where your change was approved (`Closes #NNNN.`) and a short description of how the change works. We also have a set of [code guidelines][hacking] that we expect the code to follow. Please make sure you follow them.
 
-[hacking]: https://github.com/AdguardTeam/CodeGuidelines/blob/master/Go/Go.md
+[hacking]: https://github.com/AdguardTeam/CodeGuidelines
 
 ### Step 4. Check code style and tests
 
