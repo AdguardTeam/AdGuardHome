@@ -163,6 +163,9 @@ func (f *Filter) loadFromCache(parseBuf []byte, cacheDir string) (ok bool, err e
 		return false, fmt.Errorf("getting cache file stat: %w", err)
 	}
 
+	// TODO(d.kolyshev):  Consider limiting the reader with
+	// [DefaultStorageConfig.MaxRuleListTextSize].
+	//
 	// #nosec G304 -- Assume that cachePath is always within cacheDir.
 	data, err := os.ReadFile(cachePath)
 	if err != nil {
