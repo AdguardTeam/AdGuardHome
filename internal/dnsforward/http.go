@@ -275,10 +275,16 @@ func (req *jsonDNSConfig) checkUpstreamMode() (err error) {
 	}
 }
 
-// optsForValidation is used for parsing upstream configurations during
-// validation.
-var optsForValidation = &upstream.Options{
-	Logger: slogutil.NewDiscardLogger(),
+// newValidationUpstreamOptions returns a new [upstream.Options] used for
+// upstream configuration validation.
+//
+// TODO(e.burkov):  Make sure the options aren't mutated in the [proxy] and
+// [usptream] packages, and replace the function with a global variable to
+// reduce allocations.
+func newValidationUpstreamOptions() (opts *upstream.Options) {
+	return &upstream.Options{
+		Logger: slogutil.NewDiscardLogger(),
+	}
 }
 
 // validate returns an error if any field of req is invalid.  l, ownAddrs,
@@ -422,7 +428,7 @@ func (req *jsonDNSConfig) validateUpstreamDNSServers(
 	var uc *proxy.UpstreamConfig
 
 	if req.Upstreams != nil {
-		uc, err = proxy.ParseUpstreamsConfig(*req.Upstreams, optsForValidation)
+		uc, err = proxy.ParseUpstreamsConfig(*req.Upstreams, newValidationUpstreamOptions())
 		err = errors.WithDeferred(err, uc.Close())
 		if err != nil {
 			return fmt.Errorf("upstream servers: %w", err)
@@ -442,7 +448,7 @@ func (req *jsonDNSConfig) validateUpstreamDNSServers(
 	}
 
 	if req.Fallbacks != nil {
-		uc, err = proxy.ParseUpstreamsConfig(*req.Fallbacks, optsForValidation)
+		uc, err = proxy.ParseUpstreamsConfig(*req.Fallbacks, newValidationUpstreamOptions())
 		err = errors.WithDeferred(err, uc.Close())
 		if err != nil {
 			return fmt.Errorf("fallback servers: %w", err)
@@ -457,9 +463,8 @@ func (req *jsonDNSConfig) validateUpstreamDNSServers(
 const errBadUpstreamFile errors.Error = "bad upstream_dns_file"
 
 // validateUpstreamDNSFile returns an error if the upstream DNS file specified
-// in req is missing, contains no upstream servers, or contains invalid ones.
-// It skips the validation if the file is not specified, empty, or equals
-// current.
+// in req is not a valid upstream DNS file.  It skips the validation if the
+// field of req is not specified, empty, or contains the current value.
 //
 // The file is read again during reconfiguration, so this is a best-effort check
 // only and doesn't avoid TOCTOU until the server's restart.  See TODOs at
@@ -481,7 +486,7 @@ func (req *jsonDNSConfig) validateUpstreamDNSFile(current string) (err error) {
 		return errBadUpstreamFile
 	}
 
-	conf, err := proxy.ParseUpstreamsConfig(upstreams, optsForValidation)
+	conf, err := proxy.ParseUpstreamsConfig(upstreams, newValidationUpstreamOptions())
 	err = errors.WithDeferred(err, conf.Close())
 	if err != nil {
 		// Don't return the error, since it may contain data from the file.

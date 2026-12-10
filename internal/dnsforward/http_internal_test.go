@@ -316,6 +316,14 @@ func TestDNSForwardHTTP_handleSetConfig(t *testing.T) {
 }
 
 func TestDNSForward_HandleSetConfig_upstreamFile(t *testing.T) {
+	dir := t.TempDir()
+
+	initialFileName := filepath.Join(dir, "initial")
+	aghtest.WriteFile(t, initialFileName, "192.0.2.1:53\n")
+	aghtest.WriteFile(t, filepath.Join(dir, "valid"), "8.8.8.8:53\n# comment\n\n1.1.1.1:53\n")
+	aghtest.WriteFile(t, filepath.Join(dir, "empty"), "# comment\n\n")
+	aghtest.WriteFile(t, filepath.Join(dir, "invalid"), "SECRET: value/with:colons and spaces\n")
+
 	filterConf := &filtering.Config{
 		ProtectionEnabled:     true,
 		BlockingMode:          filtering.BlockingModeDefault,
@@ -331,7 +339,7 @@ func TestDNSForward_HandleSetConfig_upstreamFile(t *testing.T) {
 		UDPListenAddrs:         []*net.UDPAddr{},
 		TCPListenAddrs:         []*net.TCPAddr{},
 		TLSConf:                &TLSConfig{},
-		UpstreamDNS:            []string{"8.8.8.8:53", "8.8.4.4:53"},
+		UpstreamDNSFileName:    initialFileName,
 		RatelimitSubnetLenIPv4: 24,
 		RatelimitSubnetLenIPv6: 56,
 		UpstreamMode:           proxy.UpstreamModeLoadBalance,
@@ -345,12 +353,6 @@ func TestDNSForward_HandleSetConfig_upstreamFile(t *testing.T) {
 
 	defaultConf := s.conf
 
-	dir := t.TempDir()
-
-	aghtest.WriteFile(t, filepath.Join(dir, "valid"), "8.8.8.8:53\n# comment\n\n1.1.1.1:53\n")
-	aghtest.WriteFile(t, filepath.Join(dir, "empty"), "# comment\n\n")
-	aghtest.WriteFile(t, filepath.Join(dir, "invalid"), "SECRET: value/with:colons and spaces\n")
-
 	testCases := []struct {
 		name         string
 		upstreamFile string
@@ -362,6 +364,10 @@ func TestDNSForward_HandleSetConfig_upstreamFile(t *testing.T) {
 	}, {
 		name:         "valid",
 		upstreamFile: filepath.Join(dir, "valid"),
+		wantSuccess:  true,
+	}, {
+		name:         "unchanged",
+		upstreamFile: initialFileName,
 		wantSuccess:  true,
 	}, {
 		name:         "empty",
@@ -408,8 +414,10 @@ func TestDNSForward_HandleSetConfig_upstreamFile(t *testing.T) {
 				return
 			}
 
+			wantBody := "validating dns config: " + errBadUpstreamFile.Error() + "\n"
+
 			assert.Equal(t, http.StatusBadRequest, w.Code)
-			assert.Equal(t, w.Body.String(), "validating dns config: bad upstream_dns_file\n")
+			assert.Equal(t, wantBody, w.Body.String())
 		})
 	}
 }
