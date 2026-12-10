@@ -1146,10 +1146,6 @@ func (d *DNSFilter) initFilteringStorage(ctx context.Context) (s rulelist.Storag
 	}
 
 	// TODO(d.kolyshev):  Load storage from cache.
-	err = storage.Refresh(ctx)
-	if err != nil {
-		d.logger.ErrorContext(ctx, "refreshing rule-list storage", slogutil.KeyError, err)
-	}
 
 	return storage, nil
 }
@@ -1210,9 +1206,20 @@ func (d *DNSFilter) startStorageUpdateWorker(ctx context.Context) {
 	d.storageMu.Lock()
 	defer d.storageMu.Unlock()
 
-	strg := d.storage
-	if strg == nil {
+	// The storage may have been closed already.
+	if d.storage == nil {
 		return
+	}
+
+	// Populate the storage.  This is done here, because the filter lists are
+	// downloaded via the HTTP client that dials through the DNS server, which
+	// isn't created until Start.
+	err := d.storage.Refresh(ctx)
+	if errors.Is(err, rulelist.ErrClosed) {
+		// Discard closed storage.
+		return
+	} else if err != nil {
+		d.logger.ErrorContext(ctx, "refreshing rule-list storage", slogutil.KeyError, err)
 	}
 
 	d.storageWorker = service.NewRefreshWorker(&service.RefreshWorkerConfig{
@@ -1224,12 +1231,12 @@ func (d *DNSFilter) startStorageUpdateWorker(ctx context.Context) {
 				errHdlr.Handle(ctx, err)
 			}
 		}),
-		Refresher:         strg,
+		Refresher:         d.storage,
 		Schedule:          timeutil.NewConstSchedule(ivl),
 		RefreshOnShutdown: false,
 	})
 
-	err := d.storageWorker.Start(ctx)
+	err = d.storageWorker.Start(ctx)
 	if err != nil {
 		d.logger.ErrorContext(ctx, "starting rule-list update worker", slogutil.KeyError, err)
 	}
