@@ -229,22 +229,22 @@ func validateAccessSet(list *accessListJSON) (err error) {
 // are reported in their original casing.
 func validateStrUniq(strs []string) (m *container.MapSet[string], err error) {
 	var dup []string
-	var loweredCli string
+	var loweredStr string
 
 	m = container.NewMapSet[string]()
 	for _, str := range strs {
 		cli, zone, ok := strings.Cut(str, "%")
 		if ok {
-			loweredCli = strings.ToLower(cli) + "%" + zone
+			loweredStr = strings.ToLower(cli) + "%" + zone
 		} else {
-			loweredCli = strings.ToLower(cli)
+			loweredStr = strings.ToLower(cli)
 		}
 
-		if m.Has(loweredCli) {
+		if m.Has(loweredStr) {
 			dup = append(dup, str)
 		}
 
-		m.Add(loweredCli)
+		m.Add(loweredStr)
 	}
 
 	if len(dup) != 0 {
