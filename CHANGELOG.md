@@ -37,6 +37,8 @@ NOTE: Add new changes BELOW THIS COMMENT.
 
 - ClientIDs in the Allowed clients and Disallowed clients lists being compared case-sensitively, causing clients to be blocked or allowed incorrectly when the letter case differed ([#8817]).
 
+- The form fields in the new web interface no longer offer browser spellcheck, and the login form now shows required-field errors in the active interface language.
+
 - Requests blocked by a CNAME or IP address in the upstream answer being shown with the *Rewritten* status and missing from the *Blocked* status filter in the new web interface ([#8806]).
 
 - DHCP static lease hostnames with multiple labels or uppercase letters being rejected by the new web interface, and a case-only hostname change being reported as a duplicate ([#8786]).
