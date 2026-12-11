@@ -67,13 +67,12 @@ type DHCPServer struct {
 //
 // TODO(e.burkov):  Use.
 func New(ctx context.Context, conf *Config) (srv *DHCPServer, err error) {
-	l := conf.Logger
 	// TODO(e.burkov):  Consider using [Empty] and get rid of the boolean.
 	if !conf.Enabled {
-		l.DebugContext(ctx, "disabled")
-
 		return srv, nil
 	}
+
+	l := conf.Logger
 
 	enabled := &atomic.Bool{}
 	enabled.Store(conf.Enabled)

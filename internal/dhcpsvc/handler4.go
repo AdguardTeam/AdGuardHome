@@ -21,33 +21,33 @@ import (
 // until packets channel is closed.  iface and nd must not be nil.  nd must have
 // at least a single address returned by its Addresses method.
 func (srv *DHCPServer) serveEther4(ctx context.Context, iface *dhcpInterfaceV4, nd NetworkDevice) {
-	logger := iface.common.logger
+	l := iface.common.logger
 
-	defer slogutil.RecoverAndLog(ctx, logger)
-	defer closeDevice(ctx, logger, nd)
+	defer slogutil.RecoverAndLog(ctx, l)
+	defer closeDevice(ctx, l, nd)
 
 	src := gopacket.NewPacketSource(nd, nd.LinkType())
 
 	for pkt := range src.PacketsCtx(ctx) {
 		fd, err := newFrameData4(pkt, nd)
 		if err != nil {
-			logger.DebugContext(ctx, "parsing frame data", slogutil.KeyError, err)
+			l.DebugContext(ctx, "parsing frame data", slogutil.KeyError, err)
 
 			continue
 		}
 
-		err = srv.serveV4(ctx, logger, iface, pkt, fd)
+		err = srv.serveV4(ctx, l, iface, pkt, fd)
 		if err != nil {
-			logger.ErrorContext(ctx, "serving", slogutil.KeyError, err)
+			l.ErrorContext(ctx, "serving", slogutil.KeyError, err)
 		}
 	}
 }
 
-// serveV4 handles the ethernet packet of IPv4 type.  iface must not be nil, fd
-// must be valid, pkt must be an IPv4 packet.
+// serveV4 handles the ethernet packet of IPv4 type.  l and iface must not be
+// nil, fd must be valid, pkt must be an IPv4 packet.
 func (srv *DHCPServer) serveV4(
 	ctx context.Context,
-	logger *slog.Logger,
+	l *slog.Logger,
 	iface *dhcpInterfaceV4,
 	pkt gopacket.Packet,
 	fd *frameData4,
@@ -58,14 +58,14 @@ func (srv *DHCPServer) serveV4(
 	if !ok {
 		// TODO(e.burkov):  Consider adding some debug information about the
 		// actual received packet.
-		logger.DebugContext(ctx, "skipping non-dhcpv4 packet")
+		l.DebugContext(ctx, "skipping non-dhcpv4 packet")
 
 		return nil
 	}
 
 	err = netutil.ValidateMAC(req.ClientHWAddr)
 	if err != nil {
-		logger.WarnContext(ctx, "invalid client hardware address", slogutil.KeyError, err)
+		l.WarnContext(ctx, "invalid client hardware address", slogutil.KeyError, err)
 
 		return nil
 	}
@@ -73,7 +73,7 @@ func (srv *DHCPServer) serveV4(
 	// TODO(e.burkov):  Handle duplicate Xid.
 
 	if req.Operation != layers.DHCPOpRequest {
-		logger.DebugContext(ctx, "skipping non-request dhcpv4 packet", "op", req.Operation)
+		l.DebugContext(ctx, "skipping non-request dhcpv4 packet", "op", req.Operation)
 
 		return nil
 	}
@@ -87,33 +87,34 @@ func (srv *DHCPServer) serveV4(
 		return fmt.Errorf("message type: %w", errors.ErrNoValue)
 	}
 
-	return iface.handleDHCPv4(ctx, typ, req, fd)
+	return iface.handleDHCPv4(ctx, l, typ, req, fd)
 }
 
 // handleDHCPv4 handles the DHCPv4 message of the given type.  The DHCPDISCOVER
 // messages are handled by all interfaces concurrently, as those offer addresses
 // for the independent networks.  The DHCPREQUEST, DHCPRELEASE, and DHCPDECLINE
 // messages are handled by the appropriate interface according to the client's
-// choice.  req must not be nil, fd must be valid, typ should be one of:
+// choice.  req and l must not be nil, fd must be valid, typ should be one of:
 //   - [layers.DHCPMsgTypeDiscover]
 //   - [layers.DHCPMsgTypeRequest]
 //   - [layers.DHCPMsgTypeRelease]
 //   - [layers.DHCPMsgTypeDecline]
 func (iface *dhcpInterfaceV4) handleDHCPv4(
 	ctx context.Context,
+	l *slog.Logger,
 	typ layers.DHCPMsgType,
 	req *layers.DHCPv4,
 	fd *frameData4,
 ) (err error) {
 	switch typ {
 	case layers.DHCPMsgTypeDiscover:
-		iface.handleDiscover(ctx, req, fd)
+		iface.handleDiscover(ctx, l, req, fd)
 	case layers.DHCPMsgTypeRequest:
-		iface.handleRequest(ctx, req, fd)
+		iface.handleRequest(ctx, l, req, fd)
 	case layers.DHCPMsgTypeRelease:
-		iface.handleRelease(ctx, req)
+		iface.handleRelease(ctx, l, req)
 	case layers.DHCPMsgTypeDecline:
-		iface.handleDecline(ctx, req)
+		iface.handleDecline(ctx, l, req)
 	default:
 		// TODO(e.burkov):  Handle DHCPINFORM.
 		return fmt.Errorf("dhcpv4: request type: %w: %v", errors.ErrBadEnumValue, typ)
@@ -122,17 +123,16 @@ func (iface *dhcpInterfaceV4) handleDHCPv4(
 	return nil
 }
 
-// handleDiscover handles messages of type DHCPDISCOVER.  req must be a
-// DHCPDISCOVER message, fd must be valid.
+// handleDiscover handles messages of type DHCPDISCOVER.  l and req must not be
+// nil, req must be a DHCPDISCOVER message, fd must be valid.
 //
 // TODO(e.burkov):  Remove allocated leases after client have chosen one.
 func (iface *dhcpInterfaceV4) handleDiscover(
 	ctx context.Context,
+	l *slog.Logger,
 	req *layers.DHCPv4,
 	fd *frameData4,
 ) {
-	l := iface.common.logger
-
 	mac := req.ClientHWAddr
 	mk := macToKey(mac)
 	idOpt := clientIdentifier4(req)
@@ -167,19 +167,18 @@ func (iface *dhcpInterfaceV4) handleDiscover(
 	iface.respondOffer(ctx, req, fd, lease, idOpt)
 }
 
-// handleRequest handles the DHCPv4 message of DHCPREQUEST type.  req must be a
-// DHCPREQUEST message.  req must not be nil, fd must be valid.
+// handleRequest handles the DHCPv4 message of DHCPREQUEST type.  l and req must
+// not be nil, req must be a DHCPREQUEST message.  fd must be valid.
 //
 // See https://datatracker.ietf.org/doc/html/rfc2131#section-4.3.2.
 func (iface *dhcpInterfaceV4) handleRequest(
 	ctx context.Context,
+	l *slog.Logger,
 	req *layers.DHCPv4,
 	fd *frameData4,
 ) {
 	srvID, hasSrvID := serverID4(req)
 	reqIP, hasReqIP := requestedIPv4(req)
-
-	l := iface.common.logger
 
 	switch {
 	case hasSrvID && !srvID.IsUnspecified():
@@ -192,7 +191,7 @@ func (iface *dhcpInterfaceV4) handleRequest(
 			return
 		}
 
-		iface.handleSelecting(ctx, req, fd, reqIP)
+		iface.handleSelecting(ctx, l, req, fd, reqIP)
 	case hasReqIP && !reqIP.IsUnspecified():
 		// Requested IP address option MUST be filled in with client's notion of
 		// its previously assigned address.
@@ -205,7 +204,7 @@ func (iface *dhcpInterfaceV4) handleRequest(
 			return
 		}
 
-		iface.handleInitReboot(ctx, req, fd, reqIP)
+		iface.handleInitReboot(ctx, l, req, fd, reqIP)
 	default:
 		// Server identifier MUST NOT be filled in, requested IP address option
 		// MUST NOT be filled in, 'ciaddr' MUST be filled in with client's
@@ -217,7 +216,7 @@ func (iface *dhcpInterfaceV4) handleRequest(
 			return
 		}
 
-		iface.handleRenew(ctx, req, fd, ip)
+		iface.handleRenew(ctx, l, req, fd, ip)
 	}
 }
 
@@ -226,12 +225,11 @@ func (iface *dhcpInterfaceV4) handleRequest(
 // valid.
 func (iface *dhcpInterfaceV4) handleSelecting(
 	ctx context.Context,
+	l *slog.Logger,
 	req *layers.DHCPv4,
 	fd *frameData4,
 	reqIP netip.Addr,
 ) {
-	l := iface.common.logger
-
 	ciaddr, ok := netip.AddrFromSlice(req.ClientIP)
 	if ok && !ciaddr.IsUnspecified() {
 		l.DebugContext(ctx, "non-zero ciaddr in selecting request", "ciaddr", ciaddr)
@@ -267,16 +265,15 @@ func (iface *dhcpInterfaceV4) handleSelecting(
 }
 
 // handleInitReboot handles messages of type DHCPREQUEST in INIT-REBOOT state.
-// req must be a DHCPREQUEST message, reqIP must be a valid IPv4 address, fd
-// must be valid.
+// l must not be nil.  req must be a DHCPREQUEST message, reqIP must be a valid
+// IPv4 address, fd must be valid.
 func (iface *dhcpInterfaceV4) handleInitReboot(
 	ctx context.Context,
+	l *slog.Logger,
 	req *layers.DHCPv4,
 	fd *frameData4,
 	reqIP netip.Addr,
 ) {
-	l := iface.common.logger
-
 	// ciaddr must be zero.  The client is seeking to verify a previously
 	// allocated, cached configuration.
 	ciaddr, _ := netip.AddrFromSlice(req.ClientIP)
@@ -325,16 +322,15 @@ func (iface *dhcpInterfaceV4) handleInitReboot(
 }
 
 // handleRenew handles messages of type DHCPREQUEST in RENEWING or REBINDING
-// state.  req must be a DHCPREQUEST message, ip should be a previously leased
-// address, fd must be valid.
+// state.  l must not be nil.  req must be a DHCPREQUEST message, ip should be a
+// previously leased address, fd must be valid.
 func (iface *dhcpInterfaceV4) handleRenew(
 	ctx context.Context,
+	l *slog.Logger,
 	req *layers.DHCPv4,
 	fd *frameData4,
 	ip netip.Addr,
 ) {
-	l := iface.common.logger
-
 	// Check if the lease exists and matches.
 	mac := req.ClientHWAddr
 	mk := macToKey(mac)
@@ -370,11 +366,13 @@ func (iface *dhcpInterfaceV4) handleRenew(
 	iface.updateAndRespond(ctx, l, fd, req, idOpt, lease)
 }
 
-// handleDecline handles messages of type DHCPDECLINE.  req must be a
-// DHCPDECLINE message.
-func (iface *dhcpInterfaceV4) handleDecline(ctx context.Context, req *layers.DHCPv4) {
-	l := iface.common.logger
-
+// handleDecline handles messages of type DHCPDECLINE.  l must not be nil.  req
+// must be a DHCPDECLINE message.
+func (iface *dhcpInterfaceV4) handleDecline(
+	ctx context.Context,
+	l *slog.Logger,
+	req *layers.DHCPv4,
+) {
 	reqIP, hasReqIP := requestedIPv4(req)
 	if !hasReqIP || !iface.subnet.Contains(reqIP) {
 		l.DebugContext(ctx, "skipping decline message", "requested_ip", reqIP)
@@ -405,13 +403,15 @@ func (iface *dhcpInterfaceV4) handleDecline(ctx context.Context, req *layers.DHC
 	l.DebugContext(ctx, "lease declined", args...)
 }
 
-// handleRelease handles messages of type DHCPRELEASE.  req must be a
-// DHCPRELEASE message.
+// handleRelease handles messages of type DHCPRELEASE.  l must not be nil.  req
+// must be a DHCPRELEASE message.
 //
 // TODO(e.burkov):  Retain the lease instead of removing it completely.
-func (iface *dhcpInterfaceV4) handleRelease(ctx context.Context, req *layers.DHCPv4) {
-	l := iface.common.logger.With("msg_type", layers.DHCPMsgTypeRelease)
-
+func (iface *dhcpInterfaceV4) handleRelease(
+	ctx context.Context,
+	l *slog.Logger,
+	req *layers.DHCPv4,
+) {
 	ip, ok := netip.AddrFromSlice(req.ClientIP.To4())
 
 	if !ok || !iface.subnet.Contains(ip) {
@@ -438,23 +438,23 @@ func (iface *dhcpInterfaceV4) handleRelease(ctx context.Context, req *layers.DHC
 
 // leaseByMacWithIP returns the lease for the given MAC address and IP address.
 // It returns nil if the lease doesn't exist or if the IP address doesn't match
-// the lease, logging each case.  logger must not be nil, mac must be a valid
-// MAC address, ip must be a valid IPv4 address.
+// the lease, logging each case.  l must not be nil, mac must be a valid MAC
+// address, ip must be a valid IPv4 address.
 func (iface *dhcpInterfaceV4) leaseByMacWithIP(
 	ctx context.Context,
-	logger *slog.Logger,
+	l *slog.Logger,
 	mac net.HardwareAddr,
 	ip netip.Addr,
 ) (lease *Lease) {
 	lease, ok := iface.common.leases[macToKey(mac)]
 	if !ok {
-		logger.WarnContext(ctx, "non-existent lease", "mac", mac)
+		l.WarnContext(ctx, "non-existent lease", "mac", mac)
 
 		return nil
 	}
 
 	if lease.IP != ip {
-		logger.WarnContext(ctx, "ip doesn't match", "mac", mac, "expected", ip, "actual", lease.IP)
+		l.WarnContext(ctx, "ip doesn't match", "mac", mac, "expected", ip, "actual", lease.IP)
 
 		return nil
 	}

@@ -99,7 +99,7 @@ func newTestNetworkDevice(
 	timeout time.Duration,
 	inCh <-chan gopacket.Packet,
 	outCh chan<- []byte,
-) (nd *testNetworkDevice) {
+) (netDev *testNetworkDevice) {
 	tb.Helper()
 
 	done := make(chan struct{})
@@ -187,11 +187,11 @@ func newTestNetworkDeviceManager(
 	onOpen := func(
 		_ context.Context,
 		conf *dhcpsvc.NetworkDeviceConfig,
-	) (nd dhcpsvc.NetworkDevice, err error) {
+	) (netDev dhcpsvc.NetworkDevice, err error) {
 		require.Equal(pt, testIfaceName, conf.Name)
-		nd = newTestNetworkDevice(tb, addr, conf.ReadTimeout, in, out)
+		netDev = newTestNetworkDevice(tb, addr, conf.ReadTimeout, in, out)
 
-		return nd, nil
+		return netDev, nil
 	}
 
 	ndMgr = &testNetworkDeviceManager{
