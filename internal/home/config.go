@@ -504,10 +504,8 @@ func parseConfig(
 }
 
 // assignFilterUIDs gives each filter in flts a unique UID, assigning a new one
-// to filters that have none or whose UID is already present in seen.  The
-// resulting UIDs are added to seen.  This is done at config load time, before
-// the startup config write, so that the generated UIDs are persisted.  seen and
-// l must not be nil.
+// to filters that have none or that have UIDs already present in seen.  The
+// resulting UIDs are added to seen.  seen and l must not be nil.
 func assignFilterUIDs(
 	ctx context.Context,
 	l *slog.Logger,
