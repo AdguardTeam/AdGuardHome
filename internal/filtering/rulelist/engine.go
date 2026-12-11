@@ -86,7 +86,6 @@ func (e *Engine) Close() (err error) {
 	}
 
 	err = e.storage.Close()
-	e.storage, e.engine = nil, nil
 	if err != nil {
 		return fmt.Errorf("closing engine %q: %w", e.name, err)
 	}
