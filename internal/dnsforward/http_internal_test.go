@@ -466,11 +466,8 @@ func TestServer_HandleSetConfig_deletedUpstreamFile(t *testing.T) {
 	w := httptest.NewRecorder()
 	s.handleSetConfig(w, r)
 
-	msg := "could not reconfigure the server: loading upstreams: reading upstream file: " +
-		"open " + initialFileName + ": no such file or directory\n"
-
 	assert.Equal(t, http.StatusInternalServerError, w.Code)
-	assert.Equal(t, msg, w.Body.String())
+	// Don't assert the error message, as it differs across platforms.
 }
 
 func TestServer_HandleSetConfig_emptyUpstreamFile(t *testing.T) {
