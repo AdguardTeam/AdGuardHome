@@ -31,7 +31,7 @@ type Storage interface {
 	LoadFromCache(ctx context.Context) (err error)
 
 	// IsLoadedFromCache returns true if the rule lists have been loaded from
-	// cache files.
+	// cache files.  It must be safe for concurrent use.
 	IsLoadedFromCache(ctx context.Context) (ok bool)
 }
 

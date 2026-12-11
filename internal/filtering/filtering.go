@@ -1250,10 +1250,12 @@ func (d *DNSFilter) refreshStorage(ctx context.Context, strg rulelist.Storage) {
 	}
 
 	err := strg.Refresh(ctx)
-	if errors.Is(err, rulelist.ErrClosed) {
-		// Discard closed storage.
-		return
-	} else if err != nil {
+	if err != nil {
+		if errors.Is(err, rulelist.ErrClosed) {
+			// Discard closed storage.
+			return
+		}
+
 		d.logger.ErrorContext(ctx, "refreshing rule-list storage", slogutil.KeyError, err)
 	}
 }
