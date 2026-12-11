@@ -4,7 +4,7 @@ Before submitting a PR please make sure that:
 
 2.  This isn't a localization fix; please send those to our [Crowdin](https://crowdin.com/project/adguard-applications/en#/adguard-home) page.
 
-3.  Your code follows our [code guidelines](https://github.com/AdguardTeam/CodeGuidelines/blob/master/Go/Go.md).
+3.  Your code follows our [code guidelines](https://github.com/AdguardTeam/CodeGuidelines).
 
 Add a short description here.  The description should include:
 

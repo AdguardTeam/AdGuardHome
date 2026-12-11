@@ -7,7 +7,7 @@ AdGuard-Project-Version: 1
 
 # Security Policy
 
-## Scope
+## <a href="#scope" id="scope" name="scope">Scope</a>
 
 AdGuard Home is intended for small, closed networks, such as your home or private network. It is not a public cloud-scale DNS service. Running it in a public network carries risks.
 
@@ -17,9 +17,9 @@ The attacker we design against is someone with an unprivileged device on the sam
 
 We assume the operator is responsible for everything they add to AdGuard Home, including URLs, filtering rules, and file paths. We treat all of it as trusted.
 
-The closer a report matches the threat model above, the faster we act on it. See [How we triage reports](#how-we-triage-reports).
+The closer a report matches the threat model above, the faster we act on it. See [How we triage reports](#triage).
 
-## Reporting vulnerabilities
+## <a href="#report" id="report" name="report">Reporting vulnerabilities</a>
 
 Please report vulnerabilities through [GitHub Security Advisories][advisories].
 
@@ -28,7 +28,7 @@ Please report vulnerabilities through [GitHub Security Advisories][advisories].
 
 Please attach a minimal reproduction: a `dig` command, an HTTP request, or a short POSIX shell script. Tell us what the attacker controls and what they need.
 
-### Email
+### <a href="#report-email" id="report-email" name="report-email">Email</a>
 
 You can also send a copy of your report by email to <security@adguard.com>. To make sure that your report reaches us, please:
 
@@ -44,7 +44,7 @@ If we have not replied within 7 days, send a follow-up to <security@adguard.com>
 
 [advisories]: https://github.com/AdguardTeam/AdGuardHome/security/advisories/new
 
-## How we triage reports
+## <a href="#triage" id="triage" name="triage">How we triage reports</a>
 
 We read every report and reply to each one that describes a concrete, reproducible problem. If the report matches the threat model above, we aim for a fix in a regular release and credit you in the advisory.
 
