@@ -90,8 +90,10 @@
 
           set -e -f -o pipefail -u -x
 
-          # NOTE: Only run those checks that only need Go and Go tools.
+          # NOTE: Only run those checks that only need Go and Go tools.  Limit
+          # parallelism for more predictable results.
           make \
+              PARALLELISM=2 \
               VERBOSE=1 \
               go-deps \
               go-os-check \
@@ -123,25 +125,25 @@
         'run': |
           set -e -f -o pipefail -u -x
 
+          # TODO(a.garipov):  Find ways of optimizing go-os-check on Windows and
+          # run it here.
           make \
               VERBOSE=1 \
               go-deps \
-              go-os-check \
               go-lint \
               ;
 
-          # NOTE: Only run go-test with CGO_ENABLED for race test.
+          # NOTE: Only run go-test with CGO_ENABLED for race test.  Limit
+          # parallelism for more predictable results.
           make \
-              VERBOSE=1 \
               CGO_ENABLED=1 \
+              PARALLELISM=2 \
+              VERBOSE=1 \
               go-test \
               ;
 
-          make \
-              VERBOSE=1 \
-              go-bench \
-              go-fuzz \
-              ;
+          # TODO(a.garipov):  Find ways of optimizing go-bench and go-fuzz on
+          # Windows and run them here.
         'shell': 'bash'
 'name': 'Lint and test workflow (private)'
 'on':

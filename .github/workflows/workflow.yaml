@@ -84,6 +84,7 @@
           set -e -f -u -x
           make \
               CLIENT_DIR=${{ env.CLIENT_DIR }} \
+              PARALLELISM=2 \
               VERBOSE=1 \
               deps \
               test \
