@@ -63,12 +63,20 @@ export const Pagination = (props: Props) => {
     const pageNumbers = createMemo(() => generatePageNumbers(props.currentPage, props.totalPages));
     const isMobile = useIsMobile();
 
-    const pageSizeOptions = createMemo<IOption<number>[]>(() =>
-        props.pageSizeOptions.map((size) => ({
+    const pageSizeOptions = createMemo<IOption<number>[]>(() => {
+        const pageSize = props.pageSize;
+        const availableSizes = props.pageSizeOptions;
+        // A saved size from the old UI may not be in the current list.
+        const sizes =
+            Number.isSafeInteger(pageSize) && pageSize > 0 && !availableSizes.includes(pageSize)
+                ? [...availableSizes, pageSize].sort((a, b) => a - b)
+                : availableSizes;
+
+        return sizes.map((size) => ({
             value: size,
             label: intl.getMessage('rows_per_page', { value: size }),
-        })),
-    );
+        }));
+    });
 
     const scrollToTopOnMobile = () => {
         if (isMobile()) {
