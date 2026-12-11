@@ -1,11 +1,12 @@
 import { createEffect } from 'solid-js';
-import { createForm, required, setError, setValue } from '@modular-forms/solid';
+import { createForm, setError, setValue } from '@modular-forms/solid';
 import { Input } from 'panel/common/controls/Input';
 import { Button } from 'panel/common/ui/Button';
 import { HTML_PAGES } from 'panel/helpers/constants';
 import intl from 'panel/common/intl';
 import theme from 'panel/lib/theme';
 import { PasswordInput } from 'panel/common/controls/Input/PasswordInput';
+import { validateRequiredValue } from 'panel/helpers/validators';
 import { loginState } from 'panel/stores/login';
 
 export type LoginFormValues = {
@@ -35,10 +36,7 @@ export const Form = (props: Props) => {
     return (
         <Form onSubmit={handleSubmit}>
             <div class={theme.auth.group}>
-                <Field
-                    name="username"
-                    validate={[required(intl.getMessage('form_error_required'))]}
-                >
+                <Field name="username" validate={validateRequiredValue}>
                     {(field, fieldProps) => (
                         <Input
                             {...fieldProps}
@@ -57,10 +55,7 @@ export const Form = (props: Props) => {
             </div>
 
             <div class={theme.auth.group}>
-                <Field
-                    name="password"
-                    validate={[required(intl.getMessage('form_error_required'))]}
-                >
+                <Field name="password" validate={validateRequiredValue}>
                     {(field, fieldProps) => (
                         <PasswordInput
                             {...fieldProps}

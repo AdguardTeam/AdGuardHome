@@ -272,3 +272,33 @@ describe('Textarea — onCard', () => {
         expect(textarea?.className).not.toContain('onCard');
     });
 });
+
+describe('Textarea — spellcheck', () => {
+    it('disables spellcheck and autocorrect by default', () => {
+        const { container } = render(() => <Textarea value="text" />);
+        const textarea = container.querySelector('textarea');
+
+        expect(textarea).toHaveAttribute('spellcheck', 'false');
+        expect(textarea).toHaveAttribute('autocorrect', 'off');
+    });
+
+    it('disables spellcheck in highlighting mode', () => {
+        const { container } = render(() => (
+            <Textarea value="# comment" highlightComments commentPrefixes={COMMENT_LINE_TOKENS} />
+        ));
+        const textarea = container.querySelector('textarea');
+
+        expect(textarea).toHaveAttribute('spellcheck', 'false');
+        expect(textarea).toHaveAttribute('autocorrect', 'off');
+    });
+
+    it('lets a field override the defaults', () => {
+        const { container } = render(() => (
+            <Textarea value="text" spellcheck={true} autocorrect="on" />
+        ));
+        const textarea = container.querySelector('textarea');
+
+        expect(textarea).toHaveAttribute('spellcheck', 'true');
+        expect(textarea).toHaveAttribute('autocorrect', 'on');
+    });
+});
