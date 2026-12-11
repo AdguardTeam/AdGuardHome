@@ -192,9 +192,9 @@ func (s *Server) handleAccessList(w http.ResponseWriter, r *http.Request) {
 }
 
 // validateAccessSet checks the internal accessListJSON lists.  To search for
-// duplicates, we cannot compare the new stringutil.Set and []string, because
-// creating a set for a large array can be an unnecessary algorithmic
-// complexity.
+// duplicates, we cannot compare the new [container.MapSet] and []string,
+// because creating a set for a large array can be an unnecessary algorithmic
+// complexity.  list must not be nil.
 func validateAccessSet(list *accessListJSON) (err error) {
 	allowed, err := validateStrUniq(list.AllowedClients)
 	if err != nil {
@@ -224,17 +224,27 @@ func validateAccessSet(list *accessListJSON) (err error) {
 
 // validateStrUniq returns an informative error if strs are not unique.  It
 // performs a case-insensitive check and returns a map set of the unique
-// lowercased strings.  Duplicate values are reported in their original casing.
+// lowercased strings.  If any elements of strs has a % character, the part
+// before it is lowercased separately from the part after it.  Duplicate values
+// are reported in their original casing.
 func validateStrUniq(strs []string) (m *container.MapSet[string], err error) {
 	var dup []string
+	var loweredCli string
+
 	m = container.NewMapSet[string]()
-	for _, client := range strs {
-		loweredCl := strings.ToLower(client)
-		if m.Has(loweredCl) {
-			dup = append(dup, client)
+	for _, str := range strs {
+		cli, zone, ok := strings.Cut(str, "%")
+		if ok {
+			loweredCli = strings.ToLower(cli) + "%" + zone
+		} else {
+			loweredCli = strings.ToLower(cli)
 		}
 
-		m.Add(loweredCl)
+		if m.Has(loweredCli) {
+			dup = append(dup, str)
+		}
+
+		m.Add(loweredCli)
 	}
 
 	if len(dup) != 0 {
@@ -251,7 +261,7 @@ func (s *Server) handleAccessSet(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	l := s.logger
 
-	list := &accessListJSON{}
+	list := accessListJSON{}
 	err := json.NewDecoder(r.Body).Decode(&list)
 	if err != nil {
 		aghhttp.ErrorAndLog(ctx, l, r, w, http.StatusBadRequest, "decoding request: %s", err)
@@ -259,7 +269,7 @@ func (s *Server) handleAccessSet(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	err = validateAccessSet(list)
+	err = validateAccessSet(&list)
 	if err != nil {
 		aghhttp.ErrorAndLog(ctx, l, r, w, http.StatusBadRequest, "%s", err)
 
