@@ -1,59 +1,91 @@
-# Contributing to AdGuard Home
+<!--
+This comment is used to simplify checking local copies of the file. Bump this
+number every time a significant change is made to this file.
 
-If you want to contribute to AdGuard Home by filing or commenting on an issue or opening a pull request, please follow the instructions below.
+AdGuard-Project-Version: 1
+-->
 
-## General recommendations
+# Contributing
 
-Please don’t:
+This guide covers three ways to contribute: open an issue, comment on an existing issue, or open a pull request.
 
-- post comments like “+1” or “this”.  Use the :+1: reaction on the issue instead, as this allows us to actually see the level of support for issues.
+## <a href="#scope" id="scope" name="scope">Scope</a>
 
-- file issues about localization errors or send localization updates as PRs.  We’re using [CrowdIn] to manage our translations and we generally update them before each Beta and Release build.  You can learn more about translating AdGuard products [in our Knowledge Base][kb-trans].
+AdGuard Home is intended for small, closed networks, such as your home or private network. It is not a public cloud-scale DNS service. Running it in a public network carries risks.
 
-- file issues about a particular filtering-rule list misbehaving.  These are tracked through the [separate form for filtering issues][form].
+> [!IMPORTANT]
+> If you believe you have found a security vulnerability, please don’t open a public issue for it. See [SECURITY.md][security] for how to report it privately.
 
-- send or request updates to filtering-rule lists, such as the ones for the Blocked Services feature or the list of approved filtering-rule lists.  We update them from the [separate repository][hostlist] once before each Beta and Release build.
+[security]: SECURITY.md
 
-Please do:
+## <a href="#general" id="general" name="general">General recommendations</a>
 
-- follow the template instructions and provide data for reproducing issues.
+- **React with :+1: on the issue instead of posting “+1” or “this”.** We count reactions to see how much support an issue has.
 
-- write the title of your issue or pull request in English.  Any language is fine in the body, but it is important to keep the title in English to make it easier for people and bots to look up duplicated issues.
+- **Send translation fixes to [Crowdin], not to issues or pull requests.** We update translations from Crowdin before each beta and release build.
 
-[CrowdIn]:  https://crowdin.com/project/adguard-applications/en#/adguard-home
+    To learn how it works, see [AdGuard translation program][kb-trans].
+
+- **Report problems with a single blocklist through [the report form][form], not as an issue.** The blocklists are not part of AdGuard Home, so we can’t fix their contents here.
+
+- **Send service blocklist changes to the [Host Lists Registry][hostlist], not as issues or pull requests.** We take the lists from the registry before each beta and release build, including the lists behind the *Blocked services* feature.
+
+- **Follow the templates.** They ask for the data we need to reproduce a problem or implement a feature.
+
+- **Write the title of your issue or pull request in English.** An English title helps people and bots find duplicates. The body can be in any language.
+
+[Crowdin]:  https://crowdin.com/project/adguard-applications/en#/adguard-home
 [form]:     https://link.adtidy.org/forward.html?action=report&app=home&from=github
 [hostlist]: https://github.com/AdguardTeam/HostlistsRegistry
 [kb-trans]: https://kb.adguard.com/en/general/adguard-translations
 
-## Issues
+## <a href="#issues" id="issues" name="issues">Issues</a>
 
-### Search first
+### <a href="#issues-search" id="issues-search" name="issues-search">Step 1. Search first</a>
 
-Please make sure that the issue is not a duplicate or a question.  If it’s a duplicate, please react to the original issue with a thumbs up.  If it’s a question, please look through our [Wiki] and, if you haven’t found the answer, post it to the GitHub [Discussions] page.
+**Search the existing issues first: your problem may already be reported.** If you find it, react with :+1: to that issue instead of opening a new one.
+
+If you have a question, look through the [Wiki] first. If you do not find the answer there, ask in [Discussions] instead of opening an issue.
 
 [Discussions]: https://github.com/AdguardTeam/AdGuardHome/discussions/categories/q-a
 [Wiki]:        https://github.com/AdguardTeam/AdGuardHome/wiki
 
-### Follow the issue template
+### <a href="#issues-tmpl" id="issues-tmpl" name="issues-tmpl">Step 2. Use the templates</a>
 
-Developers need to be able to reproduce the faulty behavior in order to fix an issue, so please make sure that you follow the instructions in the issue template carefully.
+To fix a problem, we first need to reproduce it. The issue template asks for the data that lets us do that. Do not ignore it.
 
-## Pull requests
+> [!NOTE]
+> We may close issues that do not include the data needed to reproduce the problem.
 
-### Discuss your changes first
+### <a href="#issues-review" id="issues-review" name="issues-review">Step 3. Review before submitting</a>
 
-Please discuss your changes by opening an issue.  The maintainers should evaluate your proposal, and it’s generally better if that’s done before any code is written. Due to a recent increase in low-effort and AI-generated ("vibe-coded") pull requests, we're not able to review contributions that weren't discussed beforehand.
+Check that the title is in English and the report has all the necessary information the template asks for.
 
-Pull requests that implement changes not previously discussed with the maintainers in an issue may be closed without a detailed review - this isn't a judgement on the contribution itself, we simply don't have the capacity to review unsolicited large changes line by line. If this becomes a repeated pattern from the same contributor, we may need to limit their ability to open issues or pull requests here.
+## <a href="#pr" id="pr" name="pr">Pull requests</a>
 
-### Review your changes for style
+### <a href="#pr-search" id="pr-search" name="pr-search">Step 1. Search first</a>
 
-We have a set of [code guidelines][hacking] that we expect the code to follow.  Please make sure you follow it.
+Search the existing issues and pull requests first. Other contributors may already be working on the same change, and maintainers may have rejected a similar one before.
 
-[hacking]: https://github.com/AdguardTeam/CodeGuidelines/blob/master/Go/Go.md
+### <a href="#pr-issue" id="pr-issue" name="pr-issue">Step 2. Create an issue to discuss your change</a>
 
-### Test your changes
+Wait for a maintainer to approve the change before you write code. We review only the changes we have agreed on in advance, so you do not spend time on work we cannot use.
 
-Make sure that it passes linters and tests by running the corresponding Make targets.  For backend changes, it’s `make go-check`.  For frontend, run `make js-lint`.
+Because of a recent increase in low-effort and AI-generated (“vibe-coded”) pull requests, we cannot review contributions that were not discussed first.
 
-Additionally, a manual test is often required.  While we’re constantly working on improving our test suites, they’re still not as good as we’d like them to be.
+> [!IMPORTANT]
+> We may close a pull request without a detailed review if we did not agree on the change in an issue first, or if it falls outside the scope above.
+>
+> If the same person keeps sending changes without discussing them first, we may limit their open pull requests or block them from opening issues and pull requests in our repositories.
+
+### <a href="#pr-tmpl" id="pr-tmpl" name="pr-tmpl">Step 3. Use the template and the code guidelines</a>
+
+The pull request template asks for a link to the issue where your change was approved (`Closes #NNNN.`) and a short description of how the change works. We also have a set of [code guidelines][hacking] that we expect the code to follow. Please make sure you follow them.
+
+[hacking]: https://github.com/AdguardTeam/CodeGuidelines
+
+### <a href="#pr-review" id="pr-review" name="pr-review">Step 4. Check code style and tests</a>
+
+Make sure that it passes linters and tests by running the corresponding checks. For backend changes, it’s `make go-check`. For frontend changes, run `npm run check` from the `client_v2` directory. It runs the linter, the type checker, and the unit tests. A bug fix or a new behavior should come with a test that fails without the change.
+
+A manual test is often required. We continue to improve our test suites, but they do not cover everything yet.
