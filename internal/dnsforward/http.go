@@ -279,7 +279,7 @@ func (req *jsonDNSConfig) checkUpstreamMode() (err error) {
 // upstream configuration validation.
 //
 // TODO(e.burkov):  Make sure the options aren't mutated in the [proxy] and
-// [usptream] packages, and replace the function with a global variable to
+// [upstream] packages, and replace the function with a global variable to
 // reduce allocations.
 func newValidationUpstreamOptions() (opts *upstream.Options) {
 	return &upstream.Options{
@@ -404,9 +404,7 @@ func (req *jsonDNSConfig) checkPrivateRDNS(
 		ownAddrs,
 		sysResolvers,
 		privateNets,
-		&upstream.Options{
-			Logger: slogutil.NewDiscardLogger(),
-		},
+		newValidationUpstreamOptions(),
 	)
 	err = errors.WithDeferred(err, uc.Close())
 	if err != nil {
