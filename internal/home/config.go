@@ -487,8 +487,15 @@ func parseConfig(
 	}
 
 	seen := container.NewMapSet[rulelist.UID]()
-	assignFilterUIDs(ctx, l, seen, config.Filters)
-	assignFilterUIDs(ctx, l, seen, config.WhitelistFilters)
+	err = assignFilterUIDs(seen, config.Filters)
+	if err != nil {
+		return fmt.Errorf("assigning blocklist filter uids: %w", err)
+	}
+
+	err = assignFilterUIDs(seen, config.WhitelistFilters)
+	if err != nil {
+		return fmt.Errorf("assigning allowlist filter uids: %w", err)
+	}
 
 	err = validateConfig(ctx, l, config.fileData)
 	if err != nil {
@@ -503,44 +510,32 @@ func parseConfig(
 	return validateTLSCipherIDs(config.TLS.OverrideTLSCiphers)
 }
 
-// assignFilterUIDs gives each filter in flts a unique UID, assigning a new one
-// to filters that have none or that have UIDs already present in seen.  The
-// resulting UIDs are added to seen.  seen and l must not be nil.
+// assignFilterUIDs gives each filter in the given flts a unique UID.  Filters
+// without UIDs get newly generated ones.  The resulting UIDs are added to seen.
+// seen must not be nil.
 func assignFilterUIDs(
-	ctx context.Context,
-	l *slog.Logger,
 	seen *container.MapSet[rulelist.UID],
 	flts []filtering.FilterYAML,
-) {
+) (err error) {
 	for i, f := range flts {
 		uid := f.UID
 		if uid == (rulelist.UID{}) {
 			uid = rulelist.NewUID()
+
+			if seen.Has(uid) {
+				// Should not happen.
+				panic(fmt.Errorf("filters: at index %d: generated duplicate uid %s", i, uid))
+			}
+
 			flts[i].UID = uid
+		} else if seen.Has(uid) {
+			return fmt.Errorf("filters: at index %d: duplicate uid %s", i, uid)
 		}
 
-		if !seen.Has(uid) {
-			seen.Add(uid)
-
-			continue
-		}
-
-		newUID := rulelist.NewUID()
-		for seen.Has(newUID) {
-			newUID = rulelist.NewUID()
-		}
-
-		l.WarnContext(
-			ctx,
-			"duplicate filter uid; reassigning",
-			"idx", i,
-			"old_uid", uid,
-			"new_uid", newUID,
-		)
-
-		flts[i].UID = newUID
-		seen.Add(newUID)
+		seen.Add(uid)
 	}
+
+	return nil
 }
 
 // logIPHint logs an informational message when the config contains an unquoted
