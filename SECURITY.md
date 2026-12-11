@@ -9,13 +9,13 @@ AdGuard-Project-Version: 1
 
 ## Scope
 
-AdGuard Home is a project intended for small, closed networks. It is meant to run inside your own home or private network. It is not a public cloud-scale DNS service. Running it in a public network carries risks.
+AdGuard Home is intended for small, closed networks, such as your home or private network. It is not a public cloud-scale DNS service. Running it in a public network carries risks.
 
 We assume the operator controls the network and the host. Administrator accounts and the host itself are trusted.
 
 The attacker we design against is someone with an unprivileged device on the same network. They can send DNS queries, DHCP requests, or unauthenticated API requests.
 
-We assume the operator is responsible for the URLs, filtering rules, and file paths that they add to AdGuard Home. We generally consider those to be trusted.
+We assume the operator is responsible for everything they add to AdGuard Home, including URLs, filtering rules, and file paths. We treat all of it as trusted.
 
 The closer a report matches the threat model above, the faster we act on it. See [How we triage reports](#how-we-triage-reports).
 

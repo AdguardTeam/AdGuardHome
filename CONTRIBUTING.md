@@ -11,7 +11,7 @@ This guide covers three ways to contribute: open an issue, comment on an existin
 
 ## Scope
 
-AdGuard Home is intended for small closed networks. It is meant to run inside your own home or private network. It is not a public cloud-scale DNS service.
+AdGuard Home is intended for small, closed networks, such as your home or private network. It is not a public cloud-scale DNS service. Running it in a public network carries risks.
 
 > [!IMPORTANT]
 > If you believe you have found a security vulnerability, please don’t open a public issue for it. See [SECURITY.md][security] for how to report it privately.
@@ -28,7 +28,7 @@ AdGuard Home is intended for small closed networks. It is meant to run inside yo
 
 - **Report problems with a single blocklist through [the report form][form], not as an issue.** The blocklists are not part of AdGuard Home, so we can’t fix their contents here.
 
-- **Avoid sending or requesting updates to filtering-rule lists,** such as the ones for the Blocked Services feature or the list of approved filtering-rule lists. We update them from the [separate repository][hostlist] once before each Beta and Release build.
+- **Send service blocklist changes to the [Host Lists Registry][hostlist], not as issues or pull requests.** We take the lists from the registry before each beta and release build, including the lists behind the *Blocked services* feature.
 
 - **Follow the templates.** They ask for the data we need to reproduce a problem or implement a feature.
 
