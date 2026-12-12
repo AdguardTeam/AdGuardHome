@@ -59,6 +59,10 @@ type DNSConfig struct {
 	// transformed to NXDOMAIN.
 	BogusNXDomain []string `yaml:"bogus_nxdomain"`
 
+	// AnswerRewrites is the configuration for rewriting IP addresses in DNS
+	// responses.
+	AnswerRewrites *AnswerRewrites `yaml:"answer_rewrites,omitempty"`
+
 	// BootstrapDNS is the list of bootstrap DNS servers for DoH and DoT
 	// resolvers (plain DNS only).
 	BootstrapDNS []string `yaml:"bootstrap_dns"`
@@ -212,6 +216,30 @@ type PendingRequests struct {
 	// Enabled controls if duplicate requests should be sent to the upstreams
 	// along with the original one.
 	Enabled bool `yaml:"enabled"`
+}
+
+// AnswerRewrites is a block with answer rewriting configuration.
+type AnswerRewrites struct {
+	// Rules is the list of answer rewriting rules.
+	Rules []AnswerRewriteRule `yaml:"rules"`
+
+	// Enabled defines if answer rewriting is enabled.
+	Enabled bool `yaml:"enabled"`
+}
+
+// AnswerRewriteRule is a single answer rewriting rule.
+type AnswerRewriteRule struct {
+	// TTL is the optional upper bound for the TTL of rewritten records.
+	TTL *uint32 `yaml:"ttl,omitempty"`
+
+	// Name is the human-readable name of the rule.
+	Name string `yaml:"name,omitempty"`
+
+	// From is the list of IP networks to match against answer addresses.
+	From []netutil.Prefix `yaml:"from"`
+
+	// To is the list of replacement IP addresses.
+	To []netip.Addr `yaml:"to"`
 }
 
 // type check
