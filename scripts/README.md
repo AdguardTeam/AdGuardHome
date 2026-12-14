@@ -241,11 +241,11 @@ Optional environment:
 
 - `TWOSKY_URI`: set an alternative URL for `download` or `upload`.
 
-- `TWOSKY_PROJECT_ID`: set an alternative project ID. The default value is `home`.
+- `TWOSKY_PROJECT_ID`: set an alternative project ID. The default value is `home_v2`.
 
 ## `companiesdb/`: Whotracks.me database converter
 
-A simple script that downloads and updates the companies DB in the `client` code from [the repo][companiesrepo].
+A simple script that downloads and updates the companies DB in the `client_v2` code from [the repo][companiesrepo].
 
 ### Usage
 

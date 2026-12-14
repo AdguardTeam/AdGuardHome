@@ -103,10 +103,11 @@ find_with_ignore() {
 		-o -path '/agh-backup' \
 		-o -path './bin' \
 		-o -path './build' \
-		-o -path './client/blob-report' \
-		-o -path './client/playwright-report' \
-		-o -path './client/playwright/.cache' \
-		-o -path './client/test-results' \
+		-o -path './client_v2/blob-report' \
+		-o -path './client_v2/playwright-report' \
+		-o -path './client_v2/playwright/.cache' \
+		-o -path './client_v2/storybook-static' \
+		-o -path './client_v2/test-results' \
 		-o -path './data' \
 		-o -path './dist' \
 		-o -path './launchpad_credentials' \

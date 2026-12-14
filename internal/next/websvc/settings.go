@@ -37,7 +37,7 @@ func (svc *Service) handleGetSettingsAll(w http.ResponseWriter, r *http.Request)
 			UpstreamTimeout:     aghhttp.JSONDuration(dnsConf.UpstreamTimeout),
 			Ratelimit:           dnsConf.Ratelimit,
 			BootstrapPreferIPv6: dnsConf.BootstrapPreferIPv6,
-			CacheSize:           dnsConf.CacheSize,
+			CacheSize:           int(dnsConf.CacheSize),
 			RefuseAny:           dnsConf.RefuseAny,
 			UseDNS64:            dnsConf.UseDNS64,
 		},
