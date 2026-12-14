@@ -33,6 +33,10 @@ NOTE: Add new changes BELOW THIS COMMENT.
 
 - Go version has been updated to mitigate the possibility of exploiting the Go vulnerabilities fixed in [1.27.5][go-1.27.5].
 
+### Added
+
+- Support for ML-DSA certificates ([#8838]).
+
 ### Fixed
 
 - ClientIDs in the Allowed clients and Disallowed clients lists being compared case-sensitively, causing clients to be blocked or allowed incorrectly when the letter case differed ([#8817]).
@@ -59,6 +63,7 @@ NOTE: Add new changes BELOW THIS COMMENT.
 [#8791]: https://github.com/AdguardTeam/AdGuardHome/issues/8791
 [#8806]: https://github.com/AdguardTeam/AdGuardHome/issues/8806
 [#8817]: https://github.com/AdguardTeam/AdGuardHome/issues/8817
+[#8838]:     https://github.com/AdguardTeam/AdGuardHome/issues/8838
 [go-1.27.5]: https://groups.google.com/g/golang-announce/c/m-SiZ8ZdQyI
 
 <!--
