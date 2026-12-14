@@ -4,6 +4,8 @@ export * from './accessSetRequest';
 export * from './addressesInfo';
 export * from './addressInfo';
 export * from './addUrlRequest';
+export * from './answerRewriteConfig';
+export * from './answerRewriteRule';
 export * from './blockedService';
 export * from './blockedServicesAll';
 export * from './blockedServicesSchedule';

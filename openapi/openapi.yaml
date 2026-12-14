@@ -96,6 +96,33 @@
       'responses':
         '200':
           'description': 'OK'
+  '/answer_rewrite/config':
+    'get':
+      'tags':
+      - 'rewrite'
+      'operationId': 'answerRewriteConfig'
+      'summary': 'Get answer rewriting configuration'
+      'responses':
+        '200':
+          'description': 'OK'
+          'content':
+            'application/json':
+              'schema':
+                '$ref': '#/components/schemas/AnswerRewriteConfig'
+    'post':
+      'tags':
+      - 'rewrite'
+      'operationId': 'answerRewriteConfigSet'
+      'summary': 'Set answer rewriting configuration'
+      'requestBody':
+        'required': true
+        'content':
+          'application/json':
+            'schema':
+              '$ref': '#/components/schemas/AnswerRewriteConfig'
+      'responses':
+        '200':
+          'description': 'OK'
   '/protection':
     'post':
       'tags':
@@ -1305,6 +1332,59 @@
             '$ref': '#/components/schemas/RewriteUpdate'
       'required': true
   'schemas':
+    'AnswerRewriteConfig':
+      'type': 'object'
+      'description': 'Answer rewriting configuration.'
+      'required':
+      - 'enabled'
+      - 'rules'
+      'properties':
+        'enabled':
+          'type': 'boolean'
+          'description': 'Whether answer rewriting is enabled.'
+        'rules':
+          'type': 'array'
+          'description': 'The list of answer rewriting rules.'
+          'items':
+            '$ref': '#/components/schemas/AnswerRewriteRule'
+    'AnswerRewriteRule':
+      'type': 'object'
+      'description': 'A single answer rewriting rule.'
+      'required':
+      - 'from'
+      - 'to'
+      'properties':
+        'name':
+          'type': 'string'
+          'description': 'Human-readable rule name.'
+        'from':
+          'type': 'array'
+          'description': >
+            IP networks to match against answer addresses.  Longest-prefix
+            match is used.
+          'items':
+            'type': 'string'
+          'minItems': 1
+          'example':
+          - '198.51.100.0/24'
+          - '2001:db8::/32'
+        'to':
+          'type': 'array'
+          'description': >
+            Replacement IP addresses.  The replacement must contain at least
+            one address of each family present in from.
+          'items':
+            'type': 'string'
+          'minItems': 1
+          'example':
+          - '203.0.113.10'
+          - '2001:db8:1::10'
+        'ttl':
+          'type': 'integer'
+          'minimum': 0
+          'maximum': 2147483647
+          'description': >
+            Optional upper bound for the TTL of rewritten records, in seconds.
     'SafeBrowsingConfig':
       'type': 'object'
       'required':

@@ -145,6 +145,10 @@ type Server struct {
 	// reacquiring serverLock during client lookups in query accounting.
 	access atomic.Pointer[accessManager]
 
+	// answerRewrites is the compiled answer rewriting configuration.  It is nil
+	// if answer rewriting is disabled.
+	answerRewrites atomic.Pointer[answerRewriteMatcher]
+
 	// anonymizer masks the client's IP addresses if needed.
 	anonymizer *aghnet.IPMut
 
@@ -334,6 +338,7 @@ func (s *Server) WriteDiskConfig(dc *configmgr.DNSConfig) {
 	dc.AllowedClients = slices.Clone(sc.AllowedClients)
 	dc.BlockedHosts = slices.Clone(sc.BlockedHosts)
 	dc.BogusNXDomain = slices.Clone(sc.BogusNXDomain)
+	dc.AnswerRewrites = answerRewritesToConfig(sc.AnswerRewrites)
 	dc.BootstrapDNS = slices.Clone(sc.BootstrapDNS)
 	dc.DisallowedClients = slices.Clone(sc.DisallowedClients)
 	dc.FallbackDNS = slices.Clone(sc.FallbackDNS)
@@ -362,6 +367,30 @@ func (s *Server) WriteDiskConfig(dc *configmgr.DNSConfig) {
 	dc.HandleDDR = sc.HandleDDR
 	dc.RefuseAny = sc.RefuseAny
 	dc.UsePrivateRDNS = s.conf.UsePrivateRDNS
+}
+
+// answerRewritesToConfig converts r to the configuration representation.  It
+// returns nil if r is empty.
+func answerRewritesToConfig(r AnswerRewrites) (c *configmgr.AnswerRewrites) {
+	if !r.Enabled && len(r.Rules) == 0 {
+		return nil
+	}
+
+	c = &configmgr.AnswerRewrites{
+		Enabled: r.Enabled,
+		Rules:   make([]configmgr.AnswerRewriteRule, len(r.Rules)),
+	}
+
+	for i, rule := range r.Rules {
+		c.Rules[i] = configmgr.AnswerRewriteRule{
+			Name: rule.Name,
+			From: slices.Clone(rule.From),
+			To:   slices.Clone(rule.To),
+			TTL:  cloneUint32(rule.TTL),
+		}
+	}
+
+	return c
 }
 
 // AddrProcConfig returns the current address processing configuration.  Only
@@ -533,6 +562,14 @@ func (s *Server) Prepare(ctx context.Context, conf *ServerConfig) (err error) {
 	}
 
 	s.initDefaultSettings()
+
+	var answerRewrites *answerRewriteMatcher
+	answerRewrites, err = newAnswerRewriteMatcher(s.conf.AnswerRewrites)
+	if err != nil {
+		return fmt.Errorf("answer rewrites: %w", err)
+	}
+
+	s.answerRewrites.Store(answerRewrites)
 
 	err = s.prepareInternalDNS(ctx)
 	if err != nil {

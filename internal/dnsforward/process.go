@@ -586,6 +586,45 @@ func (s *Server) processFilteringAfterResponse(
 	}
 }
 
+// processAnswerRewrite applies the configured answer rewriting rules to the
+// response.  l and dctx must not be nil.
+func (s *Server) processAnswerRewrite(
+	ctx context.Context,
+	l *slog.Logger,
+	dctx *dnsContext,
+) (rc resultCode) {
+	rw := s.answerRewrites.Load()
+	if rw == nil {
+		return resultCodeSuccess
+	}
+
+	// Only responses received from upstream servers, including cached ones, are
+	// rewritten.  Responses already replaced by filters must not be modified.
+	if !dctx.responseFromUpstream || dctx.origResp != nil {
+		return resultCodeSuccess
+	}
+
+	pctx := dctx.proxyCtx
+	if pctx.Res == nil || pctx.Res.Rcode != dns.RcodeSuccess {
+		return resultCodeSuccess
+	}
+
+	l.DebugContext(ctx, "started processing answer rewrite")
+	defer l.DebugContext(ctx, "finished processing answer rewrite")
+
+	n := rw.rewrite(pctx.Res)
+	if n == 0 {
+		return resultCodeSuccess
+	}
+
+	pctx.Res.AuthenticatedData = false
+	dctx.responseAD = false
+
+	l.DebugContext(ctx, "rewrote response answers", "count", n)
+
+	return resultCodeSuccess
+}
+
 // filterAfterResponse returns the result of filtering the response that wasn't
 // explicitly allowed or rewritten.  l and dctx must not be nil.
 func (s *Server) filterAfterResponse(

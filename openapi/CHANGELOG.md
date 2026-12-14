@@ -2,6 +2,11 @@
 
 <!-- TODO(a.garipov): Reformat in accordance with the KeepAChangelog spec. -->
 
+## Unreleased: API changes
+
+- The new HTTP APIs `GET /control/answer_rewrite/config` and
+  `POST /control/answer_rewrite/config`.
+
 ## v1.0.1: API changes
 
 - The new HTTP APIs `PUT /control/safebrowsing` and `PUT /control/parental`.
