@@ -39,6 +39,12 @@ NOTE: Add new changes BELOW THIS COMMENT.
 
 ### Fixed
 
+- The contents of the DNS upstream file leaking to the web UI and logs.
+
+  <!-- TODO(e.burkov): Reference the reports and reporters. -->
+
+- ClientIDs in the Allowed clients and Disallowed clients lists being compared case-sensitively, causing clients to be blocked or allowed incorrectly when the letter case differed ([#8817]).
+
 - The form fields in the new web interface no longer offer browser spellcheck, and the login form now shows required-field errors in the active interface language.
 
 - Requests blocked by a CNAME or IP address in the upstream answer being shown with the *Rewritten* status and missing from the *Blocked* status filter in the new web interface ([#8806]).
@@ -55,11 +61,12 @@ NOTE: Add new changes BELOW THIS COMMENT.
 
 - DHCPv6 configuration accepting IPv4-mapped IPv6 addresses in `range_start`.
 
-[#8668]:     https://github.com/AdguardTeam/AdGuardHome/issues/8668
-[#8774]:     https://github.com/AdguardTeam/AdGuardHome/issues/8774
-[#8786]:     https://github.com/AdguardTeam/AdGuardHome/issues/8786
-[#8791]:     https://github.com/AdguardTeam/AdGuardHome/issues/8791
-[#8806]:     https://github.com/AdguardTeam/AdGuardHome/issues/8806
+[#8668]: https://github.com/AdguardTeam/AdGuardHome/issues/8668
+[#8774]: https://github.com/AdguardTeam/AdGuardHome/issues/8774
+[#8786]: https://github.com/AdguardTeam/AdGuardHome/issues/8786
+[#8791]: https://github.com/AdguardTeam/AdGuardHome/issues/8791
+[#8806]: https://github.com/AdguardTeam/AdGuardHome/issues/8806
+[#8817]: https://github.com/AdguardTeam/AdGuardHome/issues/8817
 [#8838]:     https://github.com/AdguardTeam/AdGuardHome/issues/8838
 [go-1.27.5]: https://groups.google.com/g/golang-announce/c/m-SiZ8ZdQyI
 
