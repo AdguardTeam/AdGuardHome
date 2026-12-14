@@ -352,19 +352,16 @@ func (d *DNSFilter) Settings() (s *Settings) {
 	}
 }
 
-// WriteDiskConfig - write configuration
+// WriteDiskConfig writes the current configuration into c.  c must not be nil.
 func (d *DNSFilter) WriteDiskConfig(c *Config) {
-	func() {
-		d.confMu.Lock()
-		defer d.confMu.Unlock()
-
-		*c = *d.conf
-		c.Rewrites = cloneRewrites(c.Rewrites)
-	}()
+	d.confMu.Lock()
+	defer d.confMu.Unlock()
 
 	d.conf.filtersMu.RLock()
 	defer d.conf.filtersMu.RUnlock()
 
+	*c = *d.conf
+	c.Rewrites = cloneRewrites(c.Rewrites)
 	c.Filters = slices.Clone(d.conf.Filters)
 	c.WhitelistFilters = slices.Clone(d.conf.WhitelistFilters)
 	c.UserRules = slices.Clone(d.conf.UserRules)

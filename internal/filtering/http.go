@@ -385,7 +385,13 @@ func (d *DNSFilter) handleFilteringSetRules(w http.ResponseWriter, r *http.Reque
 		return
 	}
 
-	d.conf.UserRules = req.Rules
+	func() {
+		d.conf.filtersMu.Lock()
+		defer d.conf.filtersMu.Unlock()
+
+		d.conf.UserRules = req.Rules
+	}()
+
 	if strg := d.currentStorage(); strg != nil {
 		err = strg.SetCustomRules(req.Rules)
 		if err != nil {

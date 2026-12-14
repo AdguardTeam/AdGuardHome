@@ -740,10 +740,15 @@ func (c *configuration) write(
 	}
 
 	if globalContext.filters != nil {
-		globalContext.filters.WriteDiskConfig(config.Filtering)
-		config.Filters = config.Filtering.Filters
-		config.WhitelistFilters = config.Filtering.WhitelistFilters
-		config.UserRules = config.Filtering.UserRules
+		// Use a distinct config object so that WriteDiskConfig does not mutate
+		// the filtering module's own configuration.
+		filteringConf := &filtering.Config{}
+		globalContext.filters.WriteDiskConfig(filteringConf)
+
+		config.Filtering = filteringConf
+		config.Filters = filteringConf.Filters
+		config.WhitelistFilters = filteringConf.WhitelistFilters
+		config.UserRules = filteringConf.UserRules
 	}
 
 	if s := globalContext.dnsServer; s != nil {
