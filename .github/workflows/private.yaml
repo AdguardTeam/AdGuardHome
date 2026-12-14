@@ -1,6 +1,6 @@
 'env':
   'BASE_IMAGE': |-
-    ${{ vars.BASE_IMAGE || 'adguard/go-builder:1.27.4--1' }}
+    ${{ vars.BASE_IMAGE || 'adguard/go-builder:1.27.5--1' }}
   'CACHE_BUSTER': |-
     ${{ inputs.cache_buster || '0' }}
   'CLIENT_DIR': |-
@@ -123,25 +123,23 @@
         'run': |
           set -e -f -o pipefail -u -x
 
+          # TODO(a.garipov):  Find ways of optimizing go-os-check on Windows and
+          # run it here.
           make \
               VERBOSE=1 \
               go-deps \
-              go-os-check \
               go-lint \
               ;
 
           # NOTE: Only run go-test with CGO_ENABLED for race test.
           make \
-              VERBOSE=1 \
               CGO_ENABLED=1 \
+              VERBOSE=1 \
               go-test \
               ;
 
-          make \
-              VERBOSE=1 \
-              go-bench \
-              go-fuzz \
-              ;
+          # TODO(a.garipov):  Find ways of optimizing go-bench and go-fuzz on
+          # Windows and run them here.
         'shell': 'bash'
 'name': 'Lint and test workflow (private)'
 'on':

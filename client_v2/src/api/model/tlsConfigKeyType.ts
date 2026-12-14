@@ -1,4 +1,4 @@
 /**
  * Key type.
  */
-export type TlsConfigKeyType = 'RSA' | 'ECDSA';
+export type TlsConfigKeyType = 'ECDSA' | 'MLDSA' | 'RSA';
