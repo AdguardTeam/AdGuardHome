@@ -191,3 +191,22 @@ func TestDefaultStorage_SetCustomRules(t *testing.T) {
 		testRuleTextBlocked2,
 	}))
 }
+
+func TestDefaultStorage_Closed(t *testing.T) {
+	t.Parallel()
+
+	strg, err := rulelist.NewDefaultStorage(&rulelist.DefaultStorageConfig{
+		Logger:              testLogger,
+		HTTPClient:          &http.Client{Timeout: testTimeout},
+		CacheDir:            t.TempDir(),
+		MaxRuleListTextSize: maxRuleListTextSize,
+	})
+	require.NoError(t, err)
+
+	require.NoError(t, strg.Close())
+
+	ctx := testutil.ContextWithTimeout(t, testTimeout)
+	require.ErrorIs(t, strg.AddFilters(ctx, nil, nil), rulelist.ErrClosed)
+	require.ErrorIs(t, strg.RemoveFilters(ctx, nil), rulelist.ErrClosed)
+	require.ErrorIs(t, strg.SetCustomRules(nil), rulelist.ErrClosed)
+}

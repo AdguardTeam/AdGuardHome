@@ -36,14 +36,18 @@ type Storage interface {
 
 	// AddFilters adds the given filters to the corresponding engines and
 	// rebuilds their rule storages from the rule lists already loaded in
-	// memory.  Only the new filters are refreshed.
+	// memory. It returns [ErrClosed] if the storage has already been closed.  It
+	// must be safe for concurrent use.
 	AddFilters(ctx context.Context, blockFilters, allowFilters []*Filter) (err error)
 
 	// RemoveFilters removes the filters with the given UIDs from the storage.
+	// It returns [ErrClosed] if the storage has already been closed.  It must
+	// be safe for concurrent use.
 	RemoveFilters(ctx context.Context, uids []UID) (err error)
 
 	// SetCustomRules replaces the custom rules of the storage.  It returns
-	// [ErrClosed] if the storage has already been closed.
+	// [ErrClosed] if the storage has already been closed.  It must be safe for
+	// concurrent use.
 	SetCustomRules(rules []string) (err error)
 }
 
@@ -287,29 +291,26 @@ func (s *DefaultStorage) IsLoadedFromCache(_ context.Context) (ok bool) {
 	return s.loadedFromCache
 }
 
-// refreshFilters refreshes the given filters and returns the ones that have
-// been refreshed successfully along with the refresh errors.  s.lifecycleMu
-// must be locked.
+// refreshFilters refreshes the given filters and returns the refresh errors.
+// Filters that fail to refresh are still added to their engines by the caller
+// so that the next refresh retries them.  s.lifecycleMu must be locked.
 func (s *DefaultStorage) refreshFilters(
 	ctx context.Context,
 	filters []*Filter,
-) (refreshed []*Filter, errs []error) {
-	refreshed = make([]*Filter, 0, len(filters))
+) (errs []error) {
 	for _, f := range filters {
 		_, err := f.Refresh(ctx, s.parseBuf, s.httpCli, s.cacheDir, s.maxSize)
 		if err != nil {
 			errs = append(errs, fmt.Errorf("refreshing filter %s: %w", f.uid, err))
-
-			continue
 		}
-
-		refreshed = append(refreshed, f)
 	}
 
-	return refreshed, errs
+	return errs
 }
 
-// AddFilters implements the [Storage] interface for *DefaultStorage.
+// AddFilters implements the [Storage] interface for *DefaultStorage.  Only the
+// new filters are refreshed.  Filters that fail to refresh are still added to
+// the engines so that the next refresh retries them.
 func (s *DefaultStorage) AddFilters(
 	ctx context.Context,
 	blockFilters []*Filter,
@@ -324,14 +325,11 @@ func (s *DefaultStorage) AddFilters(
 
 	var errs []error
 
-	blockOK, blockErrs := s.refreshFilters(ctx, blockFilters)
-	errs = append(errs, blockErrs...)
+	errs = append(errs, s.refreshFilters(ctx, blockFilters)...)
+	errs = append(errs, s.refreshFilters(ctx, allowFilters)...)
 
-	allowOK, allowErrs := s.refreshFilters(ctx, allowFilters)
-	errs = append(errs, allowErrs...)
-
-	errs = append(errs, s.block.addFilters(ctx, blockOK))
-	errs = append(errs, s.allow.addFilters(ctx, allowOK))
+	errs = append(errs, s.block.addFilters(ctx, blockFilters))
+	errs = append(errs, s.allow.addFilters(ctx, allowFilters))
 
 	return errors.Join(errs...)
 }
@@ -339,15 +337,15 @@ func (s *DefaultStorage) AddFilters(
 // RemoveFilters implements the [Storage] interface for *DefaultStorage.  Closes
 // the removed filters.
 func (s *DefaultStorage) RemoveFilters(ctx context.Context, uids []UID) (err error) {
-	if len(uids) == 0 {
-		return nil
-	}
-
 	s.lifecycleMu.Lock()
 	defer s.lifecycleMu.Unlock()
 
 	if s.isClosed() {
 		return ErrClosed
+	}
+
+	if len(uids) == 0 {
+		return nil
 	}
 
 	return errors.Join(

@@ -89,7 +89,8 @@ func (e *TextEngine) FilterRequest(
 }
 
 // UpdateRules replaces the rules of the engine with the given ones and rebuilds
-// the underlying rule-list engine.
+// the underlying rule-list engine.  It returns [ErrClosed] if the engine has
+// already been closed.
 func (e *TextEngine) UpdateRules(rules []string) (err error) {
 	text := strings.Join(rules, "\n")
 	storage, err := filterlist.NewRuleStorage([]filterlist.Interface{
@@ -110,7 +111,7 @@ func (e *TextEngine) UpdateRules(rules []string) (err error) {
 		// The engine has been closed, so discard the new storage.
 		_ = storage.Close()
 
-		return nil
+		return ErrClosed
 	}
 
 	prevStorage := e.storage
