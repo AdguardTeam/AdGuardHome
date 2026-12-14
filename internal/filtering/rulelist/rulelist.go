@@ -29,7 +29,7 @@ type APIID int64
 // The IDs of built-in filter lists for the HTTP API.
 //
 // NOTE:  Do not change without the need for it and keep in sync with
-// client/src/helpers/constants.ts.
+// client_v2/src/helpers/constants.ts.
 const (
 	APIIDCustom          APIID = 0
 	APIIDEtcHosts        APIID = -1
