@@ -9,6 +9,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/AdguardTeam/AdGuardHome/internal/aghnet"
 	"github.com/AdguardTeam/golibs/errors"
 	"github.com/AdguardTeam/golibs/timeutil"
 	"github.com/AdguardTeam/golibs/validate"
@@ -222,6 +223,7 @@ func (srv *DHCPServer) newDHCPInterfaceV4(
 	}
 
 	iface = &dhcpInterfaceV4{
+		gateway: conf.GatewayIP,
 		common: &netInterface{
 			logger:         baseLogger,
 			addressChecker: srv.addrChecker,
@@ -235,7 +237,6 @@ func (srv *DHCPServer) newDHCPInterfaceV4(
 			leaseTTL:       conf.LeaseDuration,
 			clock:          conf.Clock,
 		},
-		gateway: conf.GatewayIP,
 	}
 	iface.implicitOpts, iface.explicitOpts = conf.options(ctx, baseLogger)
 
@@ -359,11 +360,11 @@ func buildResponse(
 // dhcpInterfacesV4 is a slice of network interfaces of IPv4 address family.
 type dhcpInterfacesV4 []*dhcpInterfaceV4
 
-// find returns the first network interface within ifaces containing ip.  It
-// returns false if there is no such interface.  ip must be valid.
+// findByAddr returns the first network interface within ifaces containing ip.
+// It returns false if there is no such interface.  ip must be valid.
 //
 // TODO(e.burkov):  Consider DRYing with generics.
-func (ifaces dhcpInterfacesV4) find(ip netip.Addr) (iface4 *netInterface, ok bool) {
+func (ifaces dhcpInterfacesV4) findByAddr(ip netip.Addr) (iface4 *dhcpInterfaceV4, ok bool) {
 	i := slices.IndexFunc(ifaces, func(iface *dhcpInterfaceV4) (contains bool) {
 		return iface.common.addrSpace.contains(ip)
 	})
@@ -371,14 +372,14 @@ func (ifaces dhcpInterfacesV4) find(ip netip.Addr) (iface4 *netInterface, ok boo
 		return nil, false
 	}
 
-	return ifaces[i].common, true
+	return ifaces[i], true
 }
 
 // findBySubnet returns the first network interface within ifaces whose subnet
 // contains ip.  It returns false if there is no such interface.
 //
 // TODO(e.burkov):  Consider DRYing with generics.
-func (ifaces dhcpInterfacesV4) findBySubnet(ip netip.Addr) (iface4 *netInterface, ok bool) {
+func (ifaces dhcpInterfacesV4) findBySubnet(ip netip.Addr) (iface4 *dhcpInterfaceV4, ok bool) {
 	i := slices.IndexFunc(ifaces, func(iface *dhcpInterfaceV4) (contains bool) {
 		return iface.common.subnet.Contains(ip)
 	})
@@ -386,7 +387,22 @@ func (ifaces dhcpInterfacesV4) findBySubnet(ip netip.Addr) (iface4 *netInterface
 		return nil, false
 	}
 
-	return ifaces[i].common, true
+	return ifaces[i], true
+}
+
+// validateStaticAddr returns an error if addr cannot be assigned to a static
+// lease.  addr must be within iface.subnet.
+func (iface *dhcpInterfaceV4) validateStaticAddr(addr netip.Addr) (err error) {
+	switch {
+	case addr == iface.gateway:
+		return fmt.Errorf("lease IP %q can't be the interface gateway", addr)
+	case addr == iface.common.subnet.Addr():
+		return fmt.Errorf("lease IP %q can't be the network address", addr)
+	case addr == aghnet.BroadcastFromPref(iface.common.subnet):
+		return fmt.Errorf("lease IP %q can't be the broadcast address", addr)
+	default:
+		return nil
+	}
 }
 
 // FlagsBroadcast is the DHCPv4 message flags field with the broadcast bit set.

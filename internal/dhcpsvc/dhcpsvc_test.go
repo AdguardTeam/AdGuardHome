@@ -269,6 +269,10 @@ var (
 
 	// testIPv4RelayAgent is the test IP address of the relay agent.
 	testIPv4RelayAgent = netip.MustParseAddr("10.0.0.1")
+
+	// testIPv4OutOfRange is the test IP address outside the configured range
+	// for [testIPv4Conf].
+	testIPv4OutOfRange = testIPv4Conf.RangeEnd.Next()
 )
 
 // IPv6 addresses for tests.

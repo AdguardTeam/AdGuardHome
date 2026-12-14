@@ -265,11 +265,11 @@ func (srv *DHCPServer) newDHCPInterfaceV6(
 // dhcpInterfacesV6 is a slice of network interfaces of IPv6 address family.
 type dhcpInterfacesV6 []*dhcpInterfaceV6
 
-// find returns the first network interface within ifaces whose address space
-// contains ip.  It returns false if there is no such interface.
+// findByAddr returns the first network interface within ifaces whose address
+// space contains ip.  It returns false if there is no such interface.
 //
 // TODO(e.burkov):  Consider DRYing with generics.
-func (ifaces dhcpInterfacesV6) find(ip netip.Addr) (iface6 *netInterface, ok bool) {
+func (ifaces dhcpInterfacesV6) findByAddr(ip netip.Addr) (iface6 *dhcpInterfaceV6, ok bool) {
 	i := slices.IndexFunc(ifaces, func(iface *dhcpInterfaceV6) (contains bool) {
 		return iface.common.addrSpace.contains(ip)
 	})
@@ -277,14 +277,14 @@ func (ifaces dhcpInterfacesV6) find(ip netip.Addr) (iface6 *netInterface, ok boo
 		return nil, false
 	}
 
-	return ifaces[i].common, true
+	return ifaces[i], true
 }
 
 // findBySubnet returns the first network interface within ifaces whose subnet
 // prefix contains ip.  It returns false if there is no such interface.
 //
 // TODO(e.burkov):  Consider DRYing with generics.
-func (ifaces dhcpInterfacesV6) findBySubnet(ip netip.Addr) (iface6 *netInterface, ok bool) {
+func (ifaces dhcpInterfacesV6) findBySubnet(ip netip.Addr) (iface6 *dhcpInterfaceV6, ok bool) {
 	i := slices.IndexFunc(ifaces, func(iface *dhcpInterfaceV6) (contains bool) {
 		return iface.common.subnet.Contains(ip)
 	})
@@ -292,7 +292,7 @@ func (ifaces dhcpInterfacesV6) findBySubnet(ip netip.Addr) (iface6 *netInterface
 		return nil, false
 	}
 
-	return ifaces[i].common, true
+	return ifaces[i], true
 }
 
 // options returns the implicit and explicit options for the interface.  The two

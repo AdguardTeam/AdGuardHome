@@ -509,17 +509,19 @@ func ifaceForAddr(
 	ifaces4 dhcpInterfacesV4,
 	ifaces6 dhcpInterfacesV6,
 ) (iface *netInterface, err error) {
-	var ok bool
 	if addr.Is4() {
-		iface, ok = ifaces4.find(addr)
+		dhcpIface, ok := ifaces4.findByAddr(addr)
+		if ok {
+			return dhcpIface.common, nil
+		}
 	} else {
-		iface, ok = ifaces6.find(addr)
-	}
-	if !ok {
-		return nil, fmt.Errorf("no interface for ip %s: %w", addr, errors.ErrOutOfRange)
+		dhcpIface, ok := ifaces6.findByAddr(addr)
+		if ok {
+			return dhcpIface.common, nil
+		}
 	}
 
-	return iface, nil
+	return nil, fmt.Errorf("no interface for ip %s: %w", addr, errors.ErrOutOfRange)
 }
 
 // ifaceForLease returns the handled network interface for the given lease, or
@@ -534,17 +536,20 @@ func ifaceForLease(
 		return ifaceForAddr(l.IP, ifaces4, ifaces6)
 	}
 
-	var ok bool
 	if l.IP.Is4() {
-		iface, ok = ifaces4.findBySubnet(l.IP)
+		dhcpIface, ok := ifaces4.findBySubnet(l.IP)
+		if ok {
+			return dhcpIface.common, dhcpIface.validateStaticAddr(l.IP)
+		}
 	} else {
-		iface, ok = ifaces6.findBySubnet(l.IP)
-	}
-	if !ok {
-		return nil, fmt.Errorf("no interface for ip %s: %w", l.IP, errors.ErrOutOfRange)
+		dhcpIface, ok := ifaces6.findBySubnet(l.IP)
+		if ok {
+			// TODO(e.burkov):  Implement validation for IPv6 static addresses.
+			return dhcpIface.common, nil
+		}
 	}
 
-	return iface, nil
+	return nil, fmt.Errorf("no interface for ip %s: %w", l.IP, errors.ErrOutOfRange)
 }
 
 // respond constructs a response packet with eth, udp, ip and resp layers, and
