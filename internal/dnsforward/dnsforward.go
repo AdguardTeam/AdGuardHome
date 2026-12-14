@@ -939,8 +939,15 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 // IsBlockedClient returns true if the client is blocked by the current access
 // settings.
 func (s *Server) IsBlockedClient(ip netip.Addr, clientID string) (blocked bool, rule string) {
-	a := s.access.Load()
+	return s.isBlockedClient(s.access.Load(), ip, clientID)
+}
 
+// isBlockedClient checks the client against the given access settings.
+func (s *Server) isBlockedClient(
+	a *accessManager,
+	ip netip.Addr,
+	clientID string,
+) (blocked bool, rule string) {
 	blockedByIP := false
 	if ip != (netip.Addr{}) {
 		blockedByIP, rule = a.isBlockedIP(ip)

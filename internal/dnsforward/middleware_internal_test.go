@@ -1,14 +1,17 @@
 package dnsforward
 
 import (
+	"context"
 	"crypto/tls"
 	"net"
+	"net/netip"
 	"testing"
 	"time"
 
 	"github.com/AdguardTeam/AdGuardHome/internal/aghtest"
 	"github.com/AdguardTeam/AdGuardHome/internal/filtering"
 	"github.com/AdguardTeam/dnsproxy/proxy"
+	"github.com/AdguardTeam/golibs/logutil/slogutil"
 	"github.com/AdguardTeam/golibs/testutil"
 	"github.com/miekg/dns"
 	"github.com/stretchr/testify/assert"
@@ -334,4 +337,76 @@ func assertTimeoutError(tb testing.TB, err error, reply *dns.Msg) {
 
 	assert.True(tb, wantErr.Timeout())
 	assert.Nil(tb, reply)
+}
+
+func TestServer_Wrap_accessUpdate(t *testing.T) {
+	t.Parallel()
+
+	ctx := slogutil.ContextWithLogger(t.Context(), testLogger)
+	pctx := &proxy.DNSContext{
+		Addr:  netip.MustParseAddrPort("192.0.2.1:1234"),
+		Proto: proxy.ProtoUDP,
+		Req:   new(dns.Msg).SetQuestion("BlockedHost.ORG.", dns.TypeA),
+	}
+	s := &Server{logger: testLogger}
+	calls := 0
+	h := s.Wrap(proxy.HandlerFunc(func(context.Context, *proxy.Proxy, *proxy.DNSContext) error {
+		calls++
+
+		return nil
+	}))
+
+	hosts, err := newAccessManager(nil, nil, []string{blockedHost})
+	require.NoError(t, err)
+	s.access.Store(hosts)
+	require.ErrorIs(t, h.ServeDNS(ctx, nil, pctx), proxy.ErrDrop)
+
+	clients, err := newAccessManager(nil, []string{"192.0.2.1"}, nil)
+	require.NoError(t, err)
+	s.access.Store(clients)
+	require.ErrorIs(t, h.ServeDNS(ctx, nil, pctx), proxy.ErrDrop)
+
+	empty, err := newAccessManager(nil, nil, nil)
+	require.NoError(t, err)
+	s.access.Store(empty)
+	require.NoError(t, h.ServeDNS(ctx, nil, pctx))
+	assert.Equal(t, 1, calls)
+}
+
+func BenchmarkServer_Wrap_access(b *testing.B) {
+	ctx := slogutil.ContextWithLogger(b.Context(), testLogger)
+	pctx := &proxy.DNSContext{
+		Addr:  netip.MustParseAddrPort("192.0.2.1:1234"),
+		Proto: proxy.ProtoUDP,
+		Req:   new(dns.Msg).SetQuestion(testFQDN, dns.TypeA),
+	}
+	s := &Server{logger: testLogger}
+	h := s.Wrap(proxy.HandlerFunc(func(context.Context, *proxy.Proxy, *proxy.DNSContext) error {
+		return nil
+	}))
+
+	for _, tc := range []struct {
+		name  string
+		hosts []string
+	}{{
+		name:  "empty",
+		hosts: nil,
+	}, {
+		name:  "non_matching",
+		hosts: []string{blockedHost},
+	}} {
+		b.Run(tc.name, func(b *testing.B) {
+			a, err := newAccessManager(nil, nil, tc.hosts)
+			require.NoError(b, err)
+			s.access.Store(a)
+
+			b.ReportAllocs()
+			for b.Loop() {
+				err = h.ServeDNS(ctx, nil, pctx)
+				if err != nil {
+					b.Fatal(err)
+				}
+			}
+		})
+	}
 }

@@ -6,7 +6,6 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/AdguardTeam/AdGuardHome/internal/aghnet"
 	"github.com/AdguardTeam/dnsproxy/proxy"
 	"github.com/AdguardTeam/golibs/logutil/slogutil"
 	"github.com/AdguardTeam/golibs/syncutil"
@@ -34,13 +33,17 @@ func (s *Server) Wrap(h proxy.Handler) (wrapped proxy.Handler) {
 			return nil
 		}
 
-		blocked, _ := s.IsBlockedClient(pctx.Addr.Addr(), clientID)
+		// Use the same access settings for both checks even during updates.
+		a := s.access.Load()
+		blocked, _ := s.isBlockedClient(a, pctx.Addr.Addr(), clientID)
 		if blocked {
 			return s.serveBlockedResponse(pctx)
 		}
 
-		blocked = s.isBlockedHost(ctx, l, pctx.Req.Question)
-		if blocked {
+		qs := pctx.Req.Question
+		if len(qs) == 1 && a.isBlockedHost(qs[0].Name, qs[0].Qtype) {
+			l.DebugContext(ctx, "request is in access blocklist")
+
 			return s.serveBlockedResponse(pctx)
 		}
 
@@ -66,30 +69,6 @@ func (s *Server) serveBlockedResponse(pctx *proxy.DNSContext) (err error) {
 	pctx.Res = s.makeResponseREFUSED(pctx.Req)
 
 	return nil
-}
-
-// isBlockedHost checks if the request is in the access blocklist.  l must not
-// be nil.
-func (s *Server) isBlockedHost(
-	ctx context.Context,
-	l *slog.Logger,
-	question []dns.Question,
-) (blocked bool) {
-	if len(question) != 1 {
-		return false
-	}
-
-	q := question[0]
-	qt := q.Qtype
-	host := aghnet.NormalizeDomain(q.Name)
-
-	if s.access.Load().isBlockedHost(host, qt) {
-		l.DebugContext(ctx, "request is in access blocklist")
-
-		return true
-	}
-
-	return false
 }
 
 // clientIDFromDNSContext extracts the client's ID from the server name of the
