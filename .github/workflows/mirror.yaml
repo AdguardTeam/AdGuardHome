@@ -12,6 +12,13 @@
       'disable_workflows_target': 'build.yaml mirror.yaml private.yaml release.yaml snapcraft.yaml'
       'target_repo': 'git@github.com:AdguardTeam/AdGuardHome.git'
       'team': 'go'
+      # Don't mirror branches that are marked as private with the '@private'
+      # suffix.
+      'refspecs': |
+        +refs/heads/*:refs/heads/*
+        +refs/notes/*:refs/notes/*
+        +refs/tags/*:refs/tags/*
+        ^refs/heads/*@private
 'name': 'Mirror'
 'on':
   'push':
