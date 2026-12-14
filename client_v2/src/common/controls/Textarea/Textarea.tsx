@@ -147,6 +147,10 @@ export const Textarea = (props: Props) => {
                             wrap={props.wrap}
                             maxLength={props.maxLength}
                             disabled={props.disabled}
+                            autocapitalize={props.autocapitalize}
+                            autocorrect={props.autocorrect ?? 'off'}
+                            inputmode={props.inputmode}
+                            spellcheck={props.spellcheck ?? false}
                             data-testid={props['data-testid']}
                             ref={(el: HTMLTextAreaElement) => setRef(el)}
                         />
@@ -185,6 +189,10 @@ export const Textarea = (props: Props) => {
                                 wrap={props.wrap}
                                 maxLength={props.maxLength}
                                 disabled={props.disabled}
+                                autocapitalize={props.autocapitalize}
+                                autocorrect={props.autocorrect ?? 'off'}
+                                inputmode={props.inputmode}
+                                spellcheck={props.spellcheck ?? false}
                                 data-testid={props['data-testid']}
                                 ref={(el: HTMLTextAreaElement) => setRef(el)}
                             />
