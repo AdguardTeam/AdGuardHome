@@ -186,9 +186,6 @@ type dhcpInterfaceV4 struct {
 	// gateway is the IP address of the network gateway.
 	gateway netip.Addr
 
-	// subnet is the network subnet of the interface.
-	subnet netip.Prefix
-
 	// implicitOpts are the options listed in Appendix A of RFC 2131 and
 	// initialized with default values.  It must not have intersections with
 	// explicitOpts.
@@ -225,11 +222,10 @@ func (srv *DHCPServer) newDHCPInterfaceV4(
 	}
 
 	iface = &dhcpInterfaceV4{
-		gateway: conf.GatewayIP,
-		subnet:  netip.PrefixFrom(conf.GatewayIP, maskLen),
 		common: &netInterface{
 			logger:         baseLogger,
 			addressChecker: srv.addrChecker,
+			subnet:         netip.PrefixFrom(conf.GatewayIP, maskLen),
 			indexMu:        srv.leasesMu,
 			index:          srv.leases,
 			leases:         map[macKey]*Lease{},
@@ -239,6 +235,7 @@ func (srv *DHCPServer) newDHCPInterfaceV4(
 			leaseTTL:       conf.LeaseDuration,
 			clock:          conf.Clock,
 		},
+		gateway: conf.GatewayIP,
 	}
 	iface.implicitOpts, iface.explicitOpts = conf.options(ctx, baseLogger)
 
@@ -364,6 +361,8 @@ type dhcpInterfacesV4 []*dhcpInterfaceV4
 
 // find returns the first network interface within ifaces containing ip.  It
 // returns false if there is no such interface.  ip must be valid.
+//
+// TODO(e.burkov):  Consider DRYing with generics.
 func (ifaces dhcpInterfacesV4) find(ip netip.Addr) (iface4 *netInterface, ok bool) {
 	i := slices.IndexFunc(ifaces, func(iface *dhcpInterfaceV4) (contains bool) {
 		return iface.common.addrSpace.contains(ip)
@@ -377,9 +376,11 @@ func (ifaces dhcpInterfacesV4) find(ip netip.Addr) (iface4 *netInterface, ok boo
 
 // findBySubnet returns the first network interface within ifaces whose subnet
 // contains ip.  It returns false if there is no such interface.
+//
+// TODO(e.burkov):  Consider DRYing with generics.
 func (ifaces dhcpInterfacesV4) findBySubnet(ip netip.Addr) (iface4 *netInterface, ok bool) {
 	i := slices.IndexFunc(ifaces, func(iface *dhcpInterfaceV4) (contains bool) {
-		return iface.subnet.Contains(ip)
+		return iface.common.subnet.Contains(ip)
 	})
 	if i < 0 {
 		return nil, false
