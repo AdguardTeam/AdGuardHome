@@ -46,7 +46,7 @@ If we have not replied within 7 days, send a follow-up to <security@adguard.com>
 > See also AdGuard’s [Responsible Disclosure Program (PDF)][rdp].
 
 [advisories]: https://github.com/AdguardTeam/AdGuardHome/security/advisories/new
-[rdp]:        https://cdn.adguardcdn.com/website/documents/adguard_rdp.pdf
+[rdp]:        https://agrd.io/rdp
 
 ## <a href="#triage" id="triage" name="triage">How we triage reports</a>
 
