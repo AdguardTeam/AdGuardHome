@@ -244,13 +244,13 @@ func (cv *upstreamConfigValidator) close() {
 // sections of the upstream configuration according to the text label of the
 // localization.
 //
-// Keep in sync with client/src/__locales/en.json.
+// Keep in sync with client_v2/src/__locales/en.json.
 //
 // TODO(s.chzhen):  Refactor.
 const (
 	generalTextLabel  = "upstream_dns"
-	fallbackTextLabel = "fallback_dns_title"
-	privateTextLabel  = "local_ptr_title"
+	fallbackTextLabel = "dns_fallback_dns_title"
+	privateTextLabel  = "dns_private_reverse_resolvers"
 )
 
 // status returns all the data collected during parsing, healthcheck, and

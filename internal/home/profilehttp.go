@@ -16,7 +16,7 @@ type Theme string
 
 // Allowed [Theme] values.
 //
-// Keep in sync with client/src/helpers/constants.ts.
+// Keep in sync with client_v2/src/helpers/constants.ts.
 const (
 	ThemeAuto  Theme = "auto"
 	ThemeLight Theme = "light"
