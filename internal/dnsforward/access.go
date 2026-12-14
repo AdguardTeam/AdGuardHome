@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/AdguardTeam/AdGuardHome/internal/aghhttp"
+	"github.com/AdguardTeam/AdGuardHome/internal/aghnet"
 	"github.com/AdguardTeam/AdGuardHome/internal/client"
 	"github.com/AdguardTeam/golibs/container"
 	"github.com/AdguardTeam/golibs/stringutil"
@@ -26,6 +27,8 @@ type accessManager struct {
 	allowedClientIDs *container.MapSet[string]
 	blockedClientIDs *container.MapSet[string]
 
+	// blockedHostsEng is nil when the blocked hosts list is empty.
+	//
 	// TODO(s.chzhen):  Use [aghnet.IgnoreEngine].
 	blockedHostsEng *urlfilter.DNSEngine
 
@@ -82,6 +85,10 @@ func newAccessManager(allowed, blocked, blockedHosts []string) (a *accessManager
 		return nil, fmt.Errorf("adding blocked: %w", err)
 	}
 
+	if len(blockedHosts) == 0 {
+		return a, nil
+	}
+
 	b := &strings.Builder{}
 	for _, h := range blockedHosts {
 		stringutil.WriteToBuilder(b, strings.ToLower(h), "\n")
@@ -131,8 +138,12 @@ func (a *accessManager) isBlockedClientID(id string) (ok bool) {
 
 // isBlockedHost returns true if host should be blocked.
 func (a *accessManager) isBlockedHost(host string, qt rules.RRType) (ok bool) {
+	if a.blockedHostsEng == nil {
+		return false
+	}
+
 	_, ok = a.blockedHostsEng.MatchRequest(&urlfilter.DNSRequest{
-		Hostname: host,
+		Hostname: aghnet.NormalizeDomain(host),
 		DNSType:  qt,
 	})
 
