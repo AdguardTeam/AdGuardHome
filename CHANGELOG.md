@@ -33,6 +33,10 @@ NOTE: Add new changes BELOW THIS COMMENT.
 
 - Go version has been updated to mitigate the possibility of exploiting the Go vulnerabilities fixed in [1.27.5][go-1.27.5].
 
+### Changed
+
+- The `port_dnscrypt` and `dnscrypt_config_file` properties of the TLS configuration HTTP API are now documented as read-only, as they can only be set through the configuration file.
+
 ### Fixed
 
 - The form fields in the new web interface no longer offer browser spellcheck, and the login form now shows required-field errors in the active interface language.
@@ -86,8 +90,6 @@ See also the [v1.0.2 GitHub milestone][ms-v1.0.2].
 See also the [v1.0.1 GitHub milestone][ms-v1.0.1].
 
 ### Changed
-
-- The `port_dnscrypt` and `dnscrypt_config_file` properties of the TLS configuration HTTP API are now documented as read-only, as they can only be set through the configuration file.
 
 - Dark theme colors in the new web interface have been aligned with the design system, including dashboard charts, notifications, dropdowns, and tooltips.
 
