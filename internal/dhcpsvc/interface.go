@@ -118,6 +118,18 @@ func (iface *netInterface) updateLease(l *Lease) (prev *Lease, err error) {
 		return nil, fmt.Errorf("no lease for mac %s", l.HWAddr)
 	}
 
+	if prev.IP != l.IP {
+		// Don't adjust the offsets for the addresses outside of the range, as
+		// that would wrongly mark the first one occupied or free.
+		if off, ok := iface.addrSpace.offset(prev.IP); ok {
+			iface.leasedOffsets.set(off, false)
+		}
+
+		if off, ok := iface.addrSpace.offset(l.IP); ok {
+			iface.leasedOffsets.set(off, true)
+		}
+	}
+
 	iface.leases[mk] = l
 
 	return prev, nil

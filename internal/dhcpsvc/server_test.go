@@ -342,6 +342,45 @@ func TestDHCPServer_UpdateStaticLease(t *testing.T) {
 	}
 }
 
+func TestDHCPServer_UpdateStaticLease_rename(t *testing.T) {
+	t.Parallel()
+
+	db := newTestDatabase(t)
+	db.onStore = func(_ context.Context, _ []*dhcpsvc.Lease) (err error) { return nil }
+
+	srv := newTestDHCPServer(t, &dhcpsvc.Config{
+		Database: db,
+		Enabled:  true,
+	})
+
+	const (
+		nameFirst  = "rename1"
+		nameSecond = "rename2"
+	)
+
+	require.True(t, t.Run("rename_first", func(t *testing.T) {
+		ctx := testutil.ContextWithTimeout(t, testTimeout)
+
+		l := testLease4Static.Clone()
+		l.Hostname = nameFirst
+		require.NoError(t, srv.UpdateStaticLease(ctx, l))
+
+		assert.Zero(t, srv.IPByHost(ctx, testLease4HostnameStatic))
+		assert.Equal(t, l.IP, srv.IPByHost(ctx, nameFirst))
+	}))
+
+	require.True(t, t.Run("rename_second", func(t *testing.T) {
+		ctx := testutil.ContextWithTimeout(t, testTimeout)
+
+		l := testLease4Static.Clone()
+		l.Hostname = nameSecond
+		require.NoError(t, srv.UpdateStaticLease(ctx, l))
+
+		assert.Zero(t, srv.IPByHost(ctx, nameFirst))
+		assert.Equal(t, l.IP, srv.IPByHost(ctx, nameSecond))
+	}))
+}
+
 func TestDHCPServer_RemoveLease(t *testing.T) {
 	t.Parallel()
 

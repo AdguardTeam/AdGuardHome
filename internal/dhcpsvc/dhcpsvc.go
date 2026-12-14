@@ -64,7 +64,8 @@ type Interface interface {
 	// UpdateStaticLease replaces an existing static DHCP lease.  l must be
 	// valid according to [Lease.Validate].  It returns an error if the lease
 	// with the given hardware address doesn't exist or if other values match
-	// another existing lease.
+	// another existing lease.  l must not be modified after call to this
+	// method.
 	UpdateStaticLease(ctx context.Context, l *Lease) (err error)
 
 	// RemoveLease removes an existing DHCP lease.  l must be valid according to

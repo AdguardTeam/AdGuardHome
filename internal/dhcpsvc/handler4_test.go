@@ -6,6 +6,7 @@ import (
 	"net"
 	"net/netip"
 	"testing"
+	"time"
 
 	"github.com/AdguardTeam/AdGuardHome/internal/dhcpsvc"
 	"github.com/AdguardTeam/golibs/testutil"
@@ -203,6 +204,71 @@ func TestDHCPServer_ServeEther4_discoverReset(t *testing.T) {
 	require.True(t, ok)
 
 	assert.Equal(t, initialLease.IP, offered)
+}
+
+func TestDHCPServer_ServeEther4_discoverMovedLease(t *testing.T) {
+	t.Parallel()
+
+	var (
+		oldAddr = testIPv4Conf.RangeStart
+		newAddr = oldAddr.Next()
+
+		ndMgr, inCh, outCh = newTestNetworkDeviceManager(t, testIfaceAddrV4)
+	)
+
+	srv := startTestDHCPServer(t, &dhcpsvc.Config{
+		Interfaces:           testIPv4InterfacesConf,
+		NetworkDeviceManager: ndMgr,
+		Enabled:              true,
+	})
+
+	ctx := testutil.ContextWithTimeout(t, testTimeout)
+
+	initialLease := &dhcpsvc.Lease{
+		IP:       oldAddr,
+		Expiry:   time.Time{},
+		Hostname: "moving4",
+		HWAddr:   testHWAnother,
+		IsStatic: true,
+	}
+	require.NoError(t, srv.AddLease(ctx, initialLease))
+
+	movedLease := initialLease.Clone()
+	movedLease.IP = newAddr
+	require.NoError(t, srv.UpdateStaticLease(ctx, movedLease))
+
+	assert.Equal(t, newAddr, srv.IPByHost(ctx, initialLease.Hostname))
+	assert.Empty(t, srv.HostByIP(ctx, oldAddr))
+
+	offeredIP := func(clientHWAddr net.HardwareAddr) (ip netip.Addr) {
+		pkt := newDHCPDISCOVER(t, clientHWAddr)
+		req := testutil.RequireTypeAssert[*layers.DHCPv4](
+			t,
+			pkt.Layer(layers.LayerTypeDHCPv4),
+		)
+
+		testutil.RequireSend(t, inCh, pkt, testTimeout)
+
+		resp := assertValidResponse4(
+			t,
+			req,
+			outCh,
+			newWantRespOpts4(t, layers.DHCPMsgTypeOffer, ""),
+		)
+		require.NotNil(t, resp)
+
+		ip, ok := netip.AddrFromSlice(resp.YourClientIP)
+		require.True(t, ok)
+
+		return ip
+	}
+
+	// The old address is free, so the first client gets it.
+	assert.Equal(t, oldAddr, offeredIP(testHWUnknown))
+
+	// The new address is occupied by the moved lease, so the next client gets
+	// the following free address.
+	assert.Equal(t, newAddr.Next(), offeredIP(testHWDynamic))
 }
 
 // TODO(e.burkov):  Assert the received addresses.
