@@ -36,6 +36,8 @@ import (
 // directory for each test, and a separate file for each subtest.  See the
 // [configmigrate] package.
 
+// TODO(e.burkov):  Don't leave the server running after a test finishes.
+
 // emptySysResolvers is an empty [SystemResolvers] implementation that always
 // returns nil.
 type emptySysResolvers struct{}
@@ -350,6 +352,10 @@ func TestServer_HandleSetConfig_upstreamFile(t *testing.T) {
 	s := createTestServer(t, filterConf, forwardConf, testTLSManager)
 	s.sysResolvers = &emptySysResolvers{}
 
+	ctx := testutil.ContextWithTimeout(t, testTimeout)
+	require.NoError(t, s.Start(ctx))
+	testutil.CleanupAndRequireSuccess(t, func() (err error) { return s.Stop(ctx) })
+
 	defaultConf := s.conf
 
 	testCases := []struct {
@@ -447,6 +453,10 @@ func TestServer_HandleSetConfig_deletedUpstreamFile(t *testing.T) {
 	s := createTestServer(t, filterConf, forwardConf, testTLSManager)
 	s.sysResolvers = &emptySysResolvers{}
 
+	ctx := testutil.ContextWithTimeout(t, testTimeout)
+	require.NoError(t, s.Start(ctx))
+	testutil.CleanupAndRequireSuccess(t, func() (err error) { return s.Stop(ctx) })
+
 	// The validation doesn't catch the removed upstream file if the server is
 	// already configured with it.
 	require.NoError(t, os.Remove(initialFileName))
@@ -504,6 +514,10 @@ func TestServer_HandleSetConfig_emptyUpstreamFile(t *testing.T) {
 	s := createTestServer(t, filterConf, forwardConf, testTLSManager)
 	s.sysResolvers = &emptySysResolvers{}
 
+	ctx := testutil.ContextWithTimeout(t, testTimeout)
+	require.NoError(t, s.Start(ctx))
+	testutil.CleanupAndRequireSuccess(t, func() (err error) { return s.Stop(ctx) })
+
 	reqBody, reqErr := json.Marshal(map[string]string{
 		"upstream_dns_file": "",
 	})
@@ -522,7 +536,9 @@ func TestServer_HandleSetConfig_emptyUpstreamFile(t *testing.T) {
 	assert.Equal(t, http.StatusOK, w.Code)
 	assert.Empty(t, w.Body.String())
 
-	assert.Len(t, s.conf.UpstreamConfig.Upstreams, 1)
+	// Expect the default set of upstreams to be used when the upstream DNS file
+	// is empty.
+	assert.Len(t, s.conf.UpstreamConfig.Upstreams, len(defaultDNSUpstream))
 }
 
 // newLocalUpstreamListener creates a local upstream listener and returns its
