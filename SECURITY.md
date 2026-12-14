@@ -42,7 +42,11 @@ You can also send a copy of your report by email to <security@adguard.com>. To m
 
 If we have not replied within 7 days, send a follow-up to <security@adguard.com> with the word “vulnerability” in the subject line.
 
+> [!TIP]
+> See also AdGuard’s [Responsible Disclosure Program (PDF)][rdp].
+
 [advisories]: https://github.com/AdguardTeam/AdGuardHome/security/advisories/new
+[rdp]:        https://cdn.adguardcdn.com/website/documents/adguard_rdp.pdf
 
 ## <a href="#triage" id="triage" name="triage">How we triage reports</a>
 
