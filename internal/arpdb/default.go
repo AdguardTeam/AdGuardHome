@@ -75,5 +75,8 @@ func (d *Default) Refresh(ctx context.Context) (err error) {
 		d.neighbors = t.Neighbors
 	}
 
+	// NOTE: Errors are considered not critical here, because [arp.Interface]
+	// implementations may return a partially populated table with a non-nil
+	// error.
 	return nil
 }
