@@ -33,6 +33,10 @@ NOTE: Add new changes BELOW THIS COMMENT.
 
 - Go version has been updated to mitigate the possibility of exploiting the Go vulnerabilities fixed in [1.27.5][go-1.27.5].
 
+### Added
+
+- Support for ML-DSA certificates ([#8838]).
+
 ### Fixed
 
 - The form fields in the new web interface no longer offer browser spellcheck, and the login form now shows required-field errors in the active interface language.
@@ -51,11 +55,12 @@ NOTE: Add new changes BELOW THIS COMMENT.
 
 - DHCPv6 configuration accepting IPv4-mapped IPv6 addresses in `range_start`.
 
-[#8668]: https://github.com/AdguardTeam/AdGuardHome/issues/8668
-[#8774]: https://github.com/AdguardTeam/AdGuardHome/issues/8774
-[#8786]: https://github.com/AdguardTeam/AdGuardHome/issues/8786
-[#8791]: https://github.com/AdguardTeam/AdGuardHome/issues/8791
-[#8806]: https://github.com/AdguardTeam/AdGuardHome/issues/8806
+[#8668]:     https://github.com/AdguardTeam/AdGuardHome/issues/8668
+[#8774]:     https://github.com/AdguardTeam/AdGuardHome/issues/8774
+[#8786]:     https://github.com/AdguardTeam/AdGuardHome/issues/8786
+[#8791]:     https://github.com/AdguardTeam/AdGuardHome/issues/8791
+[#8806]:     https://github.com/AdguardTeam/AdGuardHome/issues/8806
+[#8838]:     https://github.com/AdguardTeam/AdGuardHome/issues/8838
 [go-1.27.5]: https://groups.google.com/g/golang-announce/c/m-SiZ8ZdQyI
 
 <!--
