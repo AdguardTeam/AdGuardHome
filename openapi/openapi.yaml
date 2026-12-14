@@ -2358,8 +2358,9 @@
           'type': 'string'
           'example': 'RSA'
           'enum':
-          - 'RSA'
           - 'ECDSA'
+          - 'MLDSA'
+          - 'RSA'
           'description': 'Key type.'
         'warning_validation':
           'type': 'string'
