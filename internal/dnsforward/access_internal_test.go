@@ -11,18 +11,61 @@ import (
 )
 
 func TestIsBlockedClientID(t *testing.T) {
-	clientID := "client-1"
-	clients := []string{clientID}
+	t.Parallel()
 
-	a, err := newAccessManager(clients, nil, nil)
-	require.NoError(t, err)
+	const (
+		clientID      = "client-1"
+		clientIDUpper = "CLIENT-1"
+	)
 
-	assert.False(t, a.isBlockedClientID(clientID))
+	testCases := []struct {
+		name     string
+		clientID string
+		want     assert.BoolAssertionFunc
+		allowed  []string
+		blocked  []string
+	}{{
+		name:     "blocked_exact",
+		allowed:  nil,
+		blocked:  []string{clientID},
+		clientID: clientID,
+		want:     assert.True,
+	}, {
+		name:     "blocklist_upper_case",
+		allowed:  nil,
+		blocked:  []string{clientID},
+		clientID: clientIDUpper,
+		want:     assert.True,
+	}, {
+		name:     "blocklist_upper_case_config",
+		allowed:  nil,
+		blocked:  []string{clientIDUpper},
+		clientID: clientID,
+		want:     assert.True,
+	}, {
+		name:     "allowlist_upper_case",
+		allowed:  []string{clientID},
+		blocked:  nil,
+		clientID: clientIDUpper,
+		want:     assert.False,
+	}, {
+		name:     "allowlist_upper_case_config",
+		allowed:  []string{clientIDUpper},
+		blocked:  nil,
+		clientID: clientID,
+		want:     assert.False,
+	}}
 
-	a, err = newAccessManager(nil, clients, nil)
-	require.NoError(t, err)
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 
-	assert.True(t, a.isBlockedClientID(clientID))
+			a, err := newAccessManager(tc.allowed, tc.blocked, nil)
+			require.NoError(t, err)
+
+			tc.want(t, a.isBlockedClientID(tc.clientID))
+		})
+	}
 }
 
 func TestIsBlockedHost(t *testing.T) {
