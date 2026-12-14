@@ -39,8 +39,7 @@ func TestAuth_UsersList(t *testing.T) {
 
 	user := users[0]
 	assert.Equal(t, testUsername, user.Name)
-	assert.NoError(
-		t,
-		bcrypt.CompareHashAndPassword([]byte(user.PasswordHash), []byte(testPassword)),
-	)
+
+	err = bcrypt.CompareHashAndPassword([]byte(user.PasswordHash), []byte(testPassword))
+	assert.NoError(t, err)
 }
