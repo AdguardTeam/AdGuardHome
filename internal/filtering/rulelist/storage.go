@@ -15,14 +15,14 @@ import (
 	"github.com/c2h5oh/datasize"
 )
 
-// Storage is a rule-list storage that contains the main filtering engines,
-// including the allowlist, the blocklist, and the user's custom filtering
-// rules.
+// Storage is a rule-list storage that can be refreshed and closed.
 type Storage interface {
 	// Refresher updates the stored data.  It must be safe for concurrent use.
 	service.Refresher
 
 	// Closer closes the storage.  It must be safe for concurrent use.
+	//
+	// TODO(d.kolyshev):  Consider changing to [service.Shutdowner].
 	io.Closer
 
 	// LoadFromCache loads the rule lists from their cache files and updates the
@@ -31,7 +31,7 @@ type Storage interface {
 	LoadFromCache(ctx context.Context) (err error)
 
 	// IsLoadedFromCache returns true if the rule lists have been loaded from
-	// cache files.
+	// cache files.  It must be safe for concurrent use.
 	IsLoadedFromCache(ctx context.Context) (ok bool)
 
 	// AddFilters adds the given filters to the corresponding engines and
@@ -95,10 +95,7 @@ func (EmptyStorage) SetCustomRules(_ []string) (err error) {
 	return nil
 }
 
-// DefaultStorage is the default rule-list storage.  Refresh operations are
-// serialized by lifecycleMu.  Close doesn't take it, so closing the storage
-// while an update is in progress is safe: the engines discard the result of
-// the update once they are closed.
+// DefaultStorage is the default rule-list storage implementation.
 type DefaultStorage struct {
 	// lifecycleMu serializes the rule-list refreshes and protects parseBuf and
 	// loadedFromCache.  It is not used by Close, see [DefaultStorage.stateMu].
@@ -207,6 +204,8 @@ func enabledWithEnv() (ok bool) {
 // NewStorage returns a new rule-list storage.  If the new storage is disabled
 // by the environment feature flag, it returns an [EmptyStorage].  Otherwise, it
 // returns a [DefaultStorage].  c must not be nil.
+//
+// TODO(d.kolyshev):  Use NewDefaultStorage once the feature flag is removed.
 func NewStorage(c *DefaultStorageConfig) (s Storage, err error) {
 	if !enabledWithEnv() {
 		return EmptyStorage{}, nil

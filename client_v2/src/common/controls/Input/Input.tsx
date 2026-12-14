@@ -159,6 +159,10 @@ export const Input = (props: Props) => {
                     maxLength={props.maxLength}
                     disabled={props.disabled}
                     autocomplete={props.autocomplete}
+                    autocapitalize={props.autocapitalize}
+                    autocorrect={props.autocorrect ?? 'off'}
+                    inputmode={props.inputmode}
+                    spellcheck={props.spellcheck ?? false}
                     data-testid={props['data-testid']}
                 />
                 <Show when={hasActions()}>
