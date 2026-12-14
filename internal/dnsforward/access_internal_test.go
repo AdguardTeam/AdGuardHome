@@ -13,6 +13,11 @@ import (
 func TestIsBlockedClientID(t *testing.T) {
 	t.Parallel()
 
+	const (
+		clientID      = "client-1"
+		clientIDUpper = "CLIENT-1"
+	)
+
 	testCases := []struct {
 		name     string
 		clientID string
@@ -22,32 +27,32 @@ func TestIsBlockedClientID(t *testing.T) {
 	}{{
 		name:     "blocked_exact",
 		allowed:  nil,
-		blocked:  []string{"client-1"},
-		clientID: "client-1",
+		blocked:  []string{clientID},
+		clientID: clientID,
 		want:     assert.True,
 	}, {
 		name:     "blocklist_upper_case",
 		allowed:  nil,
-		blocked:  []string{"client-1"},
-		clientID: "CLIENT-1",
+		blocked:  []string{clientID},
+		clientID: clientIDUpper,
 		want:     assert.True,
 	}, {
 		name:     "blocklist_upper_case_config",
 		allowed:  nil,
-		blocked:  []string{"CLIENT-1"},
-		clientID: "client-1",
+		blocked:  []string{clientIDUpper},
+		clientID: clientID,
 		want:     assert.True,
 	}, {
 		name:     "allowlist_upper_case",
-		allowed:  []string{"client-1"},
+		allowed:  []string{clientID},
 		blocked:  nil,
-		clientID: "CLIENT-1",
+		clientID: clientIDUpper,
 		want:     assert.False,
 	}, {
 		name:     "allowlist_upper_case_config",
-		allowed:  []string{"CLIENT-1"},
+		allowed:  []string{clientIDUpper},
 		blocked:  nil,
-		clientID: "client-1",
+		clientID: clientID,
 		want:     assert.False,
 	}}
 
