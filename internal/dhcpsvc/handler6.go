@@ -20,7 +20,7 @@ func (srv *DHCPServer) serveEther6(ctx context.Context, iface *dhcpInterfaceV6, 
 	l := iface.common.logger
 
 	defer slogutil.RecoverAndLog(ctx, l)
-	defer closeDevice(ctx, l, nd)
+	defer slogutil.CloseAndLog(ctx, l, nd, slogutil.LevelError)
 
 	src := gopacket.NewPacketSource(nd, nd.LinkType())
 	srvDUID := newServerDUID(nd.HardwareAddr())

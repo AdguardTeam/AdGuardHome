@@ -24,7 +24,7 @@ func (srv *DHCPServer) serveEther4(ctx context.Context, iface *dhcpInterfaceV4, 
 	l := iface.common.logger
 
 	defer slogutil.RecoverAndLog(ctx, l)
-	defer closeDevice(ctx, l, nd)
+	defer slogutil.CloseAndLog(ctx, l, nd, slogutil.LevelError)
 
 	src := gopacket.NewPacketSource(nd, nd.LinkType())
 

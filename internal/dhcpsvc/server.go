@@ -180,7 +180,8 @@ func (srv *DHCPServer) startDevice4(ctx context.Context, iface *dhcpInterfaceV4)
 
 	var netDev NetworkDevice
 	netDev, err = srv.deviceManager.Open(ctx, &NetworkDeviceConfig{
-		Name: netDevName,
+		Name:        netDevName,
+		ReadTimeout: iface.common.readTimeout,
 	})
 	if err != nil {
 		return fmt.Errorf("opening ipv4 device %q: %w", netDevName, err)
@@ -205,7 +206,8 @@ func (srv *DHCPServer) startDevice6(ctx context.Context, iface *dhcpInterfaceV6)
 
 	var netDev NetworkDevice
 	netDev, err = srv.deviceManager.Open(ctx, &NetworkDeviceConfig{
-		Name: netDevName,
+		Name:        netDevName,
+		ReadTimeout: iface.common.readTimeout,
 	})
 	if err != nil {
 		return fmt.Errorf("opening ipv6 device %q: %w", netDevName, err)
@@ -225,16 +227,27 @@ func (srv *DHCPServer) startDevice6(ctx context.Context, iface *dhcpInterfaceV6)
 
 // Shutdown implements the [Interface] interface for *DHCPServer.
 func (srv *DHCPServer) Shutdown(ctx context.Context) (err error) {
-	srv.logger.DebugContext(ctx, "shutting down dhcp server")
+	l := srv.logger
+	l.DebugContext(ctx, "shutting down dhcp server")
+
+	closeCh := make(chan struct{})
+	go func() {
+		srv.serveWG.Wait()
+		close(closeCh)
+	}()
 
 	for _, dev := range srv.devices {
 		dev.Value()
 	}
 
-	// TODO(e.burkov):  Respect the context cancellation.
-	srv.serveWG.Wait()
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-closeCh:
+		l.DebugContext(ctx, "dhcp server shut down")
 
-	return nil
+		return nil
+	}
 }
 
 // Enabled implements the [Interface] interface for *DHCPServer.

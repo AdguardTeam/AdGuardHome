@@ -80,6 +80,10 @@ type netInterface struct {
 
 	// leaseTTL is the default Time-To-Live value for leases.
 	leaseTTL time.Duration
+
+	// readTimeout is the maximum duration to wait for incoming packets on the
+	// network device.
+	readTimeout time.Duration
 }
 
 // reset clears the leases and the occupied offsets of iface for reuse.

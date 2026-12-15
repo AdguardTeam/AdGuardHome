@@ -10,11 +10,13 @@ import (
 	"time"
 
 	"github.com/AdguardTeam/AdGuardHome/internal/dhcpsvc"
+	"github.com/AdguardTeam/golibs/errors"
 	"github.com/AdguardTeam/golibs/logutil/slogutil"
 	"github.com/AdguardTeam/golibs/testutil"
 	"github.com/AdguardTeam/golibs/testutil/faketime"
 	"github.com/AdguardTeam/golibs/testutil/servicetest"
 	"github.com/AdguardTeam/golibs/timeutil"
+	"github.com/AdguardTeam/golibs/validate"
 	"github.com/gopacket/gopacket"
 	"github.com/gopacket/gopacket/layers"
 	"github.com/stretchr/testify/require"
@@ -150,6 +152,7 @@ var (
 		RangeStart:    netip.MustParseAddr(testRangeStartV4Str),
 		RangeEnd:      netip.MustParseAddr(testRangeEndV4Str),
 		LeaseDuration: testLeaseTTL,
+		ReadTimeout:   testTimeout / 10,
 		Enabled:       true,
 	}
 
@@ -162,6 +165,7 @@ var (
 		RangeEnd:      netip.MustParseAddr("2001:db8::ff"),
 		SubnetPrefix:  netip.MustParsePrefix("2001:db8::/64"),
 		LeaseDuration: testLeaseTTL,
+		ReadTimeout:   testTimeout / 10,
 		RAAllowSLAAC:  true,
 		RASLAACOnly:   true,
 	}
@@ -205,6 +209,7 @@ var testInterfaceConf = map[string]*dhcpsvc.InterfaceConfig{
 			RangeStart:    netip.MustParseAddr(testAnotherRangeStartV4Str),
 			RangeEnd:      netip.MustParseAddr(testAnotherRangeEndV4Str),
 			LeaseDuration: testLeaseTTL,
+			ReadTimeout:   testTimeout,
 		},
 		IPv6: &dhcpsvc.IPv6Config{
 			Enabled:       true,
@@ -213,6 +218,7 @@ var testInterfaceConf = map[string]*dhcpsvc.InterfaceConfig{
 			RangeEnd:      netip.MustParseAddr("2001:db9::ff"),
 			SubnetPrefix:  netip.MustParsePrefix("2001:db9::/64"),
 			LeaseDuration: testLeaseTTL,
+			ReadTimeout:   testTimeout,
 			RAAllowSLAAC:  true,
 			RASLAACOnly:   true,
 		},
@@ -586,4 +592,44 @@ func newTestPacket(
 	require.NoError(tb, err)
 
 	return gopacket.NewPacket(buf.Bytes(), first, gopacket.Default)
+}
+
+// runAndSend runs a DHCP server in a subtest and requires the run to succeed.
+// It sends the provided packets, reading and discarding responses for all but
+// the last of pkts, and ensures that each one is processed.  outCh either
+// contains the response for the last packet if one is sent.  pkts must be
+// non-empty.
+func runAndSend(
+	t *testing.T,
+	ifaceAddr netip.Addr,
+	conf *dhcpsvc.Config,
+	pkts ...gopacket.Packet,
+) (outCh <-chan []byte) {
+	errors.Check(validate.NotEmptySlice("pkts", pkts))
+
+	actualConf := *conf
+
+	require.True(t, t.Run("send", func(t *testing.T) {
+		var inCh chan<- gopacket.Packet
+		var done <-chan struct{}
+		var ndMgr dhcpsvc.NetworkDeviceManager
+		ndMgr, inCh, outCh, done = newTestNetworkDeviceManager(t, ifaceAddr)
+		actualConf.NetworkDeviceManager = ndMgr
+
+		startTestDHCPServer(t, &actualConf)
+
+		testutil.RequireSend(t, inCh, pkts[0], testTimeout)
+		for _, pkt := range pkts[1:] {
+			_, ok := testutil.RequireReceive(t, outCh, testTimeout)
+			require.True(t, ok)
+
+			testutil.RequireSend(t, inCh, pkt, testTimeout)
+		}
+
+		close(inCh)
+		_, ok := testutil.RequireReceive(t, done, testTimeout)
+		require.False(t, ok)
+	}))
+
+	return outCh
 }
