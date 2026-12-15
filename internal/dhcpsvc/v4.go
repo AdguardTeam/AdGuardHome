@@ -227,7 +227,7 @@ func (srv *DHCPServer) newDHCPInterfaceV4(
 		common: &netInterface{
 			logger:         baseLogger,
 			addressChecker: srv.addrChecker,
-			subnet:         netip.PrefixFrom(conf.GatewayIP, maskLen),
+			subnet:         netip.PrefixFrom(conf.GatewayIP, maskLen).Masked(),
 			indexMu:        srv.leasesMu,
 			index:          srv.leases,
 			leases:         map[macKey]*Lease{},
