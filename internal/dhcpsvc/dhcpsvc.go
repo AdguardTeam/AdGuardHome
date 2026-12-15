@@ -57,17 +57,18 @@ type Interface interface {
 	// signatures instead of cloning the whole list.
 	Leases() (ls []*Lease)
 
-	// AddLease adds a new DHCP lease.  l must be valid.  It returns an error if
-	// l already exists.
+	// AddLease adds a new DHCP lease.  l must be valid according to
+	// [Lease.Validate].  It returns an error if l already exists.
 	AddLease(ctx context.Context, l *Lease) (err error)
 
 	// UpdateStaticLease replaces an existing static DHCP lease.  l must be
-	// valid.  It returns an error if the lease with the given hardware address
-	// doesn't exist or if other values match another existing lease.
+	// valid according to [Lease.Validate].  It returns an error if the lease
+	// with the given hardware address doesn't exist or if other values match
+	// another existing lease.
 	UpdateStaticLease(ctx context.Context, l *Lease) (err error)
 
-	// RemoveLease removes an existing DHCP lease.  l must be valid.  It returns
-	// an error if there is no lease equal to l.
+	// RemoveLease removes an existing DHCP lease.  l must be valid according to
+	// [Lease.Validate].  It returns an error if there is no lease equal to l.
 	RemoveLease(ctx context.Context, l *Lease) (err error)
 
 	// Reset removes all the DHCP leases.
