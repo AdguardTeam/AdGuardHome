@@ -422,8 +422,9 @@ func (d *DNSFilter) Close() {
 var _ service.Shutdowner = (*DNSFilter)(nil)
 
 // Shutdown implements the [service.Shutdowner] interface.  It stops the
-// filtering and closes the object.  It is safe to call Shutdown while a
-// storage update is in progress: the result of the update is discarded.
+// filtering and closes the object.  If the initial storage refresh is still in
+// progress, Shutdown waits for it to finish.  The result of an in-progress
+// periodic storage update is discarded.
 func (d *DNSFilter) Shutdown(ctx context.Context) (err error) {
 	func() {
 		d.engineLock.Lock()
