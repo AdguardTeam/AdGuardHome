@@ -6,8 +6,15 @@ import (
 )
 
 // ExtendedTLSConfig is the TLS configuration for DNS-over-TLS, DNS-over-QUIC,
-// and HTTPS.  When adding new properties, update the [ExtendedTLSConfig.Clone]
-// and [setPrivateFieldsAndCompare] methods as necessary.
+// and HTTPS.
+//
+// When adding new properties, keep the following in sync:
+//
+//   - [ExtendedTLSConfig.Clone] and [setPrivateFieldsAndCompare];
+//   - configmgr.TLSConfig.ToInternal and configmgr.NewTLSConfig, which convert
+//     between the on-disk and the internal configurations;
+//   - the home.tlsConfigSettings JSON DTO and its home.confFromTLSSettings and
+//     home.confToTLSSettings converters.
 //
 // TODO(m.kazantsev):  Add documentation for each field.
 type ExtendedTLSConfig struct {
