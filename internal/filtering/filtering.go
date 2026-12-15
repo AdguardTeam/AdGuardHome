@@ -1196,15 +1196,6 @@ func (d *DNSFilter) filtersUpdateIvl() (ivl time.Duration) {
 // the rule-list storage from the filter lists.
 func (d *DNSFilter) startStorageUpdateWorker(ctx context.Context) {
 	ivl := d.filtersUpdateIvl()
-	if ivl <= 0 {
-		return
-	}
-
-	errHdlr := service.NewSlogErrorHandler(
-		d.logger,
-		slog.LevelError,
-		"refreshing storage",
-	)
 
 	d.storageMu.Lock()
 	defer d.storageMu.Unlock()
@@ -1216,20 +1207,32 @@ func (d *DNSFilter) startStorageUpdateWorker(ctx context.Context) {
 
 	// Populate the storage.  This is done here, because the filter lists are
 	// downloaded via the HTTP client that dials through the DNS server, which
-	// isn't created until Start.
+	// isn't created until Start.  It is done regardless of the periodic update
+	// interval, which may be zero.
 	err := d.storage.Refresh(ctx)
 	if errors.Is(err, rulelist.ErrClosed) {
-		// Discard closed storage.
+		// Discard the closed storage.
 		return
 	} else if err != nil {
 		d.logger.ErrorContext(ctx, "refreshing rule-list storage", slogutil.KeyError, err)
 	}
 
+	if ivl <= 0 {
+		return
+	}
+
+	errHdlr := service.NewSlogErrorHandler(
+		d.logger,
+		slog.LevelError,
+		"refreshing storage",
+	)
+
 	d.storageWorker = service.NewRefreshWorker(&service.RefreshWorkerConfig{
 		Clock: timeutil.SystemClock{},
 		ErrorHandler: service.ErrorHandlerFunc(func(ctx context.Context, err error) {
-			// Ignore ErrClosed, since the worker's timer may fire after the
-			// storage has been closed during shutdown.  This is not an error.
+			// Ignore [rulelist.ErrClosed], since the worker's timer may fire
+			// after the storage has been closed during shutdown.  This is not
+			// an error.
 			if !errors.Is(err, rulelist.ErrClosed) {
 				errHdlr.Handle(ctx, err)
 			}
