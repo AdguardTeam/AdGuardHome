@@ -1167,6 +1167,8 @@ func (d *DNSFilter) validateSafeFSPatterns(patterns []string) (err error) {
 }
 
 // Start registers web handlers and starts filters updates loop.
+//
+// TODO(d.kolyshev):  Implement [service.Interface].
 func (d *DNSFilter) Start() {
 	d.filtersInitializerChan = make(chan filtersInitializerParams, 1)
 	d.done = make(chan struct{}, 1)
