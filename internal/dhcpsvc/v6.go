@@ -479,16 +479,17 @@ func respond6(fd *frameData6, resp *layers.DHCPv6) (err error) {
 func (iface *dhcpInterfaceV6) allocateForSolicit(
 	ctx context.Context,
 	mac net.HardwareAddr,
+	hostname string,
 ) (lease *Lease) {
 	l := iface.common.logger
-	key := newIndexKey(mac)
+	key := macToKey(mac)
 
 	lease, ok := iface.common.leases[key]
 	if ok {
 		return lease
 	}
 
-	lease, err := iface.common.allocateLease(ctx, mac, key, iface.common.clock.Now())
+	lease, err := iface.common.allocateLease(ctx, mac, key, hostname, iface.common.clock.Now())
 	if err != nil {
 		l.DebugContext(ctx, "no address available", slogutil.KeyError, err)
 
@@ -550,7 +551,7 @@ func (iface *dhcpInterfaceV6) leaseForIANAAddr(
 		return 0, nil, false
 	}
 
-	lease, hasLease := iface.common.leases[newIndexKey(mac)]
+	lease, hasLease := iface.common.leases[macToKey(mac)]
 	if !hasLease || lease.IP != ip {
 		return iaid, nil, true
 	}
@@ -856,13 +857,15 @@ func (iface *dhcpInterfaceV6) ianaForRequest(
 	iaid uint32,
 	mac net.HardwareAddr,
 ) (iana layers.DHCPv6Option) {
-	key := newIndexKey(mac)
+	key := macToKey(mac)
 	l := iface.common.logger
 
 	lease, ok := iface.common.leases[key]
 	if !ok {
+		now := iface.common.clock.Now()
+
 		var err error
-		lease, err = iface.common.allocateLease(ctx, mac, key, iface.common.clock.Now())
+		lease, err = iface.common.allocateLease(ctx, mac, key, clientFQDN6(req), now)
 		if err != nil {
 			l.ErrorContext(ctx, "allocating lease", slogutil.KeyError, err)
 
@@ -895,7 +898,7 @@ func (iface *dhcpInterfaceV6) ianaForUpdate(
 	reqIANA *IANAOption,
 	mac net.HardwareAddr,
 ) (iana layers.DHCPv6Option) {
-	key := newIndexKey(mac)
+	key := macToKey(mac)
 	l := iface.common.logger
 
 	reqIP, hasReqIP := reqIANA.requestedAddr()

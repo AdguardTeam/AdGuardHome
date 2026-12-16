@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/AdguardTeam/AdGuardHome/internal/aghnet"
 	"github.com/AdguardTeam/AdGuardHome/internal/dhcpsvc"
 	"github.com/AdguardTeam/golibs/errors"
 	"github.com/AdguardTeam/golibs/logutil/slogutil"
@@ -465,6 +466,10 @@ var (
 		testLease6Static,
 	}
 )
+
+// testHostnameUnknown4 is the hostname generated for an unknown client, taking the
+// first IPv4 address from the test range.
+var testHostnameUnknown4 = aghnet.GenerateHostname(testIPv4Conf.RangeStart)
 
 // fullLayersStack4 is the complete stack of layers expected to appear in the
 // DHCP response packets.

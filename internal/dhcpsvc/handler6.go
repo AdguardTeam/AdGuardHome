@@ -131,7 +131,7 @@ func (iface *dhcpInterfaceV6) handleSolicit(
 		return nil
 	}
 
-	lease := iface.allocateForSolicit(ctx, fd.ether.SrcMAC)
+	lease := iface.allocateForSolicit(ctx, fd.ether.SrcMAC, clientFQDN6(req))
 	msgType := layers.DHCPv6MsgTypeAdvertise
 
 	// A Solicit with a Rapid Commit option is answered with a Reply message,
