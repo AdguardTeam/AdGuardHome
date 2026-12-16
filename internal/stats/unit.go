@@ -2,6 +2,7 @@ package stats
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/binary"
 	"encoding/gob"
 	"fmt"
@@ -221,27 +222,68 @@ func unitNameToID(name []byte) (id uint32, ok bool) {
 	return uint32(binary.BigEndian.Uint64(name)), true
 }
 
-// compareCount used to sort countPair by Count in descending order.
+// compareCount orders counters by descending count.
 func (a countPair) compareCount(b countPair) (res int) {
-	switch x, y := a.Count, b.Count; {
-	case x > y:
-		return -1
-	case x < y:
-		return +1
-	default:
-		return 0
+	return cmp.Compare(b.Count, a.Count)
+}
+
+// convertMapToSlice returns the maxVal largest counters in descending order.
+func convertMapToSlice(m map[string]uint64, maxVal int) (s []countPair) {
+	return topCounts(m, maxVal, countPair.compareCount)
+}
+
+// topCounts keeps only the best limit counters according to compare.  When
+// there are more, the root of the heap is the worst retained counter.  This
+// bounds allocations and avoids sorting every domain under the unit lock.
+func topCounts(m map[string]uint64, limit int, compare func(a, b countPair) int) (s []countPair) {
+	limit = min(limit, len(m))
+	if limit <= 0 {
+		return []countPair{}
+	}
+
+	s = make([]countPair, 0, limit)
+	for name, count := range m {
+		p := countPair{Name: name, Count: count}
+		if len(s) < limit {
+			s = append(s, p)
+			if len(s) == limit && limit < len(m) {
+				initCountHeap(s, compare)
+			}
+
+			continue
+		}
+
+		if compare(p, s[0]) < 0 {
+			s[0] = p
+			siftDown(s, 0, compare)
+		}
+	}
+
+	slices.SortFunc(s, compare)
+
+	return s
+}
+
+// initCountHeap orders counters bottom up, starting at the last parent.
+func initCountHeap(s []countPair, compare func(a, b countPair) int) {
+	for i := len(s)/2 - 1; i >= 0; i-- {
+		siftDown(s, i, compare)
 	}
 }
 
-func convertMapToSlice(m map[string]uint64, maxVal int) (s []countPair) {
-	s = make([]countPair, 0, len(m))
-	for k, v := range m {
-		s = append(s, countPair{Name: k, Count: v})
+// siftDown restores the heap invariant after replacing the counter at i.
+func siftDown(s []countPair, i int, compare func(a, b countPair) int) {
+	for child := 2*i + 1; child < len(s); child = 2*i + 1 {
+		if child+1 < len(s) && compare(s[child+1], s[child]) > 0 {
+			child++
+		}
+		if compare(s[i], s[child]) >= 0 {
+			return
+		}
+
+		s[i], s[child] = s[child], s[i]
+		i = child
 	}
-
-	slices.SortFunc(s, countPair.compareCount)
-
-	return s[:min(maxVal, len(s))]
 }
 
 func convertSliceToMap(a []countPair) (m map[string]uint64) {
