@@ -186,6 +186,42 @@ describe('queryLogs store — stale responses', () => {
         });
     });
 
+    it('drops the previous rows and cursor when a new route fails to load', async () => {
+        const previous = { search: 'old.example', status: 'all', reason: 'all' };
+        const next = { search: 'new.example', status: 'all', reason: 'all' };
+        (queryLog as any)
+            .mockResolvedValueOnce({
+                data: Array.from({ length: 20 }, () => ({ reason: 'Rewrite', question: {} })),
+                oldest: 'previous',
+            })
+            .mockRejectedValueOnce(new Error('offline'));
+
+        await setFilteredLogs(previous);
+        expect(await setFilteredLogs(next)).toBe(false);
+
+        expect(queryLogsState.filter).toEqual(next);
+        expect(queryLogsState.logs).toEqual([]);
+        expect(queryLogsState.oldest).toBe('');
+        expect(queryLogsState.processingGetLogs).toBe(false);
+    });
+
+    it('retains the current rows and cursor if a refresh fails', async () => {
+        const filter = { search: 'example.org', status: 'all', reason: 'all' };
+        (queryLog as any)
+            .mockResolvedValueOnce({
+                data: Array.from({ length: 20 }, () => ({ reason: 'Rewrite', question: {} })),
+                oldest: 'previous',
+            })
+            .mockRejectedValueOnce(new Error('offline'));
+
+        await setFilteredLogs(filter);
+        expect(await setFilteredLogs({ ...filter })).toBe(false);
+
+        expect(queryLogsState.logs).toHaveLength(20);
+        expect(queryLogsState.oldest).toBe('previous');
+        expect(queryLogsState.processingGetLogs).toBe(false);
+    });
+
     it('keeps the newer search when the older response lands last', async () => {
         const stale = deferred<{ data: unknown[]; oldest: string }>();
         const fresh = deferred<{ data: unknown[]; oldest: string }>();

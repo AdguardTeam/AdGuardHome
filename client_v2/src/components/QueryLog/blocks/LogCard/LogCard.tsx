@@ -37,7 +37,7 @@ type Props = {
     onBlockClient: (domain: string, client: string) => void;
     onDisallowClient: (ip: string) => void;
     onAddPersistentClient: (clientId: string) => void;
-    persistentClientIds: string[];
+    persistentClientIds: ReadonlySet<string>;
     persistentClientsLoaded: boolean;
 };
 
