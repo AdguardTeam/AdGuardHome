@@ -1,6 +1,7 @@
 package home
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"log/slog"
@@ -9,6 +10,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"time"
 
 	"github.com/AdguardTeam/AdGuardHome/internal/agh"
@@ -27,6 +29,7 @@ import (
 	"github.com/AdguardTeam/golibs/logutil/slogutil"
 	"github.com/AdguardTeam/golibs/netutil"
 	"github.com/AdguardTeam/golibs/netutil/urlutil"
+	"github.com/c2h5oh/datasize"
 	yaml "go.yaml.in/yaml/v4"
 )
 
@@ -41,11 +44,12 @@ const (
 
 // initDNS updates all the fields of the [globalContext] needed to initialize
 // the DNS server and initializes it at last.  It also must not be called unless
-// [config] and [globalContext] are initialized.  baseLogger, tlsMgr,
+// [config] and [globalContext] are initialized.  baseLogger, fltConf, tlsMgr,
 // confModifier, and httpReg must not be nil.
 func initDNS(
 	ctx context.Context,
 	baseLogger *slog.Logger,
+	fltConf *filtering.Config,
 	tlsManager aghtls.Manager,
 	confModifier agh.ConfigModifier,
 	httpReg aghhttp.Registrar,
@@ -101,7 +105,7 @@ func initDNS(
 		return fmt.Errorf("init querylog: %w", err)
 	}
 
-	globalContext.filters, err = filtering.New(config.Filtering, nil)
+	globalContext.filters, err = filtering.New(fltConf, nil)
 	if err != nil {
 		// Don't wrap the error, since it's informative enough as is.
 		return err
@@ -131,6 +135,80 @@ func initDNS(
 	}
 
 	return nil
+}
+
+// newFilteringConf constructs a new filtering configuration from the
+// [configmgr.FilteringConfig].  l and fltConf must not be nil.
+func newFilteringConf(l *slog.Logger, fltConf *configmgr.FilteringConfig) (conf *filtering.Config) {
+	safeSearchConf := cmp.Or(fltConf.SafeSearchConf, &configmgr.SafeSearch{})
+
+	// Ignore err, as fltConf.BlockingMode is validated.
+	bm, _ := filtering.NewBlockingMode(fltConf.BlockingMode)
+
+	return &filtering.Config{
+		Logger:                  l.With(slogutil.KeyPrefix, "filtering"),
+		BlockingIPv4:            fltConf.BlockingIPv4,
+		BlockingIPv6:            fltConf.BlockingIPv6,
+		BlockedServices:         blockedServicesToInternal(fltConf.BlockedServices),
+		ProtectionDisabledUntil: fltConf.ProtectionDisabledUntil,
+		SafeSearchConf: filtering.SafeSearchConfig{
+			Enabled:    safeSearchConf.Enabled,
+			Bing:       safeSearchConf.Bing,
+			DuckDuckGo: safeSearchConf.DuckDuckGo,
+			Ecosia:     safeSearchConf.Ecosia,
+			Google:     safeSearchConf.Google,
+			Pixabay:    safeSearchConf.Pixabay,
+			Yandex:     safeSearchConf.Yandex,
+			YouTube:    safeSearchConf.YouTube,
+		},
+		BlockingMode:               bm,
+		ParentalBlockHost:          fltConf.ParentalBlockHost,
+		SafeBrowsingBlockHost:      fltConf.SafeBrowsingBlockHost,
+		Rewrites:                   rewritesToInternal(fltConf.Rewrites),
+		SafeFSPatterns:             fltConf.SafeFSPatterns,
+		MaxHTTPSize:                fltConf.MaxHTTPSize,
+		ParentalCacheSize:          datasize.ByteSize(fltConf.ParentalCacheSize),
+		SafeBrowsingCacheSize:      datasize.ByteSize(fltConf.SafeBrowsingCacheSize),
+		SafeSearchCacheSize:        datasize.ByteSize(fltConf.SafeSearchCacheSize),
+		CacheTime:                  fltConf.CacheTime,
+		FiltersUpdateIntervalHours: fltConf.FiltersUpdateIntervalHours,
+		BlockedResponseTTL:         fltConf.BlockedResponseTTL,
+		FilteringEnabled:           fltConf.FilteringEnabled,
+		ParentalEnabled:            fltConf.ParentalEnabled,
+		ProtectionEnabled:          fltConf.ProtectionEnabled,
+		RewritesEnabled:            fltConf.RewritesEnabled,
+		SafeBrowsingEnabled:        fltConf.SafeBrowsingEnabled,
+	}
+}
+
+// blockedServicesToInternal converts config to internal struct.
+func blockedServicesToInternal(s *configmgr.BlockedServices) (res *filtering.BlockedServices) {
+	if s == nil {
+		return nil
+	}
+
+	return &filtering.BlockedServices{
+		Schedule: s.Schedule.Clone(),
+		IDs:      slices.Clone(s.IDs),
+	}
+}
+
+// rewritesToInternal converts config entries to internal structs.
+func rewritesToInternal(entries []*configmgr.LegacyRewrite) (res []*filtering.LegacyRewrite) {
+	res = make([]*filtering.LegacyRewrite, len(entries))
+	for i, rw := range entries {
+		if rw == nil {
+			continue
+		}
+
+		res[i] = &filtering.LegacyRewrite{
+			Domain:  rw.Domain,
+			Answer:  rw.Answer,
+			Enabled: rw.Enabled,
+		}
+	}
+
+	return res
 }
 
 // initDNSServer initializes the [context.dnsServer].  To only use the internal

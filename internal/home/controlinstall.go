@@ -510,7 +510,6 @@ func (web *webAPI) finalizeInstall(
 
 	config.DNS.BindHosts = []netip.Addr{req.DNS.IP}
 	config.DNS.Port = req.DNS.Port
-	config.Filtering.Logger = web.baseLogger.With(slogutil.KeyPrefix, "filtering")
 	config.Filtering.SafeFSPatterns = []string{
 		filepath.Join(web.conf.workDir, userFilterDataDir, "*"),
 	}
@@ -634,9 +633,13 @@ func (web *webAPI) startMods(ctx context.Context) (err error) {
 		return err
 	}
 
+	fltConf := newFilteringConf(web.baseLogger, config.Filtering)
+	fltConf.ApplyClientFiltering = globalContext.clients.storage.ApplyClientFiltering
+
 	err = initDNS(
 		ctx,
 		web.baseLogger,
+		fltConf,
 		web.tlsManager,
 		web.confModifier,
 		web.httpReg,
