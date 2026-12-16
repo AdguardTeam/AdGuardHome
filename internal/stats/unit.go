@@ -409,7 +409,7 @@ func topsCollector(units []*unitDB, max int, ignored *aghnet.IgnoreEngine, pg pa
 //
 //     The total counters (DNS queries, blocked, etc.) are just the sum of data
 //     for all units.
-func (s *StatsCtx) getData(limit uint32) (resp *StatsResp, ok bool) {
+func (s *StatsCtx) getData(limit uint32, ignored *aghnet.IgnoreEngine) (resp *StatsResp, ok bool) {
 	if limit == 0 {
 		return &StatsResp{
 			TimeUnits: "days",
@@ -432,16 +432,22 @@ func (s *StatsCtx) getData(limit uint32) (resp *StatsResp, ok bool) {
 		return &StatsResp{}, false
 	}
 
-	return s.dataFromUnits(units, curID), true
+	resp = s.dataFromUnits(units, curID)
+	resp.TopQueried = topsCollector(units, maxDomains, ignored, func(u *unitDB) (pairs []countPair) {
+		return u.Domains
+	})
+	resp.TopBlocked = topsCollector(units, maxDomains, ignored, func(u *unitDB) (pairs []countPair) {
+		return u.BlockedDomains
+	})
+
+	return resp, true
 }
 
-// dataFromUnits collects and returns the statistics data.
+// dataFromUnits collects statistics independent of the domain exclusions.
 func (s *StatsCtx) dataFromUnits(units []*unitDB, curID uint32) (resp *StatsResp) {
 	topUpstreamsResponses, topUpstreamsAvgTime := topUpstreamsPairs(units)
 
 	resp = &StatsResp{
-		TopQueried:            topsCollector(units, maxDomains, s.ignored, func(u *unitDB) (pairs []countPair) { return u.Domains }),
-		TopBlocked:            topsCollector(units, maxDomains, s.ignored, func(u *unitDB) (pairs []countPair) { return u.BlockedDomains }),
 		TopUpstreamsResponses: topUpstreamsResponses,
 		TopUpstreamsAvgTime:   topUpstreamsAvgTime,
 		TopClients:            topsCollector(units, maxClients, nil, topClientPairs(s)),
