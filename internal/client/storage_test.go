@@ -2,6 +2,7 @@ package client_test
 
 import (
 	"context"
+	"fmt"
 	"net"
 	"net/netip"
 	"runtime"
@@ -1003,6 +1004,45 @@ func TestStorage_FindLoose(t *testing.T) {
 			assert.Equal(t, tc.wantCli, c)
 			tc.want(t, ok)
 		})
+	}
+}
+
+func BenchmarkStorage_FindLoose(b *testing.B) {
+	zoned := netip.MustParseAddr("fe80::1%eth0")
+	for _, size := range []int{16, 4096} {
+		clients := make([]*client.Persistent, size)
+		ip := netip.MustParseAddr("10.0.0.1")
+		for i := range clients {
+			clients[i] = &client.Persistent{Name: ip.String(), IPs: []netip.Addr{ip}}
+			ip = ip.Next()
+		}
+
+		clients[0].IPs = append(clients[0].IPs, zoned)
+		s := newStorage(b, clients)
+
+		for _, tc := range []struct {
+			name string
+			addr netip.Addr
+			want *client.Persistent
+		}{
+			{"ipv4_miss", netip.MustParseAddr("192.0.2.1"), nil},
+			{"ipv6_miss", netip.MustParseAddr("2001:db8::1"), nil},
+			{"zone_match", zoned.WithZone(""), clients[0]},
+			{"exact", clients[1].IPs[0], clients[1]},
+		} {
+			b.Run(fmt.Sprintf("%d/%s", size, tc.name), func(b *testing.B) {
+				id := tc.addr.String()
+				var got *client.Persistent
+				var ok bool
+				b.ReportAllocs()
+				for b.Loop() {
+					got, ok = s.FindLoose(tc.addr, id)
+				}
+
+				assert.Equal(b, tc.want != nil, ok)
+				assert.Equal(b, tc.want, got)
+			})
+		}
 	}
 }
 
