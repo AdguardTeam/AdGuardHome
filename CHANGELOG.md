@@ -55,6 +55,14 @@ NOTE: Add new changes BELOW THIS COMMENT.
 
 - DHCP static lease hostnames with multiple labels or uppercase letters being rejected by the new web interface, and a case-only hostname change being reported as a duplicate ([#8786]).
 
+- A successful blocklist or allowlist update could remain inactive when the other list type failed to refresh.
+
+- DNS requests could stall during reconfiguration when resolving a replacement hostname for a blocked site.
+
+- Statistics could mix two configurations during a settings change and retain more counters than needed when ranking results.
+
+- Upstream response times could include durations from a different hour than the response counts, and the dashboard could return more than 100 averages.
+
 - The per-row switch in *DNS rewrites* toggling the first row when two rewrites share a domain ([#8791]).
 
 - IP addresses in the DHCP lease tables, the DNS rewrites result column, and the runtime clients list being sorted as strings instead of numerically in the new web interface ([#8668]).
