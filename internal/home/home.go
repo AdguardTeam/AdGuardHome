@@ -492,6 +492,8 @@ var safeBrowsingResolvers = upstream.StaticResolver{
 
 // setupDNSFilteringConf sets up DNS filtering configuration settings.  All
 // arguments except hc must not be nil.
+//
+// TODO(d.kolyshev): !! Consider moving to initDNS.
 func setupDNSFilteringConf(
 	ctx context.Context,
 	baseLogger *slog.Logger,
@@ -521,8 +523,6 @@ func setupDNSFilteringConf(
 	}
 
 	fltConf.ApplyClientFiltering = globalContext.clients.storage.ApplyClientFiltering
-
-	fltConf.Logger = baseLogger.With(slogutil.KeyPrefix, "filtering")
 
 	// TODO(s.chzhen):  Use empty interface.
 	if hc != nil && config.DNS.HostsFileEnabled {
@@ -859,21 +859,10 @@ func run(
 	tlsMgr, err := newTLSManager(ctx, baseLogger, sigHdlr, confModifier)
 	fatalOnError(ctx, baseLogger, err)
 
-	httpCli := httpClient(tlsMgr)
-	fltConf, err := setupDNSFilteringConf(
-		ctx,
-		baseLogger,
-		config.Filtering,
-		httpCli,
-		confModifier,
-		httpReg,
-		workDir,
-		hc,
-	)
-	fatalOnError(ctx, baseLogger, err)
-
 	err = setupBindOpts(opts)
 	fatalOnError(ctx, baseLogger, err)
+
+	httpCli := httpClient(tlsMgr)
 
 	upd, isCustomURL := initUpdate(
 		ctx,
@@ -929,6 +918,18 @@ func run(
 	fatalOnError(ctx, baseLogger, err)
 
 	if !isFirstRun {
+		fltConf, fltErr := setupDNSFilteringConf(
+			ctx,
+			baseLogger,
+			config.Filtering,
+			httpCli,
+			confModifier,
+			httpReg,
+			workDir,
+			hc,
+		)
+		fatalOnError(ctx, baseLogger, fltErr)
+
 		runDNSServer(
 			ctx,
 			baseLogger,

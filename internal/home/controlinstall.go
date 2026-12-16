@@ -510,6 +510,7 @@ func (web *webAPI) finalizeInstall(
 
 	config.DNS.BindHosts = []netip.Addr{req.DNS.IP}
 	config.DNS.Port = req.DNS.Port
+	// TODO(d.kolyshev):  Restore Filtering.SafeFSPatterns on install rollback.
 	config.Filtering.SafeFSPatterns = []string{
 		filepath.Join(web.conf.workDir, userFilterDataDir, "*"),
 	}
@@ -633,13 +634,20 @@ func (web *webAPI) startMods(ctx context.Context) (err error) {
 		return err
 	}
 
-	fltConf, err := newFilteringConf(web.baseLogger, config.Filtering)
+	fltConf, err := setupDNSFilteringConf(
+		ctx,
+		web.baseLogger,
+		config.Filtering,
+		httpClient(web.tlsManager),
+		web.confModifier,
+		web.httpReg,
+		web.conf.workDir,
+		web.hostsContainer,
+	)
 	if err != nil {
 		// Don't wrap the error, because it's informative enough as is.
 		return err
 	}
-
-	fltConf.ApplyClientFiltering = globalContext.clients.storage.ApplyClientFiltering
 
 	err = initDNS(
 		ctx,
