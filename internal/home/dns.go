@@ -139,11 +139,16 @@ func initDNS(
 
 // newFilteringConf constructs a new filtering configuration from the
 // [configmgr.FilteringConfig].  l and fltConf must not be nil.
-func newFilteringConf(l *slog.Logger, fltConf *configmgr.FilteringConfig) (conf *filtering.Config) {
+func newFilteringConf(
+	l *slog.Logger,
+	fltConf *configmgr.FilteringConfig,
+) (conf *filtering.Config, err error) {
 	safeSearchConf := cmp.Or(fltConf.SafeSearchConf, &configmgr.SafeSearch{})
 
-	// Ignore err, as fltConf.BlockingMode is validated.
-	bm, _ := filtering.NewBlockingMode(fltConf.BlockingMode)
+	bm, err := filtering.NewBlockingMode(fltConf.BlockingMode)
+	if err != nil {
+		return nil, fmt.Errorf("blocking mode: %w", err)
+	}
 
 	return &filtering.Config{
 		Logger:                  l.With(slogutil.KeyPrefix, "filtering"),
@@ -178,7 +183,7 @@ func newFilteringConf(l *slog.Logger, fltConf *configmgr.FilteringConfig) (conf 
 		ProtectionEnabled:          fltConf.ProtectionEnabled,
 		RewritesEnabled:            fltConf.RewritesEnabled,
 		SafeBrowsingEnabled:        fltConf.SafeBrowsingEnabled,
-	}
+	}, nil
 }
 
 // blockedServicesToInternal converts config to internal struct.

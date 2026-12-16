@@ -147,11 +147,9 @@ func (c *FilteringConfig) Validate() (err error) {
 	// TODO(d.kolyshev):  Add more validations.
 
 	var errs []error
-	if c.BlockingMode != "" {
-		_, err = NewBlockingMode(c.BlockingMode)
-		if err != nil {
-			errs = append(errs, fmt.Errorf("blocking_mode: %w", err))
-		}
+	_, err = NewBlockingMode(c.BlockingMode)
+	if err != nil {
+		errs = append(errs, fmt.Errorf("blocking_mode: %w", err))
 	}
 
 	for i, rw := range c.Rewrites {

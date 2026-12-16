@@ -514,7 +514,12 @@ func setupDNSFilteringConf(
 		pcTXTSuffix           = `pc.dns.adguard.com.`
 	)
 
-	fltConf = newFilteringConf(baseLogger, conf)
+	fltConf, err = newFilteringConf(baseLogger, conf)
+	if err != nil {
+		// Don't wrap the error, because it's informative enough as is.
+		return nil, err
+	}
+
 	fltConf.ApplyClientFiltering = globalContext.clients.storage.ApplyClientFiltering
 
 	fltConf.Logger = baseLogger.With(slogutil.KeyPrefix, "filtering")

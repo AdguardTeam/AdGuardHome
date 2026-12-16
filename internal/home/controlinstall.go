@@ -633,7 +633,12 @@ func (web *webAPI) startMods(ctx context.Context) (err error) {
 		return err
 	}
 
-	fltConf := newFilteringConf(web.baseLogger, config.Filtering)
+	fltConf, err := newFilteringConf(web.baseLogger, config.Filtering)
+	if err != nil {
+		// Don't wrap the error, because it's informative enough as is.
+		return err
+	}
+
 	fltConf.ApplyClientFiltering = globalContext.clients.storage.ApplyClientFiltering
 
 	err = initDNS(
