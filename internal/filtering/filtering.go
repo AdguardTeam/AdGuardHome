@@ -161,9 +161,11 @@ type Config struct {
 	// not be equal to zero.
 	MaxHTTPSize datasize.ByteSize `yaml:"max_http_size"`
 
+	// TODO(f.setrakov): Use [datasize.ByteSize].
 	SafeBrowsingCacheSize uint `yaml:"safebrowsing_cache_size"` // (in bytes)
 	SafeSearchCacheSize   uint `yaml:"safesearch_cache_size"`   // (in bytes)
 	ParentalCacheSize     uint `yaml:"parental_cache_size"`     // (in bytes)
+
 	// TODO(a.garipov): Use timeutil.Duration
 	CacheTime uint `yaml:"cache_time"` // Element's TTL (in minutes)
 

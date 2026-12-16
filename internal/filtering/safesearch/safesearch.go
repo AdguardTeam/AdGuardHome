@@ -15,15 +15,13 @@ import (
 
 	"github.com/AdguardTeam/AdGuardHome/internal/filtering"
 	"github.com/AdguardTeam/AdGuardHome/internal/filtering/rulelist"
+	"github.com/AdguardTeam/golibs/cache/bytecache"
 	"github.com/AdguardTeam/golibs/logutil/slogutil"
 	"github.com/AdguardTeam/urlfilter"
 	"github.com/AdguardTeam/urlfilter/filterlist"
 	"github.com/AdguardTeam/urlfilter/rules"
 	"github.com/c2h5oh/datasize"
 	"github.com/miekg/dns"
-
-	//lint:ignore SA1019 TODO(f.setrakov): Use bytecache instead.
-	"github.com/AdguardTeam/golibs/cache"
 )
 
 // Attribute keys and values for logging.
@@ -82,7 +80,7 @@ type DefaultConfig struct {
 	ClientName string
 
 	// CacheSize is the size of the filter results cache.
-	CacheSize uint
+	CacheSize datasize.ByteSize
 
 	// CacheTTL is the Time to Live duration for cached items.
 	CacheTTL time.Duration
@@ -102,7 +100,7 @@ type Default struct {
 	engine *urlfilter.DNSEngine
 
 	// cache stores safe search filtering results.
-	cache cache.Cache
+	cache bytecache.Interface
 
 	// cacheTTL is the Time to Live duration for cached items.
 	cacheTTL time.Duration
@@ -114,9 +112,8 @@ func NewDefault(ctx context.Context, conf *DefaultConfig) (ss *Default, err erro
 	ss = &Default{
 		logger: conf.Logger,
 		mu:     &sync.RWMutex{},
-		cache: cache.New(cache.Config{
-			EnableLRU: true,
-			MaxSize:   conf.CacheSize,
+		cache: bytecache.NewDefault(&bytecache.DefaultConfig{
+			MaxSize: conf.CacheSize,
 		}),
 		cacheTTL: conf.CacheTTL,
 	}
@@ -299,7 +296,7 @@ func (ss *Default) setCacheResult(
 	}
 
 	val := buf.Bytes()
-	_ = ss.cache.Set([]byte(dns.Type(qtype).String()+" "+host), val)
+	ss.cache.Set([]byte(dns.Type(qtype).String()+" "+host), val)
 
 	ss.logger.DebugContext(
 		ctx,
@@ -320,8 +317,9 @@ func (ss *Default) getCachedResult(
 ) (res filtering.Result, ok bool) {
 	res = filtering.Result{}
 
-	data := ss.cache.Get([]byte(dns.Type(qtype).String() + " " + host))
-	if data == nil {
+	key := []byte(fmt.Sprintf("%s %s", dns.Type(qtype), host))
+	data, ok := ss.cache.Get(key)
+	if !ok {
 		return res, false
 	}
 
@@ -329,7 +327,7 @@ func (ss *Default) getCachedResult(
 	// #nosec G115 -- The Unix epoch time is highly unlikely to be negative, and
 	// also see the TODO.
 	if exp <= uint32(time.Now().Unix()) {
-		ss.cache.Del([]byte(host))
+		ss.cache.Del(key)
 
 		return res, false
 	}

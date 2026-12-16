@@ -12,14 +12,13 @@ import (
 	"time"
 
 	"github.com/AdguardTeam/dnsproxy/upstream"
+	"github.com/AdguardTeam/golibs/cache/bytecache"
 	"github.com/AdguardTeam/golibs/logutil/slogutil"
 	"github.com/AdguardTeam/golibs/netutil"
 	"github.com/AdguardTeam/golibs/stringutil"
+	"github.com/c2h5oh/datasize"
 	"github.com/miekg/dns"
 	"golang.org/x/net/publicsuffix"
-
-	//lint:ignore SA1019 TODO(f.setrakov): Use bytecache instead.
-	"github.com/AdguardTeam/golibs/cache"
 )
 
 const (
@@ -70,7 +69,7 @@ type Config struct {
 
 	// CacheSize is the maximum size of the cache.  If it's zero, cache size is
 	// unlimited.
-	CacheSize uint
+	CacheSize datasize.ByteSize
 }
 
 type Checker struct {
@@ -81,7 +80,7 @@ type Checker struct {
 	upstream upstream.Upstream
 
 	// cache stores hostname hashes.
-	cache cache.Cache
+	cache bytecache.Interface
 
 	// txtSuffix is the TXT suffix for DNS request.
 	txtSuffix string
@@ -95,9 +94,8 @@ func New(conf *Config) (c *Checker) {
 	return &Checker{
 		logger:   conf.Logger,
 		upstream: conf.Upstream,
-		cache: cache.New(cache.Config{
-			EnableLRU: true,
-			MaxSize:   conf.CacheSize,
+		cache: bytecache.NewDefault(&bytecache.DefaultConfig{
+			MaxSize: conf.CacheSize,
 		}),
 		txtSuffix: conf.TXTSuffix,
 		cacheTime: conf.CacheTime,
