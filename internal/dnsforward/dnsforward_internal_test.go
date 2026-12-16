@@ -1391,7 +1391,8 @@ func TestRewrite(t *testing.T) {
 		val := protect
 		conf := s.getDNSConfig(testutil.ContextWithTimeout(t, testTimeout))
 		conf.ProtectionEnabled = &val
-		s.setConfig(conf)
+		_, setErr := s.setConfig(conf)
+		require.NoError(t, setErr)
 
 		t.Run(fmt.Sprintf("protection_is_%t", val), subTestFunc)
 	}
@@ -1584,7 +1585,8 @@ func TestPTRResponseFromHosts(t *testing.T) {
 		val := protect
 		conf := s.getDNSConfig(testutil.ContextWithTimeout(t, testTimeout))
 		conf.ProtectionEnabled = &val
-		s.setConfig(conf)
+		_, setErr := s.setConfig(conf)
+		require.NoError(t, setErr)
 
 		t.Run(fmt.Sprintf("protection_is_%t", val), subTestFunc)
 	}
