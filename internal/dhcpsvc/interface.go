@@ -26,10 +26,10 @@ import (
 // TODO(e.burkov):  Consider naming variables of this type mk.
 type macKey any
 
-// macToKey converts mac into macKey, which is used as the key for the lease
+// newIndexKey converts mac into macKey, which is used as the key for the lease
 // maps.  mac must be a valid hardware address of length 6, 8, or 20 bytes, see
 // [netutil.ValidateMAC].
-func macToKey(mac net.HardwareAddr) (key macKey) {
+func newIndexKey(mac net.HardwareAddr) (key macKey) {
 	switch len(mac) {
 	case 6:
 		return [6]byte(mac)
@@ -95,7 +95,7 @@ func (iface *netInterface) reset() {
 // addLease inserts the given lease into iface.  It returns an error if the
 // lease can't be inserted.  l must not be nil.  iface.indexMu must be locked.
 func (iface *netInterface) addLease(l *Lease) (err error) {
-	mk := macToKey(l.HWAddr)
+	mk := newIndexKey(l.HWAddr)
 	_, found := iface.leases[mk]
 	if found {
 		return fmt.Errorf("lease for mac %s already exists", l.HWAddr)
@@ -116,7 +116,7 @@ func (iface *netInterface) addLease(l *Lease) (err error) {
 // returns an error if there is no lease with such hardware address.  l must not
 // be nil.  iface.indexMu must be locked.
 func (iface *netInterface) updateLease(l *Lease) (prev *Lease, err error) {
-	mk := macToKey(l.HWAddr)
+	mk := newIndexKey(l.HWAddr)
 	prev, found := iface.leases[mk]
 	if !found {
 		return nil, fmt.Errorf("no lease for mac %s", l.HWAddr)
@@ -143,7 +143,7 @@ func (iface *netInterface) updateLease(l *Lease) (prev *Lease, err error) {
 // there is no lease equal to l.  l must not be nil.  iface.indexMu must be
 // locked.
 func (iface *netInterface) removeLease(l *Lease) (err error) {
-	mk := macToKey(l.HWAddr)
+	mk := newIndexKey(l.HWAddr)
 	_, found := iface.leases[mk]
 	if !found {
 		return fmt.Errorf("no lease for mac %s", l.HWAddr)
@@ -177,7 +177,7 @@ func (iface *netInterface) blockLease(
 	// Do not use [netInterface.removeLease] here, as it clears the
 	// leasedOffsets bit, while the blocked address must stay excluded from
 	// allocation.
-	delete(iface.leases, macToKey(l.HWAddr))
+	delete(iface.leases, newIndexKey(l.HWAddr))
 
 	// The lease may be committed and indexed by its hostname.  Free that
 	// mapping, so that the other clients could claim it, while the address
@@ -324,7 +324,7 @@ func (iface *netInterface) reserveLease(
 
 		// Remove the lease from iface by its old hardware address, so that it
 		// isn't reused by its previous client as well as the new one.
-		delete(iface.leases, macToKey(lease.HWAddr))
+		delete(iface.leases, newIndexKey(lease.HWAddr))
 	}
 
 	lease.HWAddr = slices.Clone(mac)
@@ -332,7 +332,7 @@ func (iface *netInterface) reserveLease(
 	lease.IsStatic = false
 	lease.setExpiry(now.Add(iface.leaseTTL))
 
-	iface.leases[macToKey(mac)] = lease
+	iface.leases[newIndexKey(mac)] = lease
 
 	return lease, nil
 }

@@ -430,7 +430,7 @@ func (srv *DHCPServer) UpdateStaticLease(ctx context.Context, l *Lease) (err err
 func (srv *DHCPServer) RemoveLease(ctx context.Context, l *Lease) (err error) {
 	defer func() { err = errors.Annotate(err, "removing lease: %w") }()
 
-	iface, err := ifaceForLease(l, srv.interfaces4, srv.interfaces6)
+	iface, err := ifaceForAddr(l.IP, srv.interfaces4, srv.interfaces6)
 	if err != nil {
 		// Don't wrap the error since it's already informative enough as is.
 		return err

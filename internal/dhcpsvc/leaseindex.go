@@ -147,16 +147,16 @@ func (idx *leaseIndex) update(
 	l *Lease,
 	iface *netInterface,
 ) (err error) {
-	loweredName := strings.ToLower(l.Hostname)
-
 	existing, ok := idx.byAddr[l.IP]
 	if ok && !slices.Equal(l.HWAddr, existing.HWAddr) {
 		return fmt.Errorf("lease for ip %s already exists", l.IP)
 	}
 
+	loweredName := strings.ToLower(l.Hostname)
+
 	if loweredName != "" {
-		existingName, hasName := idx.byName[loweredName]
-		if hasName && !slices.Equal(l.HWAddr, existingName.HWAddr) {
+		existing, ok = idx.byName[loweredName]
+		if ok && !slices.Equal(l.HWAddr, existing.HWAddr) {
 			return fmt.Errorf("lease for hostname %s already exists", l.Hostname)
 		}
 	}
@@ -235,7 +235,7 @@ func (idx *leaseIndex) indexLeases(
 ) {
 	var v4, v6 uint
 	for i, l := range leases {
-		iface, err := ifaceForAddr(l.IP, ifaces4, ifaces6)
+		iface, err := ifaceForLease(l, ifaces4, ifaces6)
 		if err != nil {
 			logger.WarnContext(ctx, "searching lease iface", "idx", i, slogutil.KeyError, err)
 

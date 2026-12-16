@@ -481,7 +481,7 @@ func (iface *dhcpInterfaceV6) allocateForSolicit(
 	mac net.HardwareAddr,
 ) (lease *Lease) {
 	l := iface.common.logger
-	key := macToKey(mac)
+	key := newIndexKey(mac)
 
 	lease, ok := iface.common.leases[key]
 	if ok {
@@ -550,7 +550,7 @@ func (iface *dhcpInterfaceV6) leaseForIANAAddr(
 		return 0, nil, false
 	}
 
-	lease, hasLease := iface.common.leases[macToKey(mac)]
+	lease, hasLease := iface.common.leases[newIndexKey(mac)]
 	if !hasLease || lease.IP != ip {
 		return iaid, nil, true
 	}
@@ -856,7 +856,7 @@ func (iface *dhcpInterfaceV6) ianaForRequest(
 	iaid uint32,
 	mac net.HardwareAddr,
 ) (iana layers.DHCPv6Option) {
-	key := macToKey(mac)
+	key := newIndexKey(mac)
 	l := iface.common.logger
 
 	lease, ok := iface.common.leases[key]
@@ -895,7 +895,7 @@ func (iface *dhcpInterfaceV6) ianaForUpdate(
 	reqIANA *IANAOption,
 	mac net.HardwareAddr,
 ) (iana layers.DHCPv6Option) {
-	key := macToKey(mac)
+	key := newIndexKey(mac)
 	l := iface.common.logger
 
 	reqIP, hasReqIP := reqIANA.requestedAddr()

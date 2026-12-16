@@ -420,6 +420,7 @@ func TestDHCPServer_ServeEther4_requestSelecting(t *testing.T) {
 			options: layers.DHCPOptions{
 				newOptRequestIP(t, testIPv4Conf.RangeStart),
 				newOptServerID(t, testIfaceAddrV4),
+				newOptHostname(t, testLease4HostnameUnknown),
 			},
 			clientHWAddr: testHWUnknown,
 			flags:        dhcpsvc.FlagsBroadcast,
@@ -428,11 +429,11 @@ func TestDHCPServer_ServeEther4_requestSelecting(t *testing.T) {
 			IP:       testIPv4Conf.RangeStart,
 			HWAddr:   testHWUnknown,
 			Expiry:   testExpiryDynamicLease,
-			Hostname: "",
+			Hostname: testLease4HostnameUnknown,
 			IsStatic: false,
 		},
 		name:     "success",
-		wantOpts: newWantRespOpts4(t, layers.DHCPMsgTypeAck, ""),
+		wantOpts: newWantRespOpts4(t, layers.DHCPMsgTypeAck, testLease4HostnameUnknown),
 	}, {
 		discover: newDHCPDISCOVER(t, testHWStatic),
 		request: newDHCPREQUEST(t, &dhcpRequestConfig{
