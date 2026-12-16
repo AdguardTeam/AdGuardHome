@@ -3,11 +3,14 @@
 package ipset
 
 import (
+	"context"
 	"net"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
+	"github.com/AdguardTeam/golibs/container"
 	"github.com/AdguardTeam/golibs/errors"
 	"github.com/AdguardTeam/golibs/logutil/slogutil"
 	"github.com/AdguardTeam/golibs/testutil"
@@ -61,6 +64,190 @@ func (c *fakeConn) Header(_ string) (_ *ipset.HeaderPolicy, _ error) {
 // listAll implements the [ipsetConn] interface for *fakeConn.
 func (c *fakeConn) listAll() (sets []props, err error) {
 	return c.sets, nil
+}
+
+// blockedConn holds a simulated netlink write until the test releases it or
+// the deadline expires.
+type blockedConn struct {
+	started chan struct{}
+	release <-chan struct{}
+	fakeConn
+}
+
+func (c *blockedConn) Add(_ string, _ ...*ipset.Entry) (err error) {
+	close(c.started)
+	<-c.release
+
+	return nil
+}
+
+func TestManager_Add_unrelatedAnswers(t *testing.T) {
+	ctx, release := context.WithCancel(testutil.ContextWithTimeout(t, testTimeout))
+	defer release()
+
+	conn := &blockedConn{started: make(chan struct{}), release: ctx.Done()}
+	m := &manager{
+		mu:       &sync.Mutex{},
+		logger:   slogutil.NewDiscardLogger(),
+		ipv4Conn: conn,
+		addedIPs: container.NewMapSet[ipInIpsetEntry](),
+		domainToIpsets: map[string][]props{
+			"example.org": {{name: "ipv4set", family: netfilter.ProtoIPv4}},
+		},
+	}
+
+	ip4s := []net.IP{{192, 0, 2, 1}}
+	ip6s := []net.IP{net.ParseIP("2001:db8::1")}
+	type result struct {
+		err error
+		n   int
+	}
+	done := make(chan result, 1)
+	go func() {
+		n, err := m.Add(ctx, "sub.example.org", ip4s, nil)
+		done <- result{n: n, err: err}
+	}()
+
+	select {
+	case <-conn.started:
+	case <-ctx.Done():
+		t.Fatal("timed out waiting for a matching write")
+	}
+
+	// All of these must finish while the IPv4 write is still blocked.
+	n, err := m.Add(ctx, "example.net", ip4s, nil)
+	require.NoError(t, err)
+	assert.Zero(t, n)
+	n, err = m.Add(ctx, "example.org", nil, nil)
+	require.NoError(t, err)
+	assert.Zero(t, n)
+	n, err = m.Add(ctx, "example.org", nil, ip6s)
+	require.NoError(t, err)
+	assert.Zero(t, n)
+	require.NoError(t, ctx.Err(), "a no-op waited for the blocked writer")
+
+	release()
+	select {
+	case got := <-done:
+		require.NoError(t, got.err)
+		assert.Equal(t, 1, got.n)
+	case <-time.After(testTimeout):
+		t.Fatal("timed out waiting for the released writer")
+	}
+}
+
+// recordingConn records write attempts and can fail the first one.
+type recordingConn struct {
+	err   error
+	calls []string
+	fakeConn
+}
+
+func (c *recordingConn) Add(name string, _ ...*ipset.Entry) (err error) {
+	c.calls = append(c.calls, name)
+	err, c.err = c.err, nil
+
+	return err
+}
+
+func TestManager_Add_cache(t *testing.T) {
+	const errWrite = errors.Error("test write failure")
+
+	c := &recordingConn{err: errWrite}
+	c.sets = []props{
+		{name: "permanent", family: netfilter.ProtoIPv4, isPersistent: true},
+		{name: "timed", family: netfilter.ProtoIPv4},
+	}
+	conf := &Config{
+		Logger: slogutil.NewDiscardLogger(),
+		Lines:  []string{"example.org/permanent,timed"},
+	}
+	dial := func(_ netfilter.ProtoFamily, _ *netlink.Config) (conn ipsetConn, err error) {
+		return c, nil
+	}
+	ctx := t.Context()
+	m, err := newManagerWithDialer(ctx, conf, dial)
+	require.NoError(t, err)
+	testutil.CleanupAndRequireSuccess(t, m.Close)
+
+	ip4s := []net.IP{{192, 0, 2, 1}}
+	n, err := m.Add(ctx, "example.org", ip4s, nil)
+	require.ErrorIs(t, err, errWrite)
+	assert.Zero(t, n)
+
+	// Retry both sets, then refresh only the entry that can expire.
+	n, err = m.Add(ctx, "example.org", ip4s, nil)
+	require.NoError(t, err)
+	assert.Equal(t, 2, n)
+	n, err = m.Add(ctx, "example.org", ip4s, nil)
+	require.NoError(t, err)
+	assert.Equal(t, 1, n)
+	assert.Equal(t, []string{"permanent", "permanent", "timed", "timed"}, c.calls)
+}
+
+func BenchmarkManager_Add_timed(b *testing.B) {
+	var entries []*ipset.Entry
+	c := &fakeConn{
+		ipv4Entries: &entries,
+		sets:        []props{{name: "ipv4set", family: netfilter.ProtoIPv4}},
+	}
+	conf := &Config{
+		Logger: slogutil.NewDiscardLogger(),
+		Lines:  []string{"example.org/ipv4set"},
+	}
+	dial := func(_ netfilter.ProtoFamily, _ *netlink.Config) (conn ipsetConn, err error) {
+		return c, nil
+	}
+	ctx := b.Context()
+	m, err := newManagerWithDialer(ctx, conf, dial)
+	require.NoError(b, err)
+	testutil.CleanupAndRequireSuccess(b, m.Close)
+
+	ip4s := []net.IP{{192, 0, 2, 1}, {192, 0, 2, 2}, {192, 0, 2, 3}, {192, 0, 2, 4}}
+	b.ReportAllocs()
+	for b.Loop() {
+		entries = entries[:0]
+		n, addErr := m.Add(ctx, "example.org", ip4s, nil)
+		if addErr != nil || n != len(ip4s) {
+			b.Fatalf("unexpected result: %d, %v", n, addErr)
+		}
+	}
+}
+
+func BenchmarkManager_Add_unrelatedAnswers(b *testing.B) {
+	m := &manager{
+		mu:     &sync.Mutex{},
+		logger: slogutil.NewDiscardLogger(),
+		domainToIpsets: map[string][]props{
+			"example.org": {{name: "ipv4set", family: netfilter.ProtoIPv4}},
+		},
+	}
+	ip4s := []net.IP{{192, 0, 2, 1}}
+	ip6s := []net.IP{net.ParseIP("2001:db8::1")}
+	ctx := b.Context()
+	for _, tc := range []struct {
+		name   string
+		host   string
+		v4, v6 []net.IP
+	}{
+		{"unmatched", "www.example.net", ip4s, nil},
+		{"no_addresses", "example.org", nil, nil},
+		{"other_family", "example.org", nil, ip6s},
+	} {
+		b.Run(tc.name, func(b *testing.B) {
+			b.ReportAllocs()
+			b.RunParallel(func(pb *testing.PB) {
+				for pb.Next() {
+					n, err := m.Add(ctx, tc.host, tc.v4, tc.v6)
+					if err != nil || n != 0 {
+						b.Errorf("unexpected result: %d, %v", n, err)
+
+						return
+					}
+				}
+			})
+		})
+	}
 }
 
 func TestManager_Add(t *testing.T) {
