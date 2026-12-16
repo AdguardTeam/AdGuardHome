@@ -61,6 +61,12 @@ NOTE: Add new changes BELOW THIS COMMENT.
 
 - The *query log* and *statistics* exclusion switches being unreachable in a client's settings while *Use global settings* was enabled ([#8774]).
 
+- DNS responses waiting for unrelated IP set writes on Linux.
+
+- IP set connections left open after initialization errors on Linux.
+
+- Incorrect average DNS processing time when traffic varied between hours or the reporting interval was long.
+
 - DHCP configuration validation failing instead of logging a warning for an invalid IPv6 range start.
 
 - DHCPv6 configuration accepting IPv4-mapped IPv6 addresses in `range_start`.
