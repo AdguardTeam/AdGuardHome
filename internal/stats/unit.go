@@ -111,6 +111,10 @@ type unit struct {
 	// microseconds to each upstream.
 	upstreamsTimeSum map[string]uint64
 
+	// missingTimes marks response counts restored without their durations
+	// from an older database.  Keep them out of averages for this hour.
+	missingTimes map[string]bool
+
 	// nResult stores the number of requests grouped by it's result.
 	nResult []uint64
 
@@ -227,6 +231,16 @@ func (a countPair) compareCount(b countPair) (res int) {
 	return cmp.Compare(b.Count, a.Count)
 }
 
+// compareUpstream breaks ties by address so that the same upstreams are
+// retained on successive snapshots of an hour.
+func (a countPair) compareUpstream(b countPair) (res int) {
+	if res = a.compareCount(b); res != 0 {
+		return res
+	}
+
+	return cmp.Compare(a.Name, b.Name)
+}
+
 // convertMapToSlice returns the maxVal largest counters in descending order.
 func convertMapToSlice(m map[string]uint64, maxVal int) (s []countPair) {
 	return topCounts(m, maxVal, countPair.compareCount)
@@ -303,14 +317,24 @@ func (u *unit) serialize() (udb *unitDB) {
 		timeAvg = uint32(u.timeSum / u.nTotal)
 	}
 
+	// Keep the same upstreams for counts and durations.  Ranking each
+	// independently can pair a duration with a count from a different hour.
+	responses := topCounts(u.upstreamsResponses, maxUpstreams, countPair.compareUpstream)
+	times := make([]countPair, 0, len(responses))
+	for _, p := range responses {
+		if sum, ok := u.upstreamsTimeSum[p.Name]; ok && !u.missingTimes[p.Name] {
+			times = append(times, countPair{Name: p.Name, Count: sum})
+		}
+	}
+
 	return &unitDB{
 		NTotal:             u.nTotal,
 		NResult:            append([]uint64{}, u.nResult...),
 		Domains:            convertMapToSlice(u.domains, maxDomains),
 		BlockedDomains:     convertMapToSlice(u.blockedDomains, maxDomains),
 		Clients:            convertMapToSlice(u.clients, maxClients),
-		UpstreamsResponses: convertMapToSlice(u.upstreamsResponses, maxUpstreams),
-		UpstreamsTimeSum:   convertMapToSlice(u.upstreamsTimeSum, maxUpstreams),
+		UpstreamsResponses: responses,
+		UpstreamsTimeSum:   times,
 		TimeAvg:            timeAvg,
 	}
 }
@@ -353,6 +377,21 @@ func (u *unit) deserialize(udb *unitDB) {
 	u.clients = convertSliceToMap(udb.Clients)
 	u.upstreamsResponses = convertSliceToMap(udb.UpstreamsResponses)
 	u.upstreamsTimeSum = convertSliceToMap(udb.UpstreamsTimeSum)
+
+	// Older versions ranked counts and totals separately.  Do not attach
+	// an orphaned duration to the next response after a restart.
+	maps.DeleteFunc(u.upstreamsTimeSum, func(name string, _ uint64) (drop bool) {
+		return u.upstreamsResponses[name] == 0
+	})
+	u.missingTimes = nil
+	if len(u.upstreamsResponses) != len(u.upstreamsTimeSum) {
+		u.missingTimes = map[string]bool{}
+		for name := range u.upstreamsResponses {
+			_, ok := u.upstreamsTimeSum[name]
+			u.missingTimes[name] = !ok
+		}
+	}
+
 	u.timeSum = uint64(udb.TimeAvg) * udb.NTotal
 }
 
@@ -610,35 +649,101 @@ func topClientPairs(s *StatsCtx) (pg pairsGetter) {
 	}
 }
 
+// upstreamTotal stores cumulative statistics and the last hour's count.
+// Older databases can contain a response count without a corresponding
+// duration or vice versa, so only complete samples contribute to the mean.
+type upstreamTotal struct {
+	responses uint64
+	timed     uint64
+	sum       float64
+	hour      int
+	count     uint64
+}
+
+// upstreamTable indexes the cumulative counters by address.
+type upstreamTable struct {
+	index map[string]int
+	rows  []upstreamTotal
+}
+
+// get returns the counters for name, adding a row on the first observation.
+func (tab *upstreamTable) get(name string) (t *upstreamTotal) {
+	i, ok := tab.index[name]
+	if !ok {
+		i = len(tab.rows)
+		tab.rows = append(tab.rows, upstreamTotal{})
+		tab.index[name] = i
+	}
+
+	return &tab.rows[i]
+}
+
+// add records a single hour.  New buckets align both lists by name.
+func (tab *upstreamTable) add(hour int, u *unitDB) {
+	if slices.EqualFunc(u.UpstreamsResponses, u.UpstreamsTimeSum, func(a, b countPair) (same bool) {
+		return a.Name == b.Name
+	}) {
+		for i, p := range u.UpstreamsResponses {
+			t := tab.get(p.Name)
+			t.responses += p.Count
+			t.timed += p.Count
+			t.sum += float64(u.UpstreamsTimeSum[i].Count)
+		}
+
+		return
+	}
+
+	// Older buckets truncated each list independently.  Pair by name
+	// only if both samples belong to the same hour.
+	for _, p := range u.UpstreamsResponses {
+		t := tab.get(p.Name)
+		t.responses += p.Count
+		t.hour, t.count = hour, p.Count
+	}
+
+	for _, p := range u.UpstreamsTimeSum {
+		i, ok := tab.index[p.Name]
+		if ok && tab.rows[i].hour == hour {
+			t := &tab.rows[i]
+			t.timed += t.count
+			t.sum += float64(p.Count)
+		}
+	}
+}
+
 // topUpstreamsPairs returns sorted lists of number of total responses and the
 // average of processing time for each upstream.
 func topUpstreamsPairs(
 	units []*unitDB,
 ) (topUpstreamsResponses []topAddrs, topUpstreamsAvgTime []topAddrsFloat) {
-	upstreamsResponses := topAddrs{}
-	upstreamsTimeSum := topAddrsFloat{}
+	// Use the latest hour as an estimate for the number of upstreams.
+	n := 0
+	if len(units) > 0 {
+		n = len(units[len(units)-1].UpstreamsResponses)
+	}
 
-	for _, u := range units {
-		for _, cp := range u.UpstreamsResponses {
-			upstreamsResponses[cp.Name] += cp.Count
-		}
+	tab := &upstreamTable{
+		index: make(map[string]int, n),
+		rows:  make([]upstreamTotal, 0, n),
+	}
+	for i, unit := range units {
+		tab.add(i, unit)
+	}
 
-		for _, cp := range u.UpstreamsTimeSum {
-			upstreamsTimeSum[cp.Name] += float64(cp.Count)
+	upstreamsResponses := make(topAddrs, len(tab.index))
+	upstreamsAvgTime := make([]upstreamAverage, 0, len(tab.index))
+	for name, i := range tab.index {
+		t := &tab.rows[i]
+		upstreamsResponses[name] = t.responses
+		if t.timed != 0 && t.sum != 0 {
+			upstreamsAvgTime = append(upstreamsAvgTime, upstreamAverage{
+				name:    name,
+				seconds: microsecondsToSeconds(t.sum / float64(t.timed)),
+			})
 		}
 	}
 
-	upstreamsAvgTime := topAddrsFloat{}
-
-	for u, n := range upstreamsResponses {
-		total := upstreamsTimeSum[u]
-
-		if total != 0 {
-			upstreamsAvgTime[u] = microsecondsToSeconds(total / float64(n))
-		}
-	}
-
-	upstreamsPairs := convertMapToSlice(upstreamsResponses, maxUpstreams)
+	upstreamsPairs := topCounts(upstreamsResponses, maxUpstreams, countPair.compareUpstream)
 	topUpstreamsResponses = convertTopSlice(upstreamsPairs)
 
 	return topUpstreamsResponses, prepareTopUpstreamsAvgTime(upstreamsAvgTime)
@@ -654,26 +759,28 @@ func microsecondsToSeconds(n float64) (r float64) {
 	return n * micro
 }
 
-// prepareTopUpstreamsAvgTime returns sorted list of average processing times
-// of the DNS requests from each upstream.
-func prepareTopUpstreamsAvgTime(
-	upstreamsAvgTime topAddrsFloat,
-) (topUpstreamsAvgTime []topAddrsFloat) {
-	keys := slices.SortedStableFunc(maps.Keys(upstreamsAvgTime), func(a, b string) (res int) {
-		switch x, y := upstreamsAvgTime[a], upstreamsAvgTime[b]; {
-		case x > y:
-			return -1
-		case x < y:
-			return +1
-		default:
-			return 0
+// upstreamAverage holds the mean duration for one upstream.
+type upstreamAverage struct {
+	name    string
+	seconds float64
+}
+
+// prepareTopUpstreamsAvgTime returns up to maxUpstreams highest means,
+// ordered by descending duration and then ascending name.
+func prepareTopUpstreamsAvgTime(avgs []upstreamAverage) (top []topAddrsFloat) {
+	slices.SortFunc(avgs, func(a, b upstreamAverage) (res int) {
+		if res = cmp.Compare(b.seconds, a.seconds); res != 0 {
+			return res
 		}
+
+		return cmp.Compare(a.name, b.name)
 	})
 
-	topUpstreamsAvgTime = make([]topAddrsFloat, 0, len(upstreamsAvgTime))
-	for _, k := range keys {
-		topUpstreamsAvgTime = append(topUpstreamsAvgTime, topAddrsFloat{k: upstreamsAvgTime[k]})
+	avgs = avgs[:min(len(avgs), maxUpstreams)]
+	top = make([]topAddrsFloat, 0, len(avgs))
+	for _, avg := range avgs {
+		top = append(top, topAddrsFloat{avg.name: avg.seconds})
 	}
 
-	return topUpstreamsAvgTime
+	return top
 }
