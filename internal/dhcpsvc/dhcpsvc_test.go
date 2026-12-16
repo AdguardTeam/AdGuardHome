@@ -596,9 +596,8 @@ func newTestPacket(
 
 // runAndSend runs a DHCP server in a subtest and requires the run to succeed.
 // It sends the provided packets, reading and discarding responses for all but
-// the last of pkts, and ensures that each one is processed.  outCh either
-// contains the response for the last packet if one is sent.  pkts must be
-// non-empty.
+// the last of pkts, and ensures that each one is processed.  outCh contains the
+// response for the last packet if one is sent.  pkts must be non-empty.
 func runAndSend(
 	t *testing.T,
 	ifaceAddr netip.Addr,

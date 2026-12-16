@@ -166,13 +166,14 @@ func newTestNetworkDevice(
 	}
 }
 
-// newTestNetworkDeviceAndManager creates a network device manager for testing
-// and returns it.  It requires that device opened have [testIfaceName] name.
-// The device itself has a link type [layers.LinkTypeEthernet] and a hardware
-// address [testIfaceHWAddr].  Incoming packets are received from inCh and
-// outgoing packets are sent to outCh.  doneCh is closed when the device is
-// closed.  Close the inCh to signal the network device to stop reading, and
-// close the outCh to assert no more packets are written.
+// newTestNetworkDeviceManager creates a network device manager for testing and
+// returns it.  It requires that the only device opened have [testIfaceName]
+// name.  The device itself has the [layers.LinkTypeEthernet] link type and the
+// [testIfaceHWAddr] hardware address.  Incoming packets are received from inCh
+// and outgoing packets are sent to outCh.  doneCh is closed when the device is
+// closed.  Close the inCh to signal the network device to stop reading and
+// processing incoming packets.  doneCh will be closed eventually after inCh is
+// closed.
 func newTestNetworkDeviceManager(
 	tb testing.TB,
 	addr netip.Addr,

@@ -73,7 +73,8 @@ func (EmptyNetworkDeviceManager) Open(
 type NetworkDevice interface {
 	gopacket.PacketDataSource
 
-	// No methods of a device should be called after Close returns.
+	// No methods of a device should be called after Close returns, except
+	// ReadPacketData, which should return io.EOF after Close is called.
 	io.Closer
 
 	// Addresses returns all IP addresses assigned to the device.  It must

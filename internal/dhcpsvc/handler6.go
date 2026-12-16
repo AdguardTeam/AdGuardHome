@@ -16,6 +16,8 @@ import (
 // appropriate handler.  It's used to run in a separate goroutine as it blocks
 // until packets channel is closed.  iface and nd must not be nil.  nd must have
 // at least a single address returned by its Addresses method.
+//
+// TODO(e.burkov):  Consider merging with [DHCPServer.serveEther4].
 func (srv *DHCPServer) serveEther6(ctx context.Context, iface *dhcpInterfaceV6, nd NetworkDevice) {
 	l := iface.common.logger
 

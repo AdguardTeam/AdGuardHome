@@ -35,11 +35,11 @@ type DHCPServer struct {
 	// addrChecker is used to check the availability of IP addresses.
 	addrChecker AddressChecker
 
-	// devices are the network devices opened in [DHCPServer.Start], mapped to
-	// their names.  Those are closed in [DHCPServer.Shutdown].
+	// opened are context cancel functions for the network devices opened in
+	// [DHCPServer.Start].  Those are canceled in [DHCPServer.Shutdown].
 	//
 	// TODO(e.burkov):  Consider storing those within interfaces.
-	devices container.KeyValues[string, context.CancelFunc]
+	opened container.KeyValues[string, context.CancelFunc]
 
 	// localTLD is the top-level domain name to use for resolving DHCP clients'
 	// hostnames.
@@ -174,7 +174,7 @@ func (srv *DHCPServer) Start(ctx context.Context) (err error) {
 }
 
 // startDevice4 opens the network device for the given interface and starts
-// serving it in a separate goroutine.
+// serving it in a separate goroutine.  iface must not be nil.
 func (srv *DHCPServer) startDevice4(ctx context.Context, iface *dhcpInterfaceV4) (err error) {
 	netDevName := iface.common.name
 
@@ -189,7 +189,7 @@ func (srv *DHCPServer) startDevice4(ctx context.Context, iface *dhcpInterfaceV4)
 
 	ctx, cancel := context.WithCancel(context.WithoutCancel(ctx))
 
-	srv.devices = append(srv.devices, container.KeyValue[string, context.CancelFunc]{
+	srv.opened = append(srv.opened, container.KeyValue[string, context.CancelFunc]{
 		Key:   netDevName,
 		Value: cancel,
 	})
@@ -200,7 +200,7 @@ func (srv *DHCPServer) startDevice4(ctx context.Context, iface *dhcpInterfaceV4)
 }
 
 // startDevice6 opens the network device for the given interface and starts
-// serving it in a separate goroutine.
+// serving it in a separate goroutine.  iface must not be nil.
 func (srv *DHCPServer) startDevice6(ctx context.Context, iface *dhcpInterfaceV6) (err error) {
 	netDevName := iface.common.name
 
@@ -215,7 +215,7 @@ func (srv *DHCPServer) startDevice6(ctx context.Context, iface *dhcpInterfaceV6)
 
 	ctx, cancel := context.WithCancel(context.WithoutCancel(ctx))
 
-	srv.devices = append(srv.devices, container.KeyValue[string, context.CancelFunc]{
+	srv.opened = append(srv.opened, container.KeyValue[string, context.CancelFunc]{
 		Key:   netDevName,
 		Value: cancel,
 	})
@@ -236,7 +236,7 @@ func (srv *DHCPServer) Shutdown(ctx context.Context) (err error) {
 		close(closeCh)
 	}()
 
-	for _, dev := range srv.devices {
+	for _, dev := range srv.opened {
 		dev.Value()
 	}
 
