@@ -44,6 +44,67 @@ func newTestStatsCtx(tb testing.TB, c Config) (s *StatsCtx) {
 	return s
 }
 
+func TestStatsCtx_Close_stopsFlush(t *testing.T) {
+	var id atomic.Uint32
+	id.Store(100)
+	conf := Config{
+		Filename: filepath.Join(t.TempDir(), "stats.db"),
+		UnitID:   id.Load,
+		Enabled:  true,
+	}
+	s := newTestStatsCtx(t, conf)
+	s.Update(&Entry{
+		Client:         "192.0.2.1",
+		Domain:         "example.org",
+		ProcessingTime: time.Millisecond,
+		Result:         RNotFiltered,
+	})
+
+	require.NoError(t, s.Close())
+	require.NoError(t, s.Close())
+	require.Error(t, s.clear())
+
+	// Simulate the periodic worker waking up after the unit changes.
+	id.Add(1)
+	cont, sleepFor := s.flush()
+	assert.False(t, cont, "flush would continue with delay %s", sleepFor)
+
+	// The last unit must still be persisted by Close.
+	reopened := newTestStatsCtx(t, conf)
+	testutil.CleanupAndRequireSuccess(t, reopened.Close)
+
+	units, _ := reopened.loadUnits(2)
+	require.Len(t, units, 2)
+	assert.Equal(t, uint64(1), units[0].NTotal)
+}
+
+func TestStatsCtx_clear_reopenError(t *testing.T) {
+	var id atomic.Uint32
+	id.Store(100)
+	s := newTestStatsCtx(t, Config{
+		UnitID:  id.Load,
+		Enabled: true,
+	})
+	testutil.CleanupAndRequireSuccess(t, s.Close)
+
+	filename := s.filename
+	s.filename = filepath.Join(t.TempDir(), "missing", "stats.db")
+	require.Error(t, s.clear())
+
+	id.Add(1)
+	cont, sleepFor := s.flush()
+	assert.True(t, cont)
+	assert.Positive(t, sleepFor)
+
+	// A failed reopen must not prevent a later reset from recovering.
+	s.filename = filename
+	require.NoError(t, s.clear())
+	units, curID := s.loadUnits(1)
+	require.Len(t, units, 1)
+	assert.Equal(t, id.Load(), curID)
+	assert.Zero(t, units[0].NTotal)
+}
+
 func TestStats_races(t *testing.T) {
 	var currentRound atomic.Uint32
 	s := newTestStatsCtx(t, Config{

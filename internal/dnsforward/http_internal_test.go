@@ -317,6 +317,80 @@ func TestDNSForwardHTTP_handleSetConfig(t *testing.T) {
 	}
 }
 
+func TestServer_HandleSetConfig_cacheTTL(t *testing.T) {
+	t.Parallel()
+
+	testCases := []struct {
+		name     string
+		body     string
+		wantCode int
+		wantMin  uint32
+		wantMax  uint32
+	}{{
+		name:     "min_above_current_max",
+		body:     `{"cache_ttl_min":120}`,
+		wantCode: http.StatusBadRequest,
+		wantMin:  30,
+		wantMax:  60,
+	}, {
+		name:     "max_below_current_min",
+		body:     `{"cache_ttl_max":15}`,
+		wantCode: http.StatusBadRequest,
+		wantMin:  30,
+		wantMax:  60,
+	}, {
+		name:     "equal_bounds",
+		body:     `{"cache_ttl_min":60}`,
+		wantCode: http.StatusOK,
+		wantMin:  60,
+		wantMax:  60,
+	}, {
+		name:     "clear_max",
+		body:     `{"cache_ttl_max":0}`,
+		wantCode: http.StatusOK,
+		wantMin:  30,
+		wantMax:  0,
+	}, {
+		name:     "clear_min",
+		body:     `{"cache_ttl_min":0}`,
+		wantCode: http.StatusOK,
+		wantMin:  0,
+		wantMax:  60,
+	}}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			conf := ServerConfig{
+				CacheMinTTL:      30,
+				CacheMaxTTL:      60,
+				EDNSClientSubnet: &EDNSClientSubnet{},
+				UDPListenAddrs:   []*net.UDPAddr{},
+				TCPListenAddrs:   []*net.TCPAddr{},
+				TLSConf:          &TLSConfig{},
+				UpstreamDNS:      []string{"192.0.2.1:53"},
+				UpstreamMode:     proxy.UpstreamModeLoadBalance,
+				ClientsContainer: EmptyClientsContainer{},
+				ConfModifier:     agh.EmptyConfigModifier{},
+				ServePlainDNS:    true,
+			}
+			filterConf := &filtering.Config{BlockingMode: filtering.BlockingModeDefault}
+			s := createTestServer(t, filterConf, conf, testTLSManager)
+			s.sysResolvers = &emptySysResolvers{}
+			startDeferStop(t, s)
+
+			w := httptest.NewRecorder()
+			r := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(tc.body))
+			s.handleSetConfig(w, r)
+
+			assert.Equalf(t, tc.wantCode, w.Code, "response: %s", w.Body.String())
+			assert.Equal(t, tc.wantMin, s.conf.CacheMinTTL)
+			assert.Equal(t, tc.wantMax, s.conf.CacheMaxTTL)
+		})
+	}
+}
+
 func TestServer_HandleSetConfig_upstreamFile(t *testing.T) {
 	t.Parallel()
 

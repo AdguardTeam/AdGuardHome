@@ -82,6 +82,46 @@ func (c *testARPDB) Neighbors() (ns []*arp.Neighbor) {
 	return c.onNeighbors()
 }
 
+func TestStorage_ReloadARP_concurrentFind(t *testing.T) {
+	ctx := t.Context()
+	db := &testARPDB{
+		onRefresh:   func(_ context.Context) (err error) { return nil },
+		onNeighbors: func() (ns []*arp.Neighbor) { return nil },
+	}
+	storage, err := client.NewStorage(ctx, &client.StorageConfig{
+		BaseLogger:             testLogger,
+		Logger:                 testLogger,
+		ARPDB:                  db,
+		DHCP:                   client.EmptyDHCP{},
+		ARPClientsUpdatePeriod: time.Minute,
+	})
+	require.NoError(t, err)
+
+	started, release := make(chan struct{}), make(chan struct{})
+	db.onRefresh = func(_ context.Context) (err error) {
+		close(started)
+		<-release
+
+		return nil
+	}
+
+	var wg sync.WaitGroup
+	defer wg.Wait()
+	defer close(release)
+
+	wg.Go(func() { storage.ReloadARP(ctx) })
+	_, _ = testutil.RequireReceive(t, started, testTimeout)
+
+	found := make(chan bool, 1)
+	wg.Go(func() {
+		_, ok := storage.Find(&client.FindParams{ClientID: "example"})
+		found <- ok
+	})
+
+	ok, _ := testutil.RequireReceive(t, found, testTimeout)
+	assert.False(t, ok)
+}
+
 // testDHCP is a mock implementation of the [client.DHCP].
 type testDHCP struct {
 	OnLeases func() (leases []*dhcpsvc.Lease)
