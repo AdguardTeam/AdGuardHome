@@ -46,6 +46,32 @@ func (l *queryLog) client(clientID, ip string, cache clientCache) (c *Client, er
 	return c, nil
 }
 
+// enrichAndMatch applies the same client exclusions and search criteria to
+// memory and file records.  The caller must pass a private copy of e.
+func (l *queryLog) enrichAndMatch(
+	ctx context.Context,
+	e *logEntry,
+	params *searchParams,
+	cache clientCache,
+) (ok bool) {
+	var err error
+	e.client, err = l.client(e.ClientID, e.IP.String(), cache)
+	if err != nil {
+		l.logger.ErrorContext(
+			ctx,
+			"enriching query log record",
+			"at", e.Time,
+			"client_ip", e.IP,
+			"client_id", e.ClientID,
+			slogutil.KeyError, err,
+		)
+
+		// Go on and try to match anyway.
+	}
+
+	return (e.client == nil || !e.client.IgnoreQueryLog) && params.matchCriteria(e)
+}
+
 // searchMemory looks up log records which are currently in the in-memory
 // buffer.  It optionally uses the client cache, if provided.  It also returns
 // the total amount of records in the buffer at the moment of searching.
@@ -64,31 +90,21 @@ func (l *queryLog) searchMemory(
 	l.bufferLock.Lock()
 	defer l.bufferLock.Unlock()
 
+	totalLimit := params.offset + params.limit
 	l.buffer.ReverseRange(func(entry *logEntry) (cont bool) {
+		if !params.matchTime(entry.Time) || l.isIgnored(entry.QHost) {
+			return true
+		}
+
 		// A shallow clone is enough, since the only thing that this loop
 		// modifies is the client field.
 		e := entry.shallowClone()
 
-		var err error
-		e.client, err = l.client(e.ClientID, e.IP.String(), cache)
-		if err != nil {
-			l.logger.ErrorContext(
-				ctx,
-				"enriching memory record",
-				"at", e.Time,
-				"client_ip", e.IP,
-				"client_id", e.ClientID,
-				slogutil.KeyError, err,
-			)
-
-			// Go on and try to match anyway.
-		}
-
-		if params.match(e) {
+		if l.enrichAndMatch(ctx, e, params, cache) {
 			entries = append(entries, e)
 		}
 
-		return true
+		return len(entries) < totalLimit
 	})
 
 	return entries, int(l.buffer.Len())
@@ -109,21 +125,19 @@ func (l *queryLog) search(
 
 	cache := clientCache{}
 
-	memoryEntries, bufLen := l.searchMemory(ctx, params, cache)
-	l.logger.DebugContext(ctx, "got entries from memory", "count", len(memoryEntries))
+	entries, total := l.searchMemory(ctx, params, cache)
+	l.logger.DebugContext(ctx, "got entries from memory", "count", len(entries))
 
-	fileEntries, oldest, total := l.searchFiles(ctx, params, cache)
-	l.logger.DebugContext(ctx, "got entries from files", "count", len(fileEntries))
+	// Memory records precede disk records in the result.  Read only as
+	// many matches as are still needed to fill this page.
+	if remaining := params.offset + params.limit - len(entries); remaining > 0 {
+		var fileEntries []*logEntry
+		var scanned int
+		fileEntries, oldest, scanned = l.searchFiles(ctx, params, cache, remaining)
+		l.logger.DebugContext(ctx, "got entries from files", "count", len(fileEntries))
 
-	total += bufLen
-
-	totalLimit := params.offset + params.limit
-
-	// now let's get a unified collection
-	entries = append(memoryEntries, fileEntries...)
-	if len(entries) > totalLimit {
-		// remove extra records
-		entries = entries[:totalLimit]
+		total += scanned
+		entries = append(entries, fileEntries...)
 	}
 
 	entries, oldest = l.finalizeSearchResults(entries, params, oldest)
@@ -169,23 +183,6 @@ func (l *queryLog) finalizeSearchResults(
 	}
 
 	return entries, oldest
-}
-
-// seekRecord changes the current position to the next record older than the
-// provided parameter.
-func (r *qLogReader) seekRecord(ctx context.Context, olderThan time.Time) (err error) {
-	if olderThan.IsZero() {
-		return r.SeekStart()
-	}
-
-	err = r.seekTS(ctx, olderThan.UnixNano())
-	if err == nil {
-		// Read to the next record, because we only need the one that goes
-		// after it.
-		_, err = r.ReadNext()
-	}
-
-	return err
 }
 
 // setQLogReader creates a reader with the specified files and sets the
@@ -252,7 +249,7 @@ func (l *queryLog) readEntries(
 	return entries, oldestNano, total
 }
 
-// searchFiles looks up log records from all log files.  It optionally uses the
+// searchFiles looks up at most limit matches in the log files.  It uses the
 // client cache, if provided.  searchFiles does not scan more than
 // maxFileScanEntries so callers may need to call it several times to get all
 // the results.  oldest and total are the time of the oldest processed entry
@@ -262,6 +259,7 @@ func (l *queryLog) searchFiles(
 	ctx context.Context,
 	params *searchParams,
 	cache clientCache,
+	limit int,
 ) (entries []*logEntry, oldest time.Time, total int) {
 	r, err := l.setQLogReader(ctx, params.olderThan)
 	if err != nil {
@@ -278,8 +276,7 @@ func (l *queryLog) searchFiles(
 		}
 	}()
 
-	totalLimit := params.offset + params.limit
-	entries, oldestNano, total := l.readEntries(ctx, r, params, cache, totalLimit)
+	entries, oldestNano, total := l.readEntries(ctx, r, params, cache, limit)
 	if oldestNano != 0 {
 		oldest = time.Unix(0, oldestNano)
 	}
@@ -346,30 +343,12 @@ func (l *queryLog) readNextEntry(
 	e = &logEntry{}
 	l.decodeLogEntry(ctx, e, line)
 
-	if l.isIgnored(e.QHost) {
-		return nil, ts, nil
-	}
-
-	e.client, err = l.client(e.ClientID, e.IP.String(), cache)
-	if err != nil {
-		l.logger.ErrorContext(
-			ctx,
-			"enriching file record",
-			"at", e.Time,
-			"client_ip", e.IP,
-			"client_id", e.ClientID,
-			slogutil.KeyError, err,
-		)
-
-		// Go on and try to match anyway.
-	}
-
-	if e.client != nil && e.client.IgnoreQueryLog {
-		return nil, ts, nil
-	}
-
 	ts = e.Time.UnixNano()
-	if !params.match(e) {
+	if !params.matchTime(e.Time) || l.isIgnored(e.QHost) {
+		return nil, ts, nil
+	}
+
+	if !l.enrichAndMatch(ctx, e, params, cache) {
 		return nil, ts, nil
 	}
 

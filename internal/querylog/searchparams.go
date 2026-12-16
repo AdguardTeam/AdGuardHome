@@ -76,14 +76,14 @@ func (s *searchParams) quickMatch(
 	return true
 }
 
-// match checks if the logEntry matches the searchParams.  entry must not be
-// nil.
-func (s *searchParams) match(entry *logEntry) bool {
-	if !s.olderThan.IsZero() && !entry.Time.Before(s.olderThan) {
-		// Ignore entries newer than what was requested
-		return false
-	}
+// matchTime reports whether t falls before the exclusive pagination cursor.
+func (s *searchParams) matchTime(t time.Time) (ok bool) {
+	return s.olderThan.IsZero() || t.Before(s.olderThan)
+}
 
+// matchCriteria checks the criteria after checking the pagination cursor.
+// entry must not be nil.
+func (s *searchParams) matchCriteria(entry *logEntry) (ok bool) {
 	for _, c := range s.searchCriteria {
 		if !c.match(entry) {
 			return false

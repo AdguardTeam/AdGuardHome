@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"os"
 	"slices"
+	"time"
 
 	"github.com/AdguardTeam/golibs/errors"
 	"github.com/AdguardTeam/golibs/logutil/slogutil"
@@ -61,24 +62,30 @@ func newQLogReader(ctx context.Context, logger *slog.Logger, files []string) (*q
 	}, nil
 }
 
-// seekTS performs binary search of a query log record with the specified
-// timestamp.  If the record is found, it sets qLogReader's position to point
-// to that line, so that the next ReadNext call returned this line.
-func (r *qLogReader) seekTS(ctx context.Context, timestamp int64) (err error) {
-	for i, q := range slices.Backward(r.qFiles) {
+// seekRecord positions the reader at the first record older than olderThan.
+// A zero timestamp starts at the newest record.
+func (r *qLogReader) seekRecord(ctx context.Context, olderThan time.Time) (err error) {
+	if olderThan.IsZero() {
+		return r.SeekStart()
+	}
 
+	timestamp := olderThan.UnixNano()
+	for i, q := range slices.Backward(r.qFiles) {
 		_, _, err = q.seekTS(ctx, r.logger, timestamp)
 		if err != nil {
-			if errors.Is(err, errTSTooEarly) {
-				// Look at the next file, since we've reached the end of this
-				// one.  If there is no next file, it's not found.
+			if errors.Is(err, errTSTooEarly) || errors.Is(err, io.EOF) {
+				// The file is newer than the cursor or still empty
+				// after rotation.  Continue with the older file.
 				err = errTSNotFound
 
 				continue
 			} else if errors.Is(err, errTSTooLate) {
-				// Just seek to the start then.  timestamp is probably between
-				// the end of the previous one and the start of this one.
-				return r.SeekStart()
+				// The cursor is in memory or between files.  The newest
+				// record in this file is already older than the cursor.
+				r.currentFile = i
+				_, err = q.SeekStart()
+
+				return err
 			} else if errors.Is(err, errTSNotFound) {
 				return err
 			} else {
@@ -86,12 +93,11 @@ func (r *qLogReader) seekTS(ctx context.Context, timestamp int64) (err error) {
 			}
 		}
 
-		// The search is finished, and the searched element has been found.
-		// Update currentFile only, position is already set properly in
-		// qLogFile.
+		// Skip only an exact match, since the cursor is exclusive.
 		r.currentFile = i
+		_, err = q.ReadNext()
 
-		return nil
+		return err
 	}
 
 	if err != nil {
