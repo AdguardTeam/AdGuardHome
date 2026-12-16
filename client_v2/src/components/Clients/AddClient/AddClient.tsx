@@ -101,6 +101,11 @@ export const AddClient = () => {
         });
     };
 
+    const handleIgnoreFieldToggle =
+        (field: 'ignore_querylog' | 'ignore_statistics') => (e: Event) => {
+            updateClientFormField({ field, value: (e.target as HTMLInputElement).checked });
+        };
+
     const handleUpstreamsBlur = () => {
         const err = validateUpstreams(clientFormState.upstreams);
         if (err) {
@@ -246,6 +251,24 @@ export const AddClient = () => {
                         linkProps={routeProps()}
                         title={intl.getMessage('blocked_services')}
                         description={intl.getMessage('blocked_services_desc')}
+                    />
+
+                    <h2 class={cn(theme.layout.subtitle, theme.title.h5, theme.title.h4_tablet)}>
+                        {intl.getMessage('clients_logs_and_statistics')}
+                    </h2>
+
+                    <SwitchGroup
+                        id="ignore-querylog"
+                        title={intl.getMessage('clients_dont_log')}
+                        checked={clientFormState.ignore_querylog}
+                        onChange={handleIgnoreFieldToggle('ignore_querylog')}
+                    />
+
+                    <SwitchGroup
+                        id="ignore-statistics"
+                        title={intl.getMessage('clients_dont_collect_stats')}
+                        checked={clientFormState.ignore_statistics}
+                        onChange={handleIgnoreFieldToggle('ignore_statistics')}
                     />
 
                     <h2 class={cn(theme.layout.subtitle, theme.title.h5, theme.title.h4_tablet)}>

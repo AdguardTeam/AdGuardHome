@@ -3,6 +3,7 @@ import cn from 'clsx';
 
 import intl from 'panel/common/intl';
 import { LOCAL_STORAGE_KEYS, LocalStorageHelper } from 'panel/helpers/localStorageHelper';
+import { sortIpOrString } from 'panel/helpers/helpers';
 import { Table, type TableColumn } from 'panel/common/ui/Table';
 import { Icon } from 'panel/common/ui/Icon';
 import { SortSelect } from 'panel/common/ui/SortSelect';
@@ -73,8 +74,10 @@ export const RewritesTable = (props: Props) => {
             accessor: 'domain',
             sortable: true,
             render: (value: string, row: Rewrite) => {
-                const { domain, enabled } = row;
-                const id = `rewrite_${domain}`;
+                const { domain, answer, enabled } = row;
+                // Rewrites may share a domain when their answers differ, and a
+                // label's `for` resolves to the first matching element.
+                const id = `rewrite_${domain}_${answer}`;
 
                 return (
                     <div class={theme.table.cell}>
@@ -82,7 +85,6 @@ export const RewritesTable = (props: Props) => {
                             <span class={theme.common.twoRowsOverflow}>{value}</span>
                             <Switch
                                 id={id}
-                                data-testid={`rewrite-toggle-${domain}`}
                                 checked={enabled}
                                 onChange={() => props.toggleRewrite(row)}
                                 disabled={props.processingUpdate || !props.rewritesEnabled}
@@ -100,6 +102,7 @@ export const RewritesTable = (props: Props) => {
             },
             accessor: 'answer',
             sortable: true,
+            sortFn: sortIpOrString,
             render: (value: string) => (
                 <div class={theme.table.cell}>
                     <div class={theme.table.cellValueText}>
@@ -134,7 +137,7 @@ export const RewritesTable = (props: Props) => {
                                     class={theme.table.action}
                                     title={intl.getMessage('edit_table_action')}
                                     aria-label={intl.getMessage('edit_table_action')}
-                                    data-testid={`edit-rewrite-${row.domain}`}
+                                    data-testid={`edit-rewrite-${row.domain}-${row.answer}`}
                                     data-table-action
                                 >
                                     <Icon icon="edit" color="gray" />
@@ -150,7 +153,7 @@ export const RewritesTable = (props: Props) => {
                                     class={cn(theme.table.action, theme.table.action_danger)}
                                     title={intl.getMessage('delete_table_action')}
                                     aria-label={intl.getMessage('delete_table_action')}
-                                    data-testid={`delete-rewrite-${row.domain}`}
+                                    data-testid={`delete-rewrite-${row.domain}-${row.answer}`}
                                     data-table-action
                                 >
                                     <Icon icon="delete" color="red" />

@@ -20,17 +20,67 @@ The information about older versions may be migrated into a separate document in
 <!--
 ## [v1.1.0] – TBA
 
-## [v1.0.3] - 2026-12-10 (APPROX.)
+## [v1.0.4] - 2026-12-24 (APPROX.)
 
-See also the [v1.0.3 GitHub milestone][ms-v1.0.3].
+See also the [v1.0.4 GitHub milestone][ms-v1.0.4].
 
-[ms-v1.0.3]: https://github.com/AdguardTeam/AdGuardHome/milestone/119?closed=1
+[ms-v1.0.4]: https://github.com/AdguardTeam/AdGuardHome/milestone/120?closed=1
 
 NOTE: Add new changes BELOW THIS COMMENT.
 -->
 <!--
 NOTE: Add new changes ABOVE THIS COMMENT.
 -->
+
+## [v1.0.3] - 2026-12-17
+
+See also the [v1.0.3 GitHub milestone][ms-v1.0.3].
+
+### Security
+
+- Go version has been updated to mitigate the possibility of exploiting the Go vulnerabilities fixed in [1.27.5][go-1.27.5].
+
+### Added
+
+- Support for ML-DSA certificates ([#8838]).
+
+### Changed
+
+- The `port_dnscrypt` and `dnscrypt_config_file` properties of the TLS configuration HTTP API are now documented as read-only, as they can only be set through the configuration file.
+
+### Fixed
+
+- The contents of the DNS upstream file leaking to the web UI and logs.
+
+  <!-- TODO(e.burkov): !! Reference the reports and reporters. -->
+
+- ClientIDs in the Allowed clients and Disallowed clients lists being compared case-sensitively, causing clients to be blocked or allowed incorrectly when the letter case differed ([#8817]).
+
+- The form fields in the new web interface no longer offer browser spellcheck, and the login form now shows required-field errors in the active interface language.
+
+- Requests blocked by a CNAME or IP address in the upstream answer being shown with the *Rewritten* status and missing from the *Blocked* status filter in the new web interface ([#8806]).
+
+- DHCP static lease hostnames with multiple labels or uppercase letters being rejected by the new web interface, and a case-only hostname change being reported as a duplicate ([#8786]).
+
+- The per-row switch in *DNS rewrites* toggling the first row when two rewrites share a domain ([#8791]).
+
+- IP addresses in the DHCP lease tables, the DNS rewrites result column, and the runtime clients list being sorted as strings instead of numerically in the new web interface ([#8668]).
+
+- The *query log* and *statistics* exclusion switches being unreachable in a client's settings while *Use global settings* was enabled ([#8774]).
+
+- DHCP configuration validation failing instead of logging a warning for an invalid IPv6 range start.
+
+- DHCPv6 configuration accepting IPv4-mapped IPv6 addresses in `range_start`.
+
+[#8668]:     https://github.com/AdguardTeam/AdGuardHome/issues/8668
+[#8774]:     https://github.com/AdguardTeam/AdGuardHome/issues/8774
+[#8786]:     https://github.com/AdguardTeam/AdGuardHome/issues/8786
+[#8791]:     https://github.com/AdguardTeam/AdGuardHome/issues/8791
+[#8806]:     https://github.com/AdguardTeam/AdGuardHome/issues/8806
+[#8817]:     https://github.com/AdguardTeam/AdGuardHome/issues/8817
+[#8838]:     https://github.com/AdguardTeam/AdGuardHome/issues/8838
+[go-1.27.5]: https://groups.google.com/g/golang-announce/c/m-SiZ8ZdQyI
+[ms-v1.0.3]: https://github.com/AdguardTeam/AdGuardHome/milestone/119?closed=1
 
 ## [v1.0.2] - 2026-12-07
 
@@ -3995,11 +4045,12 @@ See also the [v0.104.2 GitHub milestone][ms-v0.104.2].
 [ms-v0.104.2]: https://github.com/AdguardTeam/AdGuardHome/milestone/28?closed=1
 
 <!--
-[Unreleased]: https://github.com/AdguardTeam/AdGuardHome/compare/v1.0.3...HEAD
-[v1.0.3]:     https://github.com/AdguardTeam/AdGuardHome/compare/v1.0.2...v1.0.3
+[Unreleased]: https://github.com/AdguardTeam/AdGuardHome/compare/v1.0.4...HEAD
+[v1.0.4]:     https://github.com/AdguardTeam/AdGuardHome/compare/v1.0.3...v1.0.4
 -->
 
-[Unreleased]: https://github.com/AdguardTeam/AdGuardHome/compare/v1.0.2...HEAD
+[Unreleased]: https://github.com/AdguardTeam/AdGuardHome/compare/v1.0.3...HEAD
+[v1.0.3]:     https://github.com/AdguardTeam/AdGuardHome/compare/v1.0.2...v1.0.3
 [v1.0.2]:     https://github.com/AdguardTeam/AdGuardHome/compare/v1.0.1...v1.0.2
 [v1.0.1]:     https://github.com/AdguardTeam/AdGuardHome/compare/v1.0.0...v1.0.1
 [v1.0.0]:     https://github.com/AdguardTeam/AdGuardHome/compare/v0.107.80...v1.0.0

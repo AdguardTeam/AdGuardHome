@@ -294,7 +294,7 @@
   "dns_rate_limit_allowlist_label": "IP 位址，每行一個",
   "dns_rate_limit_allowlist_placeholder": "IP 位址",
   "dns_rate_limit_allowlist_title": "速率限制允許清單",
-  "dns_rate_limit_desc": "設定每個用戶端每秒允許的請求數",
+  "dns_rate_limit_desc": "設定每個用戶端每秒允許的未加密 DNS over UDP 請求數。",
   "dns_rate_limit_desc_2": "值為 0 表示無限制",
   "dns_rate_limit_no_limit": "無限制",
   "dns_rate_limit_placeholder": "輸入速率限制",

@@ -1003,15 +1003,24 @@ const isIpOrCidr = (value: string): boolean => {
 /**
  * Compare function for values that are either IP addresses/CIDR ranges or
  * arbitrary strings, such as client names or identifiers.  IP-like values are
- * compared numerically; any other pair falls back to a case-insensitive
- * string comparison.
+ * compared numerically and come before strings; strings are compared
+ * case-insensitively.
  * @param a
  * @param b
  * @returns {number} -1 | 0 | 1
  */
 export const sortIpOrString = (a: string, b: string): number => {
-    if (isIpOrCidr(a) && isIpOrCidr(b)) {
+    const aIsIp = isIpOrCidr(a);
+    const bIsIp = isIpOrCidr(b);
+
+    if (aIsIp && bIsIp) {
         return sortIp(a, b);
+    }
+
+    // Pairing numeric and lexical comparisons is not transitive, so ip
+    // addresses are grouped before names.
+    if (aIsIp !== bIsIp) {
+        return aIsIp ? -1 : 1;
     }
 
     return a.toLowerCase().localeCompare(b.toLowerCase());

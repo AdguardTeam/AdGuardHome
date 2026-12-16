@@ -17,12 +17,12 @@ import {
     getQueryReasonLabel,
     getQueryReasonKey,
     getQueryStatusLabel,
-    getQueryStatusKey,
     getStatusClassName,
     getProtocolName,
     formatLogTimeDetailed,
     formatLogDate,
 } from '../../helpers';
+import { getQueryStatusKey } from 'panel/helpers/queryLog';
 import type { NormalizedQueryLogItem } from 'panel/helpers/helpers';
 import { Service } from '../../types';
 import type { RewriteEntry } from 'panel/api/model/rewriteEntry';
@@ -71,8 +71,7 @@ export const DetailModal = (props: Props) => {
     const [scrollAreaRef, setScrollAreaRef] = createSignal<HTMLDivElement>();
     const { canScrollUp, canScrollDown } = useScrollEdges(scrollAreaRef);
 
-    const statusKey = () =>
-        getQueryStatusKey(props.entry.reason, props.entry.originalResponse ?? []);
+    const statusKey = () => getQueryStatusKey(props.entry.reason);
     const reasonKey = () => getQueryReasonKey(props.entry.reason, props.entry.rules ?? []);
     const reasonDetails = () =>
         getQueryReasonDetails({

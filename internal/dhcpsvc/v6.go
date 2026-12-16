@@ -118,6 +118,7 @@ func (c *IPv6Config) Validate() (err error) {
 func (c *IPv6Config) validateRange(orig []error) (errs []error) {
 	errs = orig
 
+	// TODO(e.burkov): Validate using [aghnet.IsIPv6].
 	startOK := c.RangeStart.Is6()
 	if !startOK {
 		errs = append(errs, fmt.Errorf("range start: %s: must be a valid ipv6", c.RangeStart))
@@ -182,10 +183,6 @@ type dhcpInterfaceV6 struct {
 	// server.
 	common *netInterface
 
-	// subnetPrefix is the network prefix of the interface's IPv6 subnet.  It is
-	// used for on-link address determination.
-	subnetPrefix netip.Prefix
-
 	// implicitOpts are the DHCPv6 options listed in RFC 8415 (and others) and
 	// initialized with default values.  It must not have intersections with
 	// explicitOpts.
@@ -238,6 +235,7 @@ func (srv *DHCPServer) newDHCPInterfaceV6(
 		common: &netInterface{
 			logger:         l,
 			addressChecker: srv.addrChecker,
+			subnet:         conf.SubnetPrefix,
 			leases:         map[macKey]*Lease{},
 			indexMu:        srv.leasesMu,
 			index:          srv.leases,
@@ -247,7 +245,6 @@ func (srv *DHCPServer) newDHCPInterfaceV6(
 			leaseTTL:       conf.LeaseDuration,
 			clock:          conf.Clock,
 		},
-		subnetPrefix: conf.SubnetPrefix,
 		// Recommended values for T1 and T2 are 0.5 and 0.8 times the shortest
 		// preferred lifetime of the addresses in the IA that the server is
 		// willing to extend, respectively.
@@ -270,9 +267,26 @@ type dhcpInterfacesV6 []*dhcpInterfaceV6
 
 // find returns the first network interface within ifaces whose address space
 // contains ip.  It returns false if there is no such interface.
+//
+// TODO(e.burkov):  Consider DRYing with generics.
 func (ifaces dhcpInterfacesV6) find(ip netip.Addr) (iface6 *netInterface, ok bool) {
 	i := slices.IndexFunc(ifaces, func(iface *dhcpInterfaceV6) (contains bool) {
 		return iface.common.addrSpace.contains(ip)
+	})
+	if i < 0 {
+		return nil, false
+	}
+
+	return ifaces[i].common, true
+}
+
+// findBySubnet returns the first network interface within ifaces whose subnet
+// prefix contains ip.  It returns false if there is no such interface.
+//
+// TODO(e.burkov):  Consider DRYing with generics.
+func (ifaces dhcpInterfacesV6) findBySubnet(ip netip.Addr) (iface6 *netInterface, ok bool) {
+	i := slices.IndexFunc(ifaces, func(iface *dhcpInterfaceV6) (contains bool) {
+		return iface.common.subnet.Contains(ip)
 	})
 	if i < 0 {
 		return nil, false
@@ -595,7 +609,7 @@ func (iface *dhcpInterfaceV6) confirmAddrsOnLink(
 
 		for _, addr := range iana.Nested {
 			hasAddrs = true
-			if !iface.subnetPrefix.Contains(addr.Addr) {
+			if !iface.common.subnet.Contains(addr.Addr) {
 				return false, true
 			}
 		}

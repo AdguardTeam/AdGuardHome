@@ -92,4 +92,30 @@ describe('DynamicLeasesTable', () => {
         fireEvent.click(getByTestId('dynamic-lease-make-static-button'));
         expect(onMakeStatic).toHaveBeenCalledWith(LEASES[0]);
     });
+
+    it('sorts IP addresses numerically', () => {
+        const leases = ['10.0.0.2', '9.0.0.1', '10.0.0.10', '10.0.0.1'].map((ip, index) => ({
+            mac: `AA:BB:CC:DD:EE:0${index}`,
+            ip,
+            hostname: `host${index}`,
+        }));
+
+        render(() => (
+            <DynamicLeasesTable
+                leases={leases}
+                processingUpdating={false}
+                processingDeleting={false}
+                onEdit={() => {}}
+                onDelete={() => {}}
+                onMakeStatic={() => {}}
+                onRefresh={() => {}}
+            />
+        ));
+
+        fireEvent.click(screen.getByTestId('table-header-ip'));
+
+        expect(
+            screen.getAllByText(/^\d+\.\d+\.\d+\.\d+$/).map((cell) => cell.textContent),
+        ).toEqual(['9.0.0.1', '10.0.0.1', '10.0.0.2', '10.0.0.10']);
+    });
 });

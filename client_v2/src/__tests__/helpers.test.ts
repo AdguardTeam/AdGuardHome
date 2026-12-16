@@ -415,6 +415,18 @@ describe('sortIpOrString', () => {
             warn.mockRestore();
         }
     });
+
+    test('places ip addresses before names so the order stays total', () => {
+        // Pairwise fallback is not transitive: 9.0.0.1 < 10.0.0.2 numerically,
+        // yet both precede `1abc.example` only if ips are grouped first.
+        expect(sortIpOrString('9.0.0.1', '1abc.example')).toBe(-1);
+        expect(sortIpOrString('1abc.example', '10.0.0.2')).toBe(1);
+
+        const arr = ['10.0.0.2', '1abc.example', '9.0.0.1'];
+        const sortedArr = ['9.0.0.1', '10.0.0.2', '1abc.example'];
+
+        expect(arr.sort(sortIpOrString)).toStrictEqual(sortedArr);
+    });
 });
 
 describe('findAddressType', () => {

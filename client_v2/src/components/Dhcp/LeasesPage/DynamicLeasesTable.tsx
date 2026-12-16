@@ -6,6 +6,7 @@ import theme from 'panel/lib/theme';
 import { Table, type TableColumn } from 'panel/common/ui/Table';
 import { Icon } from 'panel/common/ui/Icon';
 import { Dropdown } from 'panel/common/ui/Dropdown';
+import { sortIp } from 'panel/helpers/helpers';
 
 import s from './LeasesTable.module.pcss';
 
@@ -77,6 +78,7 @@ export const DynamicLeasesTable = (props: Props) => {
             },
             accessor: 'ip',
             sortable: true,
+            sortFn: sortIp,
             render: (value: string) => (
                 <div class={theme.table.cell}>
                     <span class={theme.table.cellLabel}>

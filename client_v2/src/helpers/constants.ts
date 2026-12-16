@@ -38,7 +38,12 @@ export const R_WIN_ABSOLUTE_PATH =
 // entry would never match an access list.
 export const R_CLIENT_ID = /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/;
 
-export const R_HOSTNAME = /^[a-z0-9-]+$/;
+// A single ASCII hostname label, the shape the backend's
+// netutil.ValidateHostnameLabel enforces: 1–63 alphanumerics and hyphens,
+// alphanumeric first and last.  Unlike R_CLIENT_ID, this is not a client
+// identifier, so a caller that mirrors a lowercasing rule does the lowercasing
+// itself.
+export const R_HOSTNAME_LABEL = /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/;
 
 export const MIN_PASSWORD_LENGTH = 8;
 export const MAX_PASSWORD_LENGTH = 72;
@@ -64,7 +69,7 @@ export const STATS_NAMES = {
 export const REPOSITORY = {
     URL: 'https://github.com/AdguardTeam/AdGuardHome',
     TRACKERS_DB:
-        'https://github.com/AdguardTeam/AdGuardHome/tree/master/client/src/helpers/trackers/trackers.json',
+        'https://github.com/AdguardTeam/AdGuardHome/tree/master/client_v2/src/helpers/trackers/trackers.json',
     ISSUES: 'https://github.com/AdguardTeam/AdGuardHome/issues/new/choose',
     RELEASE_NOTES: 'https://github.com/AdguardTeam/AdGuardHome/releases',
 };
@@ -228,7 +233,7 @@ export const FILTERED_STATUS = {
     FILTERED_SAFE_SEARCH: 'FilteredSafeSearch',
     FILTERED_SAFE_BROWSING: 'FilteredSafeBrowsing',
     FILTERED_PARENTAL: 'FilteredParental',
-};
+} as const;
 
 export const QUERY_LOG_STATUS_FILTER = {
     ALL: {

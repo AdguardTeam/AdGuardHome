@@ -111,24 +111,6 @@ export const Protection = () => {
                         )}
                     </For>
                 </SwitchGroup>
-
-                <h2 class={cn(theme.layout.subtitle, theme.title.h5, theme.title.h4_tablet)}>
-                    {intl.getMessage('clients_logs_and_statistics')}
-                </h2>
-
-                <SwitchGroup
-                    id="ignore-querylog"
-                    title={intl.getMessage('clients_dont_log')}
-                    checked={clientFormState.ignore_querylog}
-                    onChange={handleToggle('ignore_querylog')}
-                />
-
-                <SwitchGroup
-                    id="ignore-statistics"
-                    title={intl.getMessage('clients_dont_collect_stats')}
-                    checked={clientFormState.ignore_statistics}
-                    onChange={handleToggle('ignore_statistics')}
-                />
             </div>
         </div>
     );

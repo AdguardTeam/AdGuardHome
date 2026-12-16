@@ -278,6 +278,7 @@ func (s *server) handleDHCPSetConfigV4(
 }
 
 func (s *server) handleDHCPSetConfigV6(
+	ctx context.Context,
 	conf *dhcpServerConfigJSON,
 ) (srv6 DHCPServer, enabled bool, err error) {
 	if conf.V6 == nil {
@@ -286,8 +287,10 @@ func (s *server) handleDHCPSetConfigV6(
 
 	v6Conf := v6JSONToServerConf(conf.V6)
 	v6Conf.Enabled = conf.Enabled == aghalg.NBTrue
-	if !v6Conf.RangeStart.IsValid() {
+	if !aghnet.IsIPv6(v6Conf.RangeStart) {
 		v6Conf.Enabled = false
+
+		s.conf.Logger.WarnContext(ctx, "given dhcpv6 range_start is not a valid ipv6; disabling dhcpv6")
 	}
 
 	// Don't overwrite the RA/SLAAC settings from the config file.
@@ -309,13 +312,16 @@ func (s *server) handleDHCPSetConfigV6(
 
 // createServers returns DHCPv4 and DHCPv6 servers created from the provided
 // configuration conf.
-func (s *server) createServers(conf *dhcpServerConfigJSON) (srv4, srv6 DHCPServer, err error) {
+func (s *server) createServers(
+	ctx context.Context,
+	conf *dhcpServerConfigJSON,
+) (srv4, srv6 DHCPServer, err error) {
 	srv4, v4Enabled, err := s.handleDHCPSetConfigV4(conf)
 	if err != nil {
 		return nil, nil, fmt.Errorf("bad dhcpv4 configuration: %w", err)
 	}
 
-	srv6, v6Enabled, err := s.handleDHCPSetConfigV6(conf)
+	srv6, v6Enabled, err := s.handleDHCPSetConfigV6(ctx, conf)
 	if err != nil {
 		return nil, nil, fmt.Errorf("bad dhcpv6 configuration: %w", err)
 	}
@@ -352,7 +358,7 @@ func (s *server) handleDHCPSetConfig(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	srv4, srv6, err := s.createServers(conf)
+	srv4, srv6, err := s.createServers(ctx, conf)
 	if err != nil {
 		aghhttp.ErrorAndLog(ctx, l, r, w, http.StatusBadRequest, "%s", err)
 

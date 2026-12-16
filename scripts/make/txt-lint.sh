@@ -31,6 +31,7 @@ trailing_newlines() (
 		'!' '(' \
 		-name '*.db' \
 		-o -name '*.exe' \
+		-o -name '*.gif' \
 		-o -name '*.ico' \
 		-o -name '*.out' \
 		-o -name '*.png' \
@@ -59,6 +60,7 @@ trailing_whitespace() {
 		'!' '(' \
 		-name '*.db' \
 		-o -name '*.exe' \
+		-o -name '*.gif' \
 		-o -name '*.ico' \
 		-o -name '*.out' \
 		-o -name '*.png' \
