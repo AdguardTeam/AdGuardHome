@@ -246,9 +246,10 @@ func convertMapToSlice(m map[string]uint64, maxVal int) (s []countPair) {
 	return topCounts(m, maxVal, countPair.compareCount)
 }
 
-// topCounts keeps only the best limit counters according to compare.  When
-// there are more, the root of the heap is the worst retained counter.  This
-// bounds allocations and avoids sorting every domain under the unit lock.
+// topCounts keeps the highest counts, with compare breaking ties.  Both
+// orderings rank by descending count, so a count below the heap root can
+// be discarded without calling compare.  This bounds allocations and
+// avoids sorting every domain under the unit lock.
 func topCounts(m map[string]uint64, limit int, compare func(a, b countPair) int) (s []countPair) {
 	limit = min(limit, len(m))
 	if limit <= 0 {
@@ -263,11 +264,7 @@ func topCounts(m map[string]uint64, limit int, compare func(a, b countPair) int)
 			if len(s) == limit && limit < len(m) {
 				initCountHeap(s, compare)
 			}
-
-			continue
-		}
-
-		if compare(p, s[0]) < 0 {
+		} else if count >= s[0].Count && compare(p, s[0]) < 0 {
 			s[0] = p
 			siftDown(s, 0, compare)
 		}
@@ -458,6 +455,19 @@ type pairsGetter func(u *unitDB) (pairs []countPair)
 // topsCollector collects statistics about highest values from the given *unitDB
 // slice using pg to retrieve data.
 func topsCollector(units []*unitDB, max int, ignored *aghnet.IgnoreEngine, pg pairsGetter) []map[string]uint64 {
+	if max <= 0 {
+		return []topAddrs{}
+	}
+
+	// For one hour, serialize has already ranked the unique counters.
+	// The client selector preserves that order.  Apply the requested cap
+	// directly when no domain exclusions need to be evaluated.
+	if len(units) == 1 && (ignored == nil || !ignored.IsEnabled()) {
+		pairs := pg(units[0])
+
+		return convertTopSlice(pairs[:min(max, len(pairs))])
+	}
+
 	m := map[string]uint64{}
 	for _, u := range units {
 		for _, cp := range pg(u) {

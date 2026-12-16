@@ -1,11 +1,16 @@
 package stats
 
 import (
+	"encoding/json"
 	"fmt"
 	"math"
+	"net/http"
+	"net/http/httptest"
 	"net/netip"
 	"testing"
+	"time"
 
+	"github.com/AdguardTeam/AdGuardHome/internal/aghnet"
 	"github.com/AdguardTeam/golibs/testutil"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -45,6 +50,65 @@ func TestStatsCtx_TopClientsIP_largeLimit(t *testing.T) {
 
 	assert.Empty(t, s.TopClientsIP(0))
 	assert.Equal(t, []netip.Addr{ip}, s.TopClientsIP(math.MaxUint))
+}
+
+func TestTopsCollector(t *testing.T) {
+	// Use the same sorted snapshots as a one-hour statistics request.
+	current := newUnit(2)
+	current.domains = map[string]uint64{TestDomain1: 3, TestDomain2: 2}
+	units := []*unitDB{current.serialize()}
+	domains := func(u *unitDB) (pairs []countPair) { return u.Domains }
+
+	disabled, err := aghnet.NewIgnoreEngine([]string{TestDomain1}, false)
+	require.NoError(t, err)
+	assert.Equal(t, []topAddrs{{TestDomain1: 3}}, topsCollector(units, 1, disabled, domains))
+	assert.Equal(t, []topAddrs{}, topsCollector(units, 0, nil, domains))
+	assert.Equal(t, []topAddrs{}, topsCollector(units, -1, nil, domains))
+
+	// Exclusions must be applied before limiting the results.
+	enabled, err := aghnet.NewIgnoreEngine([]string{TestDomain1}, true)
+	require.NoError(t, err)
+	assert.Equal(t, []topAddrs{{TestDomain2: 2}}, topsCollector(units, 1, enabled, domains))
+
+	// A second hour can change the ranking when the same domain recurs.
+	previous := newUnit(1)
+	previous.domains[TestDomain2] = 4
+	both := []*unitDB{previous.serialize(), units[0]}
+	assert.Equal(t, []topAddrs{{TestDomain2: 6}}, topsCollector(both, 1, nil, domains))
+}
+
+// BenchmarkStatsCtx_handleStats measures a complete one-hour response.
+func BenchmarkStatsCtx_handleStats(b *testing.B) {
+	for _, size := range []int{100, 20_000} {
+		b.Run(fmt.Sprintf("domains_%d", size), func(b *testing.B) {
+			ignored, err := aghnet.NewIgnoreEngine(nil, false)
+			require.NoError(b, err)
+			s := newTestStatsCtx(b, Config{Enabled: true, Limit: time.Hour, Ignored: ignored})
+			testutil.CleanupAndRequireSuccess(b, s.Close)
+
+			// Include ties on both sides of the ranking cutoff.
+			for i := range size {
+				name := fmt.Sprintf("domain-%08d.example", i)
+				count := uint64((i*71)%42 + 1)
+				s.curr.domains[name] = count
+				s.curr.nTotal += count
+			}
+
+			var rw *httptest.ResponseRecorder
+			b.ReportAllocs()
+			for b.Loop() {
+				rw = httptest.NewRecorder()
+				s.handleStats(rw, httptest.NewRequest(http.MethodGet, "/control/stats", nil))
+			}
+
+			// Check the result outside the timed loop.
+			require.Equal(b, http.StatusOK, rw.Code)
+			var got StatsResp
+			require.NoError(b, json.Unmarshal(rw.Body.Bytes(), &got))
+			require.Len(b, got.TopQueried, min(size, maxDomains))
+			assert.Equal(b, s.curr.nTotal, got.NumDNSQueries)
+		})
+	}
 }
 
 func BenchmarkConvertMapToSlice(b *testing.B) {
