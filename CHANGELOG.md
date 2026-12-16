@@ -37,6 +37,10 @@ NOTE: Add new changes BELOW THIS COMMENT.
 
 - Support for ML-DSA certificates ([#8838]).
 
+### Changed
+
+- The `port_dnscrypt` and `dnscrypt_config_file` properties of the TLS configuration HTTP API are now documented as read-only, as they can only be set through the configuration file.
+
 ### Fixed
 
 - The contents of the DNS upstream file leaking to the web UI and logs.

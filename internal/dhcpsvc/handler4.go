@@ -20,11 +20,13 @@ import (
 // appropriate handler.  It's used to run in a separate goroutine as it blocks
 // until packets channel is closed.  iface and nd must not be nil.  nd must have
 // at least a single address returned by its Addresses method.
+//
+// TODO(e.burkov):  Consider merging with [DHCPServer.serveEther6].
 func (srv *DHCPServer) serveEther4(ctx context.Context, iface *dhcpInterfaceV4, nd NetworkDevice) {
 	l := iface.common.logger
 
 	defer slogutil.RecoverAndLog(ctx, l)
-	defer closeDevice(ctx, l, nd)
+	defer slogutil.CloseAndLog(ctx, l, nd, slogutil.LevelError)
 
 	src := gopacket.NewPacketSource(nd, nd.LinkType())
 
@@ -221,8 +223,8 @@ func (iface *dhcpInterfaceV4) handleRequest(
 }
 
 // handleSelecting handles messages of type DHCPREQUEST in SELECTING state.  req
-// must be a DHCPREQUEST message, reqIP must be a valid IPv4 address, fd must be
-// valid.
+// must be a DHCPREQUEST message, reqIP must be a valid IPv4 address.  l and fd
+// must not be nil.
 func (iface *dhcpInterfaceV4) handleSelecting(
 	ctx context.Context,
 	l *slog.Logger,

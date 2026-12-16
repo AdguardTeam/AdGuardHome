@@ -12,6 +12,7 @@ import (
 	"github.com/AdguardTeam/golibs/testutil"
 	"github.com/gopacket/gopacket"
 	"github.com/gopacket/gopacket/layers"
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
@@ -99,10 +100,9 @@ func newTestNetworkDevice(
 	timeout time.Duration,
 	inCh <-chan gopacket.Packet,
 	outCh chan<- []byte,
+	done chan struct{},
 ) (netDev *testNetworkDevice) {
 	tb.Helper()
-
-	done := make(chan struct{})
 
 	onReadPacketData := func() (data []byte, ci gopacket.CaptureInfo, err error) {
 		var pkt gopacket.Packet
@@ -113,7 +113,7 @@ func newTestNetworkDevice(
 		case <-time.After(timeout):
 			return nil, gopacket.CaptureInfo{}, context.DeadlineExceeded
 		case <-done:
-			return nil, gopacket.CaptureInfo{}, io.EOF
+			return nil, gopacket.CaptureInfo{}, net.ErrClosed
 		}
 
 		if !ok {
@@ -166,21 +166,28 @@ func newTestNetworkDevice(
 	}
 }
 
-// newTestNetworkDeviceAndManager creates a network device manager for testing
-// and returns it.  It requires that device opened have [testIfaceName] name.
-// The device itself has a link type [layers.LinkTypeEthernet] and a hardware
-// address [testIfaceHWAddr].  Incoming packets are received from inCh and
-// outgoing packets are sent to outCh.  Close the inCh to signal the network
-// device to stop reading, and close the outCh to assert no more packets are
-// written.
+// newTestNetworkDeviceManager creates a network device manager for testing and
+// returns it.  It requires that the only device opened have [testIfaceName]
+// name.  The device itself has the [layers.LinkTypeEthernet] link type and the
+// [testIfaceHWAddr] hardware address.  Incoming packets are received from inCh
+// and outgoing packets are sent to outCh.  doneCh is closed when the device is
+// closed.  Close the inCh to signal the network device to stop reading and
+// processing incoming packets.  doneCh will be closed eventually after inCh is
+// closed.
 func newTestNetworkDeviceManager(
 	tb testing.TB,
 	addr netip.Addr,
-) (ndMgr *testNetworkDeviceManager, inCh chan<- gopacket.Packet, outCh chan []byte) {
+) (
+	ndMgr *testNetworkDeviceManager,
+	inCh chan<- gopacket.Packet,
+	outCh <-chan []byte,
+	doneCh <-chan struct{},
+) {
 	tb.Helper()
 
 	in := make(chan gopacket.Packet)
-	out := make(chan []byte)
+	out := make(chan []byte, 1)
+	done := make(chan struct{})
 
 	pt := testutil.NewPanicT(tb)
 
@@ -189,14 +196,27 @@ func newTestNetworkDeviceManager(
 		conf *dhcpsvc.NetworkDeviceConfig,
 	) (netDev dhcpsvc.NetworkDevice, err error) {
 		require.Equal(pt, testIfaceName, conf.Name)
-		netDev = newTestNetworkDevice(tb, addr, conf.ReadTimeout, in, out)
 
-		return netDev, nil
+		return newTestNetworkDevice(tb, addr, conf.ReadTimeout, in, out, done), nil
 	}
 
 	ndMgr = &testNetworkDeviceManager{
 		onOpen: onOpen,
 	}
 
-	return ndMgr, in, out
+	return ndMgr, in, out, done
+}
+
+// assertNoResponse asserts that no response is received on the outCh channel.
+// If a response is received, it fails the test.
+//
+// Note, that it is only useful after the server shuts down, as it guarantees
+// that no more responses will be sent.
+func assertNoResponse(tb testing.TB, outCh <-chan []byte) {
+	select {
+	case val := <-outCh:
+		assert.Failf(tb, "unexpected response received", "response: %v", val)
+	default:
+		// No response received, as expected.
+	}
 }

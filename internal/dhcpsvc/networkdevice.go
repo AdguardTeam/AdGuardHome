@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"io"
-	"log/slog"
 	"net"
 	"net/netip"
 	"slices"
@@ -35,7 +34,10 @@ func (conf *NetworkDeviceConfig) Validate() (err error) {
 		return errors.ErrNoValue
 	}
 
-	return validate.NotEmpty("Name", conf.Name)
+	return errors.Join(
+		validate.NotEmpty("Name", conf.Name),
+		validate.Positive("ReadTimeout", conf.ReadTimeout),
+	)
 }
 
 // NetworkDeviceManager creates and manages network devices.
@@ -71,7 +73,8 @@ func (EmptyNetworkDeviceManager) Open(
 type NetworkDevice interface {
 	gopacket.PacketDataSource
 
-	// No methods of a device should be called after Close returns.
+	// No methods of a device should be called after Close returns, except
+	// ReadPacketData, which should return io.EOF after Close is called.
 	io.Closer
 
 	// Addresses returns all IP addresses assigned to the device.  It must
@@ -99,10 +102,10 @@ type EmptyNetworkDevice struct{}
 var _ NetworkDevice = EmptyNetworkDevice{}
 
 // ReadPacketData implements the [gopacket.PacketDataSource] interface for
-// EmptyNetworkDevice.  It always returns no data, empty capture info and a nil
-// error.
+// EmptyNetworkDevice.  It always returns no data, empty capture info and
+// [io.EOF].
 func (EmptyNetworkDevice) ReadPacketData() (data []byte, ci gopacket.CaptureInfo, err error) {
-	return nil, gopacket.CaptureInfo{}, nil
+	return nil, gopacket.CaptureInfo{}, io.EOF
 }
 
 // Close implements the [io.Closer] interface for EmptyNetworkDevice.  It always
@@ -280,13 +283,4 @@ func ethernetFromPacket(
 	}
 
 	return ether, errors.Join(errs...)
-}
-
-// closeDevice closes the given network device and logs any errors encountered.
-// logger and dev must not be nil.
-func closeDevice(ctx context.Context, logger *slog.Logger, dev NetworkDevice) {
-	err := dev.Close()
-	if err != nil {
-		logger.ErrorContext(ctx, "closing network device", "error", err)
-	}
 }

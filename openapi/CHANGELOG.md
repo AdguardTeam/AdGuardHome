@@ -4,6 +4,8 @@
 
 ## v1.0.3: API changes
 
+- Properties `"port_dnscrypt"` and `"dnscrypt_config_file"` in `TlsConfig` are now marked as read-only. They can only be set through the configuration file and are ignored in `POST /control/tls/configure` and `POST /control/tls/validate`.
+
 - New `"key_type"` value, `"MLDSA"`, is possible in the following HTTP APIs:
     - `GET /control/tls/status`
     - `POST /control/tls/configure`
