@@ -161,7 +161,10 @@ func newQueryLog(conf Config) (l *queryLog, err error) {
 		logger:     conf.Logger,
 		findClient: findClient,
 
-		buffer: container.NewRingBuffer[*logEntry](memSize),
+		buffer: logBuffer{
+			RingBuffer: container.NewRingBuffer[*logEntry](memSize),
+			size:       memSize,
+		},
 
 		conf:    &Config{},
 		confMu:  &sync.RWMutex{},
