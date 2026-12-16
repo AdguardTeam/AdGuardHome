@@ -63,6 +63,8 @@ NOTE: Add new changes BELOW THIS COMMENT.
 
 - DHCP configuration validation failing instead of logging a warning for an invalid IPv6 range start.
 
+- Unnecessary memory allocations when checking DNS answers and HTTPS address hints against filtering rules.
+
 - DHCPv6 configuration accepting IPv4-mapped IPv6 addresses in `range_start`.
 
 [#8668]: https://github.com/AdguardTeam/AdGuardHome/issues/8668

@@ -15,6 +15,51 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+// newResponseFilterServer returns a server for checking response records.
+func newResponseFilterServer(tb testing.TB, blockRules string) (s *Server) {
+	tb.Helper()
+
+	filters := []filtering.Filter{{
+		ID: 0, Data: []byte(blockRules),
+	}}
+
+	f, err := filtering.New(&filtering.Config{
+		Logger: testLogger,
+	}, filters)
+	require.NoError(tb, err)
+	tb.Cleanup(f.Close)
+
+	f.SetEnabled(true)
+
+	s, err = NewServer(DNSCreateParams{
+		DHCPServer:  &testDHCP{},
+		DNSFilter:   f,
+		PrivateNets: netutil.SubnetSetFunc(netutil.IsLocallyServed),
+		Logger:      testLogger,
+		TLSManager:  testTLSManager,
+	})
+	require.NoError(tb, err)
+
+	return s
+}
+
+func TestServer_checkHostRules(t *testing.T) {
+	s := newResponseFilterServer(t, "||ads.example^\n@@||allowed.ads.example^\n")
+	setts := &filtering.Settings{FilteringEnabled: true, ProtectionEnabled: true}
+
+	for _, host := range []string{"plain.example", "allowed.ads.example"} {
+		res, err := s.checkHostRules(host, dns.TypeCNAME, setts)
+		require.NoError(t, err)
+		assert.Nil(t, res, host)
+	}
+
+	res, err := s.checkHostRules("ads.example", dns.TypeCNAME, setts)
+	require.NoError(t, err)
+	require.NotNil(t, res)
+	assert.True(t, res.IsFiltered)
+	assert.Equal(t, filtering.FilteredBlockList, res.Reason)
+}
+
 func TestServer_filterDNSResponse(t *testing.T) {
 	const (
 		passedIPv4Str  = "1.1.1.1"
@@ -29,25 +74,7 @@ func TestServer_filterDNSResponse(t *testing.T) {
 		blockedIPv6 net.IP = netip.MustParseAddr(blockedIPv6Str).AsSlice()
 	)
 
-	filters := []filtering.Filter{{
-		ID: 0, Data: []byte(blockRules),
-	}}
-
-	f, err := filtering.New(&filtering.Config{
-		Logger: testLogger,
-	}, filters)
-	require.NoError(t, err)
-
-	f.SetEnabled(true)
-
-	s, err := NewServer(DNSCreateParams{
-		DHCPServer:  &testDHCP{},
-		DNSFilter:   f,
-		PrivateNets: netutil.SubnetSetFunc(netutil.IsLocallyServed),
-		Logger:      testLogger,
-		TLSManager:  testTLSManager,
-	})
-	require.NoError(t, err)
+	s := newResponseFilterServer(t, blockRules)
 
 	testCases := []struct {
 		req      *dns.Msg
@@ -124,6 +151,13 @@ func TestServer_filterDNSResponse(t *testing.T) {
 			},
 		),
 	}, {
+		name:     "pass_then_block_hint",
+		req:      createTestMessageWithType(aghtest.ReqFQDN, dns.TypeHTTPS),
+		wantRule: blockedIPv4Str,
+		respAns: newSVCBHintsAnswer(aghtest.ReqFQDN, []dns.SVCBKeyValue{
+			&dns.SVCBIPv4Hint{Hint: []net.IP{passedIPv4, blockedIPv4}},
+		}),
+	}, {
 		name:     "pass_hints",
 		req:      createTestMessageWithType(aghtest.ReqFQDN, dns.TypeHTTPS),
 		wantRule: "",
@@ -176,6 +210,56 @@ func TestServer_filterDNSResponse(t *testing.T) {
 
 			assert.Equal(t, wantResult, res)
 			assert.Equal(t, resp, dctx.origResp)
+		})
+	}
+}
+
+func BenchmarkServer_filterDNSResponse(b *testing.B) {
+	s := newResponseFilterServer(b, "||blocked.example^\n192.0.2.99\n")
+
+	ips := []net.IP{
+		net.IPv4(192, 0, 2, 1),
+		net.IPv4(192, 0, 2, 2),
+		net.IPv4(192, 0, 2, 3),
+		net.IPv4(192, 0, 2, 4),
+	}
+	var addrs []dns.RR
+	for _, ip := range ips {
+		addrs = append(addrs, &dns.A{
+			Hdr: dns.RR_Header{Name: aghtest.ReqFQDN, Rrtype: dns.TypeA, Class: dns.ClassINET},
+			A:   ip,
+		})
+	}
+
+	for _, tc := range []struct {
+		name string
+		ans  []dns.RR
+	}{{
+		name: "single_a",
+		ans:  addrs[:1],
+	}, {
+		name: "four_a",
+		ans:  addrs,
+	}, {
+		name: "https_hints",
+		ans:  newSVCBHintsAnswer(aghtest.ReqFQDN, []dns.SVCBKeyValue{&dns.SVCBIPv4Hint{Hint: ips}}),
+	}} {
+		b.Run(tc.name, func(b *testing.B) {
+			req := createTestMessageWithType(aghtest.ReqFQDN, tc.ans[0].Header().Rrtype)
+			resp := newResp(dns.RcodeSuccess, req, tc.ans)
+			dctx := &dnsContext{
+				proxyCtx: &proxy.DNSContext{Req: req, Res: resp},
+				setts:    &filtering.Settings{FilteringEnabled: true, ProtectionEnabled: true},
+			}
+
+			ctx := b.Context()
+			b.ReportAllocs()
+			for b.Loop() {
+				err := s.filterDNSResponse(ctx, testLogger, dctx)
+				if err != nil || dctx.result != nil || dctx.proxyCtx.Res != resp {
+					b.Fatalf("unexpected filtering result %v, error %v", dctx.result, err)
+				}
+			}
 		})
 	}
 }
