@@ -39,9 +39,19 @@ NOTE: Add new changes BELOW THIS COMMENT.
 
 ### Changed
 
+- DNS filtering skips a separate allowlist lookup when no allowlists are configured.
+
 - The `port_dnscrypt` and `dnscrypt_config_file` properties of the TLS configuration HTTP API are now documented as read-only, as they can only be set through the configuration file.
 
 ### Fixed
+
+- Updating only one DNS cache TTL bound could leave an invalid configuration if it conflicted with the other bound.
+
+- Client lookups waiting for slow ARP table refreshes.
+
+- Statistics flushing could continue after shutdown, and a failed database reopen could appear to reset statistics successfully.
+
+- The query log requesting unnecessary pages for incompatible status and reason filters, and an earlier request delaying pagination of a new search.
 
 - The contents of the DNS upstream file leaking to the web UI and logs.
 
