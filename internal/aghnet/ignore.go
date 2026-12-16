@@ -28,6 +28,11 @@ type IgnoreEngine struct {
 // list of rules for ignoring hostnames.  If enabled is set to false, hostnames
 // will never be ignored.
 func NewIgnoreEngine(ignored []string, enabled bool) (e *IgnoreEngine, err error) {
+	e = &IgnoreEngine{ignored: ignored, enabled: enabled}
+	if !enabled || len(ignored) == 0 {
+		return e, nil
+	}
+
 	ruleLists := []filterlist.Interface{
 		filterlist.NewString(&filterlist.StringConfig{
 			RulesText:      strings.ToLower(strings.Join(ignored, "\n")),
@@ -39,16 +44,14 @@ func NewIgnoreEngine(ignored []string, enabled bool) (e *IgnoreEngine, err error
 		return nil, err
 	}
 
-	return &IgnoreEngine{
-		engine:  urlfilter.NewDNSEngine(ruleStorage),
-		ignored: ignored,
-		enabled: enabled,
-	}, nil
+	e.engine = urlfilter.NewDNSEngine(ruleStorage)
+
+	return e, nil
 }
 
 // Has returns true if IgnoreEngine matches the host.
 func (e *IgnoreEngine) Has(host string) (ignore bool) {
-	if e == nil || !e.enabled {
+	if e == nil || e.engine == nil {
 		return false
 	}
 

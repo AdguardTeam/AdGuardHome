@@ -367,6 +367,34 @@ func TestQueryLogShouldLog(t *testing.T) {
 	}
 }
 
+func TestQueryLog_ShouldLog_skipClient(t *testing.T) {
+	ignored, err := aghnet.NewIgnoreEngine([]string{"ignored.example"}, true)
+	require.NoError(t, err)
+
+	var lookups int
+	l, err := newQueryLog(Config{
+		Logger:      testLogger,
+		RotationIvl: timeutil.Day,
+		Ignored:     ignored,
+		FindClient: func(_ []string) (c *Client, err error) {
+			lookups++
+
+			return nil, nil
+		},
+	})
+	require.NoError(t, err)
+
+	ids := []string{"192.0.2.1"}
+	assert.False(t, l.ShouldLog("other.example", dns.TypeA, dns.ClassINET, ids))
+	assert.Zero(t, lookups)
+
+	l.conf.Enabled = true
+	assert.False(t, l.ShouldLog("ignored.example", dns.TypeA, dns.ClassINET, ids))
+	assert.Zero(t, lookups)
+	assert.True(t, l.ShouldLog("other.example", dns.TypeA, dns.ClassINET, ids))
+	assert.Equal(t, 1, lookups)
+}
+
 func TestQueryLog_Shutdown_emptyBuffer(t *testing.T) {
 	t.Parallel()
 
