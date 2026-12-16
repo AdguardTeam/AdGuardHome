@@ -294,7 +294,7 @@
   "dns_rate_limit_allowlist_label": "IPアドレス（1行に1つずつ）",
   "dns_rate_limit_allowlist_placeholder": "IPアドレス",
   "dns_rate_limit_allowlist_title": "Rate-limiting（レート制限）のホワイトリスト",
-  "dns_rate_limit_desc": "クライアントごとに許可される1秒あたりのリクエスト数を設定します。",
+  "dns_rate_limit_desc": "プレーンDNS over UDPに対して、クライアントごとに許可される1秒あたりのリクエスト数を設定します。",
   "dns_rate_limit_desc_2": "値「0」は無制限を意味します。",
   "dns_rate_limit_no_limit": "制限なし",
   "dns_rate_limit_placeholder": "頻度制限を入力してください",

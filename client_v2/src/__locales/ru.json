@@ -294,7 +294,7 @@
   "dns_rate_limit_allowlist_label": "IP-адреса, по одному в строке",
   "dns_rate_limit_allowlist_placeholder": "IP-адреса",
   "dns_rate_limit_allowlist_title": "Белый список ограничения скорости",
-  "dns_rate_limit_desc": "Устанавливает количество запросов в секунду, разрешённых для каждого клиента",
+  "dns_rate_limit_desc": "Задаёт максимальное число запросов в секунду на одного клиента для незашифрованного DNS по UDP",
   "dns_rate_limit_desc_2": "Значение 0 означает отсутствие ограничений",
   "dns_rate_limit_no_limit": "Без ограничений",
   "dns_rate_limit_placeholder": "Введите rate limit",

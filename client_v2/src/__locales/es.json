@@ -294,7 +294,7 @@
   "dns_rate_limit_allowlist_label": "Direcciones IP, una por línea",
   "dns_rate_limit_allowlist_placeholder": "Direcciones IP",
   "dns_rate_limit_allowlist_title": "Lista de permisos de limitación de velocidad",
-  "dns_rate_limit_desc": "Establece el número de solicitudes por segundo permitidas por cliente",
+  "dns_rate_limit_desc": "Establece el número de solicitudes por segundo permitidas por cliente para DNS simple sobre UDP",
   "dns_rate_limit_desc_2": "Un valor de 0 significa que no hay límite",
   "dns_rate_limit_no_limit": "Sin límite",
   "dns_rate_limit_placeholder": "Ingresa el límite de cantidad",
