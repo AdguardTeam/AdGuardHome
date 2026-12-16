@@ -239,3 +239,51 @@ func TestStatsCtx_handleStats(t *testing.T) {
 		})
 	}
 }
+
+func TestStatsCtx_handleStats_avgProcessingTime(t *testing.T) {
+	hour := uint32(1000)
+	conf := Config{
+		UnitID:  func() (id uint32) { return hour },
+		Enabled: true,
+		Limit:   2 * time.Hour,
+	}
+	s := newTestStatsCtx(t, conf)
+	testutil.CleanupAndRequireSuccess(t, s.Close)
+
+	// Persist a busy hour, then add a single slow query in the current hour.
+	e := &Entry{
+		Client:         "192.0.2.1",
+		Domain:         TestDomain1,
+		Result:         RNotFiltered,
+		ProcessingTime: time.Millisecond,
+	}
+	for range 99 {
+		s.Update(e)
+	}
+	hour++
+	s.flush()
+	e.ProcessingTime = 101 * time.Millisecond
+	s.Update(e)
+
+	check := func(ctx *StatsCtx, url string, queries uint64, wantSeconds float64) {
+		t.Helper()
+
+		rw := httptest.NewRecorder()
+		ctx.handleStats(rw, httptest.NewRequest(http.MethodGet, url, nil))
+		require.Equal(t, http.StatusOK, rw.Code)
+
+		var got StatsResp
+		require.NoError(t, json.Unmarshal(rw.Body.Bytes(), &got))
+		assert.Equal(t, queries, got.NumDNSQueries)
+		assert.InDelta(t, wantSeconds, got.AvgProcessingTime, 1e-12)
+	}
+
+	check(s, "/control/stats?recent=3600000", 1, 0.101)
+	check(s, "/control/stats", 100, 0.002)
+
+	conf.Filename = s.filename
+	require.NoError(t, s.Close())
+	reopened := newTestStatsCtx(t, conf)
+	testutil.CleanupAndRequireSuccess(t, reopened.Close)
+	check(reopened, "/control/stats", 100, 0.002)
+}
