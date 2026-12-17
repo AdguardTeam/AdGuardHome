@@ -24,7 +24,7 @@ require (
 	// TODO(e.burkov):  Get rid of this dependency.  At least, don't update
 	// it, unless all custom templates will be migrated to the new format,
 	// see https://github.com/kardianos/service/issues/418.
-	github.com/kardianos/service v1.3.0
+	github.com/kardianos/service v1.2.4
 	github.com/mdlayher/ethernet v0.0.0-20220221185849-529eae5b6118
 	github.com/mdlayher/netlink v1.11.2
 	github.com/mdlayher/packet v1.2.0
@@ -35,7 +35,6 @@ require (
 	github.com/stretchr/testify v1.12.1
 	github.com/ti-mo/netfilter v0.5.3
 	go.etcd.io/bbolt v1.5.1
-	// TODO(e.burkov): Update to a stable tag.
 	go.yaml.in/yaml/v4 v4.0.0
 	golang.org/x/crypto v0.61.0
 	golang.org/x/net v0.65.0
