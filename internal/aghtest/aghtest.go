@@ -64,7 +64,7 @@ func StartLocalhostUpstream(tb testing.TB, h dns.Handler) (addr *url.URL) {
 	errCh := make(chan error)
 
 	srv := &dns.Server{
-		Addr:         "127.0.0.1:0",
+		Addr:         netutil.IPv4LocalhostZeroPortString,
 		Net:          string(proxy.ProtoTCP),
 		Handler:      h,
 		ReadTimeout:  testTimeout,

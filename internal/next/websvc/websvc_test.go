@@ -16,6 +16,7 @@ import (
 	"github.com/AdguardTeam/AdGuardHome/internal/next/dnssvc"
 	"github.com/AdguardTeam/AdGuardHome/internal/next/websvc"
 	"github.com/AdguardTeam/golibs/logutil/slogutil"
+	"github.com/AdguardTeam/golibs/netutil"
 	"github.com/AdguardTeam/golibs/netutil/httputil"
 	"github.com/AdguardTeam/golibs/netutil/urlutil"
 	"github.com/AdguardTeam/golibs/testutil"
@@ -99,7 +100,7 @@ func newTestServer(
 			OnOpen: func(_ string) (_ fs.File, _ error) { return nil, fs.ErrNotExist },
 		},
 		TLS:             nil,
-		Addresses:       []netip.AddrPort{netip.MustParseAddrPort("127.0.0.1:0")},
+		Addresses:       []netip.AddrPort{netutil.IPv4LocalhostZeroPort()},
 		SecureAddresses: nil,
 		Timeout:         testTimeout,
 		Start:           testStart,

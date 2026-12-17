@@ -28,11 +28,11 @@ func TestUpstreamConfigValidator(t *testing.T) {
 
 	goodUps := (&url.URL{
 		Scheme: "tcp",
-		Host:   newLocalUpstreamListener(t, 0, goodHandler).String(),
+		Host:   newLocalUpstreamListener(t, goodHandler).String(),
 	}).String()
 	badUps := (&url.URL{
 		Scheme: "tcp",
-		Host:   newLocalUpstreamListener(t, 0, badHandler).String(),
+		Host:   newLocalUpstreamListener(t, badHandler).String(),
 	}).String()
 
 	goodAndBadUps := strings.Join([]string{goodUps, badUps}, " ")
@@ -176,7 +176,7 @@ func TestUpstreamConfigValidator_Check_once(t *testing.T) {
 
 	addr := (&url.URL{
 		Scheme: "tcp",
-		Host:   newLocalUpstreamListener(t, 0, hdlr).String(),
+		Host:   newLocalUpstreamListener(t, hdlr).String(),
 	}).String()
 	twoAddrs := strings.Join([]string{addr, addr}, " ")
 

@@ -544,12 +544,12 @@ func TestServer_HandleSetConfig_emptyUpstreamFile(t *testing.T) {
 // newLocalUpstreamListener creates a local upstream listener and returns its
 // address.  The listener is started in a separate goroutine and stopped when
 // the tb's test is finished.
-func newLocalUpstreamListener(tb testing.TB, port uint16, h dns.Handler) (real netip.AddrPort) {
+func newLocalUpstreamListener(tb testing.TB, h dns.Handler) (real netip.AddrPort) {
 	tb.Helper()
 
 	startCh := make(chan struct{})
 	upsSrv := &dns.Server{
-		Addr:              netip.AddrPortFrom(netutil.IPv4Localhost(), port).String(),
+		Addr:              netutil.IPv4LocalhostZeroPortString,
 		Net:               "tcp",
 		Handler:           h,
 		NotifyStartedFunc: func() { close(startCh) },
@@ -575,7 +575,7 @@ func TestServer_HandleTestUpstreamDNS(t *testing.T) {
 
 	ups := (&url.URL{
 		Scheme: "tcp",
-		Host:   newLocalUpstreamListener(t, 0, hdlr).String(),
+		Host:   newLocalUpstreamListener(t, hdlr).String(),
 	}).String()
 
 	const (
@@ -585,7 +585,7 @@ func TestServer_HandleTestUpstreamDNS(t *testing.T) {
 		upstreamHost  = "custom.localhost"
 	)
 
-	hostsListener := newLocalUpstreamListener(t, 0, hdlr)
+	hostsListener := newLocalUpstreamListener(t, hdlr)
 	hostsUps := (&url.URL{
 		Scheme: "tcp",
 		Host:   netutil.JoinHostPort(upstreamHost, hostsListener.Port()),
@@ -685,7 +685,7 @@ func TestServer_HandleTestUpstreamDNS(t *testing.T) {
 		})
 		sleepyUps := (&url.URL{
 			Scheme: "tcp",
-			Host:   newLocalUpstreamListener(t, 0, slowHandler).String(),
+			Host:   newLocalUpstreamListener(t, slowHandler).String(),
 		}).String()
 
 		req := map[string]any{

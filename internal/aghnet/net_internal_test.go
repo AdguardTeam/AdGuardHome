@@ -154,15 +154,13 @@ func TestBroadcastFromIPNet(t *testing.T) {
 }
 
 func TestCheckPort(t *testing.T) {
-	laddr := netip.AddrPortFrom(netutil.IPv4Localhost(), 0)
-
 	t.Run("tcp_bound", func(t *testing.T) {
-		l, err := net.Listen("tcp", laddr.String())
+		l, err := net.Listen("tcp", netutil.IPv4LocalhostZeroPortString)
 		require.NoError(t, err)
 		testutil.CleanupAndRequireSuccess(t, l.Close)
 
 		ipp := testutil.RequireTypeAssert[*net.TCPAddr](t, l.Addr()).AddrPort()
-		require.Equal(t, laddr.Addr(), ipp.Addr())
+		require.Equal(t, netutil.IPv4Localhost(), ipp.Addr())
 		require.NotZero(t, ipp.Port())
 
 		err = CheckPort("tcp", ipp)
@@ -173,12 +171,12 @@ func TestCheckPort(t *testing.T) {
 	})
 
 	t.Run("udp_bound", func(t *testing.T) {
-		conn, err := net.ListenPacket("udp", laddr.String())
+		conn, err := net.ListenPacket("udp", netutil.IPv4LocalhostZeroPortString)
 		require.NoError(t, err)
 		testutil.CleanupAndRequireSuccess(t, conn.Close)
 
 		ipp := testutil.RequireTypeAssert[*net.UDPAddr](t, conn.LocalAddr()).AddrPort()
-		require.Equal(t, laddr.Addr(), ipp.Addr())
+		require.Equal(t, netutil.IPv4Localhost(), ipp.Addr())
 		require.NotZero(t, ipp.Port())
 
 		err = CheckPort("udp", ipp)

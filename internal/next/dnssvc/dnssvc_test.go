@@ -8,6 +8,7 @@ import (
 	"github.com/AdguardTeam/AdGuardHome/internal/next/dnssvc"
 	"github.com/AdguardTeam/dnsproxy/proxy"
 	"github.com/AdguardTeam/golibs/logutil/slogutil"
+	"github.com/AdguardTeam/golibs/netutil"
 	"github.com/AdguardTeam/golibs/testutil"
 	"github.com/miekg/dns"
 	"github.com/stretchr/testify/assert"
@@ -18,23 +19,19 @@ import (
 const testTimeout = 1 * time.Second
 
 func TestService(t *testing.T) {
-	const (
-		listenAddr    = "127.0.0.1:0"
-		bootstrapAddr = "127.0.0.1:0"
-		upstreamAddr  = "upstream.example"
-	)
+	const upstreamAddr = "upstream.example"
 
 	pt := testutil.NewPanicT(t)
 	upstreamErrCh := make(chan error, 1)
 	upstreamStartedCh := make(chan struct{})
 	upstreamSrv := &dns.Server{
-		Addr: bootstrapAddr,
+		Addr: netutil.IPv4LocalhostZeroPortString,
 		Net:  "udp",
 		Handler: dns.HandlerFunc(func(w dns.ResponseWriter, req *dns.Msg) {
 			resp := (&dns.Msg{}).SetReply(req)
 			resp.Answer = append(resp.Answer, &dns.A{
 				Hdr: dns.RR_Header{},
-				A:   netip.MustParseAddrPort(bootstrapAddr).Addr().AsSlice(),
+				A:   netutil.IPv4Localhost().AsSlice(),
 			})
 
 			writeErr := w.WriteMsg(resp)
@@ -58,7 +55,7 @@ func TestService(t *testing.T) {
 	c := &dnssvc.Config{
 		Logger:           slogutil.NewDiscardLogger(),
 		UpstreamMode:     proxy.UpstreamModeParallel,
-		Addresses:        []netip.AddrPort{netip.MustParseAddrPort(listenAddr)},
+		Addresses:        []netip.AddrPort{netutil.IPv4LocalhostZeroPort()},
 		BootstrapServers: []string{upstreamSrv.PacketConn.LocalAddr().String()},
 		UpstreamServers:  []string{upstreamAddr},
 		UpstreamTimeout:  testTimeout,
