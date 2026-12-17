@@ -73,7 +73,8 @@ type BlockedClientChecker interface {
 	IsBlockedClient(ip netip.Addr, clientID string) (blocked bool, rule string)
 }
 
-// Init initializes the clients container.  All arguments must not be nil.
+// Init initializes the clients container.  All arguments except arpDB must not
+// be nil.
 //
 // NOTE:  This function must be called only once.
 //

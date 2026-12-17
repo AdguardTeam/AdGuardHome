@@ -2,6 +2,15 @@
 
 <!-- TODO(a.garipov): Reformat in accordance with the KeepAChangelog spec. -->
 
+## v1.0.3: API changes
+
+- Properties `"port_dnscrypt"` and `"dnscrypt_config_file"` in `TlsConfig` are now marked as read-only. They can only be set through the configuration file and are ignored in `POST /control/tls/configure` and `POST /control/tls/validate`.
+
+- New `"key_type"` value, `"MLDSA"`, is possible in the following HTTP APIs:
+    - `GET /control/tls/status`
+    - `POST /control/tls/configure`
+    - `POST /control/tls/validate`
+
 ## v1.0.1: API changes
 
 - The new HTTP APIs `PUT /control/safebrowsing` and `PUT /control/parental`.
@@ -75,7 +84,7 @@ The property `interval` of the objects returned from and accepted by the aforeme
 
 ### New `recent` query parameter in 'GET /control/stats/'
 
-- New query parameter `recent` defines the statistics lookback period in millieseconds.
+- New query parameter `recent` defines the statistics lookback period in milliseconds.
 
 ### New `ignored_enabled` field in `GetStatsConfigResponse` and  `GetQueryLogConfigResponse`
 

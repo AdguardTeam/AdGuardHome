@@ -43,6 +43,7 @@ import (
 	"github.com/AdguardTeam/golibs/hostsfile"
 	"github.com/AdguardTeam/golibs/logutil/slogutil"
 	"github.com/AdguardTeam/golibs/netutil"
+	"github.com/AdguardTeam/golibs/netutil/arp"
 	"github.com/AdguardTeam/golibs/netutil/urlutil"
 	"github.com/AdguardTeam/golibs/osutil"
 	"github.com/AdguardTeam/golibs/osutil/executil"
@@ -417,7 +418,15 @@ func initContextClients(
 
 	var arpDB arpdb.Interface
 	if config.Clients.Sources.ARP {
-		arpDB = arpdb.New(logger.With(slogutil.KeyPrefix, "arpdb"))
+		l := logger.With(slogutil.KeyPrefix, "arpdb")
+		s := arp.NewSystem(ctx, &arp.SystemConfig{
+			Logger: l,
+		})
+
+		arpDB = arpdb.NewDefault(&arpdb.DefaultConfig{
+			Logger: l,
+			ARP:    s,
+		})
 	}
 
 	return globalContext.clients.Init(
@@ -972,7 +981,7 @@ func newTLSManager(
 	}
 
 	tlsMgr, err = aghtls.NewDefaultManager(ctx, &aghtls.DefaultManagerConfig{
-		ExtendedTLSConfig: confFromTLSSettings(&config.TLS),
+		ExtendedTLSConfig: config.TLS.ToInternal(),
 		ServePlainDNS:     config.DNS.ServePlainDNS,
 		Logger:            baseLogger.With(slogutil.KeyPrefix, "aghtls_manager"),
 		Watcher:           watcher,
@@ -1136,7 +1145,7 @@ func initUsers(
 		rateLimiter:     rateLimiter,
 		trustedProxies:  netutil.SliceSubnetSet(netutil.UnembedPrefixes(config.DNS.TrustedProxies)),
 		dbFilename:      filepath.Join(dataDirPath, sessionsDBName),
-		users:           config.Users,
+		users:           config.Users.ToInternal(),
 		sessionTTL:      time.Duration(config.HTTPConfig.SessionTTL),
 		isGLiNet:        isGLiNet,
 		gliNetTokenRoot: glTokenRoot,

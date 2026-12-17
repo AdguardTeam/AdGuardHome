@@ -14,7 +14,6 @@ set -e -f -o 'pipefail' -u
 temp_todos="$(
 	git grep -e 'FIXME' -e 'TODO.*!!' -- \
 		':!./scripts/hooks/pre-commit' \
-		':!./client' \
 		|| :
 )"
 readonly temp_todos

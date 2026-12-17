@@ -186,7 +186,7 @@ func (iface *dhcpInterfaceV4) handleRequest(
 	case hasReqIP && !reqIP.IsUnspecified():
 		// Requested IP address option MUST be filled in with client's notion of
 		// its previously assigned address.
-		if !iface.subnet.Contains(reqIP) {
+		if !iface.common.subnet.Contains(reqIP) {
 			// If the DHCP server detects that the client is on the wrong net
 			// then the server SHOULD send a DHCPNAK message to the client.
 			l.DebugContext(ctx, "declining init-reboot request", "requestedip", reqIP)
@@ -201,7 +201,7 @@ func (iface *dhcpInterfaceV4) handleRequest(
 		// MUST NOT be filled in, 'ciaddr' MUST be filled in with client's
 		// notion of its previously assigned address.
 		ip, ok := netip.AddrFromSlice(req.ClientIP.To4())
-		if !ok || !iface.subnet.Contains(ip) {
+		if !ok || !iface.common.subnet.Contains(ip) {
 			l.DebugContext(ctx, "skipping renew request", "clientip", ip)
 
 			return
@@ -366,7 +366,7 @@ func (iface *dhcpInterfaceV4) handleDecline(ctx context.Context, req *layers.DHC
 	l := iface.common.logger
 
 	reqIP, hasReqIP := requestedIPv4(req)
-	if !hasReqIP || !iface.subnet.Contains(reqIP) {
+	if !hasReqIP || !iface.common.subnet.Contains(reqIP) {
 		l.DebugContext(ctx, "skipping decline message", "requested_ip", reqIP)
 
 		return
@@ -404,7 +404,7 @@ func (iface *dhcpInterfaceV4) handleRelease(ctx context.Context, req *layers.DHC
 
 	ip, ok := netip.AddrFromSlice(req.ClientIP.To4())
 
-	if !ok || !iface.subnet.Contains(ip) {
+	if !ok || !iface.common.subnet.Contains(ip) {
 		l.DebugContext(ctx, "skipping release message", "clientip", ip)
 
 		return
