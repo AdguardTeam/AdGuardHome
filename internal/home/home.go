@@ -699,8 +699,6 @@ type webConfig struct {
 func newWeb(ctx context.Context, conf *webConfig) (web *webAPI, err error) {
 	logger := conf.baseLogger.With(slogutil.KeyPrefix, "webapi")
 
-	webPort := suggestedWebPort(ctx, logger)
-
 	var clientFS fs.FS
 	if conf.opts.localFrontend {
 		logger.WarnContext(ctx, "using local frontend files")
@@ -716,33 +714,32 @@ func newWeb(ctx context.Context, conf *webConfig) (web *webAPI, err error) {
 	disableUpdate := !isUpdateEnabled(ctx, conf.baseLogger, &conf.opts, conf.isCustomUpdURL)
 
 	webConf := &webAPIConfig{
-		CommandConstructor: executil.SystemCommandConstructor{},
-		updater:            conf.updater,
-		logger:             logger,
-		baseLogger:         conf.baseLogger,
-		confModifier:       conf.configModifier,
-		httpReg:            conf.httpReg,
-		tlsManager:         conf.tlsManager,
-		auth:               conf.auth,
-		mux:                conf.mux,
-		hostsContainer:     conf.hostsContainer,
+		auth:           conf.auth,
+		baseLogger:     conf.baseLogger,
+		hostsContainer: conf.hostsContainer,
+		logger:         logger,
+		mux:            conf.mux,
+		updater:        conf.updater,
 
-		clientFS: clientFS,
+		clientFS:     clientFS,
+		cmdCons:      executil.SystemCommandConstructor{},
+		confModifier: conf.configModifier,
+		httpReg:      conf.httpReg,
+		tlsManager:   conf.tlsManager,
 
-		BindAddr: config.HTTPConfig.Address,
+		bindAddr: config.HTTPConfig.Address,
 
 		workDir:  conf.workDir,
 		confPath: conf.confPath,
 
-		ReadTimeout:       readTimeout,
-		ReadHeaderTimeout: readHdrTimeout,
-		WriteTimeout:      writeTimeout,
+		httpReadTimeout:       readTimeout,
+		httpReadHeaderTimeout: readHdrTimeout,
+		httpWriteTimeout:      writeTimeout,
 
-		defaultWebPort: webPort,
-		pidFilePath:    conf.pidFilePath,
+		pidFilePath: conf.pidFilePath,
 
-		firstRun:         conf.isFirstRun,
 		disableUpdate:    disableUpdate,
+		isFirstRun:       conf.isFirstRun,
 		runningAsService: conf.opts.runningAsService,
 		serveHTTP3:       config.DNS.ServeHTTP3,
 	}

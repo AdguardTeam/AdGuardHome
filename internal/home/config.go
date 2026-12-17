@@ -596,6 +596,18 @@ func readConfigFile(
 	return os.ReadFile(confPath)
 }
 
+// httpsParameters returns HTTP configuration necessary to determine if a
+// redirect to HTTPS is required.
+func (c *configuration) httpsParameters() (portHTTPS uint16, forceHTTPS, serveHTTP3 bool) {
+	c.RLock()
+	defer c.RUnlock()
+
+	serveHTTP3, portHTTPS = c.DNS.ServeHTTP3, c.TLS.PortHTTPS
+	forceHTTPS = c.TLS.ForceHTTPS && c.TLS.Enabled && c.TLS.PortHTTPS != 0
+
+	return portHTTPS, forceHTTPS, serveHTTP3
+}
+
 // write saves configuration to the YAML file and also saves the user filter
 // contents to a file.  l must not be nil.
 func (c *configuration) write(
