@@ -19,6 +19,7 @@ import (
 	"github.com/AdguardTeam/AdGuardHome/internal/aghhttp"
 	"github.com/AdguardTeam/AdGuardHome/internal/aghnet"
 	"github.com/AdguardTeam/AdGuardHome/internal/aghtls"
+	"github.com/AdguardTeam/AdGuardHome/internal/configmgr"
 	"github.com/AdguardTeam/AdGuardHome/internal/updater"
 	"github.com/AdguardTeam/golibs/errors"
 	"github.com/AdguardTeam/golibs/logutil/slogutil"
@@ -582,7 +583,7 @@ func (web *webAPI) handleTLSStatus(w http.ResponseWriter, r *http.Request) {
 	tlsConf := web.tlsManager.ExtendedTLSConfig()
 
 	data := &tlsConfig{
-		tlsConfigSettings: confToTLSSettings(tlsConf),
+		tlsConfigSettings: *confToTLSSettings(tlsConf),
 		ServePlainDNS:     aghalg.BoolToNullBool(tlsConf.ServePlainDNS),
 		tlsConfigStatus:   tlsConfigStatusFromConf(&tlsConf.Status),
 	}
@@ -606,10 +607,7 @@ func (web *webAPI) handleTLSValidate(w http.ResponseWriter, r *http.Request) {
 	}
 
 	extTLSConf := web.tlsManager.ExtendedTLSConfig()
-
-	if setts.PrivateKeySaved {
-		setts.PrivateKey = extTLSConf.PrivateKey
-	}
+	setPrivateFields(setts, extTLSConf)
 
 	if err = web.validateTLSSettings(setts); err != nil {
 		web.logger.InfoContext(ctx, "validating tls settings", slogutil.KeyError, err)
@@ -626,7 +624,7 @@ func (web *webAPI) handleTLSValidate(w http.ResponseWriter, r *http.Request) {
 		ctx,
 		web.logger,
 		web.tlsManager,
-		confFromTLSSettings(&setts.tlsConfigSettings),
+		confFromTLSSettings(&setts.tlsConfigSettings, extTLSConf),
 		status,
 	)
 	resp := &tlsConfig{
@@ -650,7 +648,7 @@ func (web *webAPI) validateTLSSettings(setts *tlsConfigSettingsExt) (err error) 
 	}
 
 	var (
-		tlsConf      tlsConfigSettings
+		tlsConf      *configmgr.TLSConfig
 		webAPIAddr   netip.Addr
 		webAPIPort   uint16
 		plainDNSPort uint16
@@ -660,7 +658,7 @@ func (web *webAPI) validateTLSSettings(setts *tlsConfigSettingsExt) (err error) 
 		config.Lock()
 		defer config.Unlock()
 
-		tlsConf = confToTLSSettings(web.tlsManager.ExtendedTLSConfig())
+		tlsConf = configmgr.NewTLSConfig(web.tlsManager.ExtendedTLSConfig())
 		webAPIAddr = config.HTTPConfig.Address.Addr()
 		webAPIPort = config.HTTPConfig.Address.Port()
 		plainDNSPort = config.DNS.Port
@@ -698,16 +696,21 @@ type bindingCheck struct {
 // best-effort check to prevent an "address already in use" error.  The checked
 // ports are:
 //
-//   - [tlsConfigSettings.PortHTTPS] (TCP)
-//   - [tlsConfigSettings.PortHTTPS] (UDP, if HTTP/3 is enabled)
-//   - [tlsConfigSettings.PortDNSOverTLS]
-//   - [tlsConfigSettings.PortDNSOverQUIC]
+//   - [configmgr.TLSConfig.PortHTTPS] and [tlsConfigSettings.PortHTTPS] (TCP)
+//   - [configmgr.TLSConfig.PortHTTPS] and [tlsConfigSettings.PortHTTPS] (UDP,
+//     if HTTP/3 is enabled)
+//   - [configmgr.TLSConfig.PortDNSOverTLS] and
+//     [tlsConfigSettings.PortDNSOverTLS]
+//   - [configmgr.TLSConfig.PortDNSOverQUIC] and
+//     [tlsConfigSettings.PortDNSOverQUIC]
+//
+// currConf must not be nil.
 //
 // TODO(m.kazantsev):  Base the port check on the ports actually held by the
 // DoH, DoT, and DoQ servers instead of comparing the current and the new
 // settings.
 func checkPortAvailability(
-	currConf tlsConfigSettings,
+	currConf *configmgr.TLSConfig,
 	newConf tlsConfigSettings,
 	addr netip.Addr,
 	useHTTP3 bool,
@@ -839,12 +842,7 @@ func (web *webAPI) handleTLSConfigure(w http.ResponseWriter, r *http.Request) {
 	}()
 
 	extTLSConf := web.tlsManager.ExtendedTLSConfig()
-
-	if req.PrivateKeySaved {
-		req.PrivateKey = extTLSConf.PrivateKey
-	}
-
-	req.StrictSNICheck = extTLSConf.StrictSNICheck
+	setPrivateFields(req, extTLSConf)
 
 	err = web.validateTLSSettings(req)
 	if err != nil {
@@ -854,7 +852,7 @@ func (web *webAPI) handleTLSConfigure(w http.ResponseWriter, r *http.Request) {
 	}
 
 	status := &aghtls.TLSConfigStatus{}
-	conf := confFromTLSSettings(&req.tlsConfigSettings)
+	conf := confFromTLSSettings(&req.tlsConfigSettings, extTLSConf)
 	err = aghtls.LoadTLSConfig(ctx, web.logger, web.tlsManager, conf, status)
 	if err != nil {
 		resp := &tlsConfig{
@@ -904,6 +902,19 @@ func (web *webAPI) handleTLSConfigure(w http.ResponseWriter, r *http.Request) {
 			go web.tlsConfigChanged(context.Background())
 		}
 	}()
+}
+
+// setPrivateFields sets the settings that the frontend does not send directly
+// to their current values from the given curr.  This keeps the HTTP API
+// responses and the port checks consistent with the actual configuration.
+// setts and curr must not be nil.
+func setPrivateFields(setts *tlsConfigSettingsExt, curr *aghtls.ExtendedTLSConfig) {
+	if setts.PrivateKeySaved {
+		setts.PrivateKey = curr.PrivateKey
+	}
+
+	setts.PortDNSCrypt = curr.PortDNSCrypt
+	setts.DNSCryptConfigFile = curr.DNSCryptConfigFile
 }
 
 // setServePlainDNS updates the ServePlainDNS field of [config.DNS].

@@ -16,11 +16,7 @@ if [ "$verbose" -gt '0' ]; then
 fi
 
 markdownlint \
-	./CHANGELOG.md \
-	./CONTRIBUTING.md \
-	./HACKING.md \
-	./README.md \
-	./SECURITY.md \
+	./*.md \
 	./internal/next/changelog.md \
 	./internal/dhcpd/*.md \
 	./internal/dhcpsvc/*.md \
