@@ -232,43 +232,47 @@ func TestDHCPServer_ServeEther4_discoverMovedLease(t *testing.T) {
 		assert.Empty(t, srv.HostByIP(ctx, oldAddr))
 	}))
 
-	offeredIP := func(t *testing.T, hw net.HardwareAddr, hostname string) (ip netip.Addr) {
-		t.Helper()
-
-		pkt := newDHCPDISCOVER(t, hw)
-		req := testutil.RequireTypeAssert[*layers.DHCPv4](t, pkt.Layer(layers.LayerTypeDHCPv4))
-
-		testutil.RequireSend(t, inCh, pkt, testTimeout)
-
-		resp := assertValidResponse4(
-			t,
-			req,
-			outCh,
-			newWantRespOpts4(t, layers.DHCPMsgTypeOffer, hostname),
-		)
-		require.NotNil(t, resp)
-
-		ip, ok := netip.AddrFromSlice(resp.YourClientIP)
-		require.True(t, ok)
-
-		return ip
-	}
-
 	require.True(t, t.Run("old_free", func(t *testing.T) {
-		ip := offeredIP(t, testHWUnknown, testHostnameUnknown4)
+		ip := discoverAddr(t, inCh, outCh, testHWUnknown, testHostnameUnknown4)
 		assert.Equal(t, oldAddr, ip)
 	}))
 
 	require.True(t, t.Run("new_occupied", func(t *testing.T) {
-		ip := offeredIP(t, testHWAnother, initialLease.Hostname)
+		ip := discoverAddr(t, inCh, outCh, testHWAnother, initialLease.Hostname)
 		assert.Equal(t, newAddr, ip)
 	}))
 
 	require.True(t, t.Run("new_free", func(t *testing.T) {
 		wantIP := newAddr.Next()
-		ip := offeredIP(t, testHWDynamic, aghnet.GenerateHostname(wantIP))
+		ip := discoverAddr(t, inCh, outCh, testHWDynamic, aghnet.GenerateHostname(wantIP))
 		assert.Equal(t, wantIP, ip)
 	}))
+}
+
+// discoverAddr sends a properly constructed DHCPDISCOVER message with hw
+// address to inCh and expects the DHCP offer in outCh.  It additionally assert
+// the the offered hostname matches wantHostname.
+func discoverAddr(
+	tb testing.TB,
+	inCh chan<- gopacket.Packet,
+	outCh <-chan []byte,
+	hw net.HardwareAddr,
+	wantHostname string,
+) (ip netip.Addr) {
+	tb.Helper()
+
+	pkt := newDHCPDISCOVER(tb, hw)
+	req := testutil.RequireTypeAssert[*layers.DHCPv4](tb, pkt.Layer(layers.LayerTypeDHCPv4))
+
+	testutil.RequireSend(tb, inCh, pkt, testTimeout)
+
+	wantOpts := newWantRespOpts4(tb, layers.DHCPMsgTypeOffer, wantHostname)
+	resp := assertValidResponse4(tb, req, outCh, wantOpts)
+
+	ip, ok := netip.AddrFromSlice(resp.YourClientIP)
+	require.True(tb, ok)
+
+	return ip
 }
 
 // TODO(e.burkov):  Assert the received addresses.

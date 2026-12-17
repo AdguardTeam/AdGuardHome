@@ -180,7 +180,7 @@ func (db *JSONDatabase) Load(ctx context.Context) (leases []*Lease, err error) {
 }
 
 // load reads the JSON database file and returns its contents unmarshaled.  If
-// the file does not exist, it returns nil without an error.
+// the file does not exist, it returns nil without an error.  l must not be nil.
 func (db *JSONDatabase) load(
 	ctx context.Context,
 	l *slog.Logger,

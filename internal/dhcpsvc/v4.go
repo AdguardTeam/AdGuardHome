@@ -399,12 +399,13 @@ func (ifaces dhcpInterfacesV4) findBySubnet(ip netip.Addr) (iface4 *dhcpInterfac
 // validateStaticAddr returns an error if addr cannot be assigned to a static
 // lease.  addr must be within iface.subnet.
 func (iface *dhcpInterfaceV4) validateStaticAddr(addr netip.Addr) (err error) {
-	switch {
-	case addr == iface.gateway:
+	switch addr {
+	case iface.gateway:
 		return fmt.Errorf("lease IP %q can't be the interface gateway", addr)
-	case addr == iface.common.subnet.Addr():
+	case iface.common.subnet.Addr():
 		return fmt.Errorf("lease IP %q can't be the network address", addr)
-	case addr == aghnet.BroadcastFromPref(iface.common.subnet):
+	// TODO(e.burkov): Precalculate at initialization.
+	case aghnet.BroadcastFromPref(iface.common.subnet):
 		return fmt.Errorf("lease IP %q can't be the broadcast address", addr)
 	default:
 		return nil
