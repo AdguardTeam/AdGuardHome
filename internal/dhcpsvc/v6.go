@@ -3,8 +3,10 @@ package dhcpsvc
 import (
 	"bytes"
 	"context"
+	"encoding/binary"
 	"fmt"
 	"log/slog"
+	"math"
 	"net"
 	"net/netip"
 	"slices"
@@ -147,7 +149,7 @@ func (c *IPv6Config) validateRange(orig []error) (errs []error) {
 	}
 
 	if c.RangeStart.Compare(c.RangeEnd) >= 0 {
-		errs = append(
+		return append(
 			errs,
 			fmt.Errorf(
 				"range end: %s: must be greater than range start %s",
@@ -155,14 +157,128 @@ func (c *IPv6Config) validateRange(orig []error) (errs []error) {
 				c.RangeStart,
 			),
 		)
-	} else if !c.SubnetPrefix.Contains(c.RangeStart) {
+	}
+
+	return c.validateRangeAddrs(errs)
+}
+
+// validateRangeAddrs validates that the range belongs to the on-link prefix and
+// doesn't contain the addresses with reserved interface identifiers.  The range
+// bounds must be valid IPv6 addresses, and the range start must be less than
+// the range end.
+func (c *IPv6Config) validateRangeAddrs(orig []error) (errs []error) {
+	errs = orig
+
+	if !c.SubnetPrefix.Contains(c.RangeStart) {
 		errs = append(
 			errs,
 			fmt.Errorf("range start %s is not within %s", c.RangeStart, c.SubnetPrefix),
 		)
 	}
 
+	if !c.SubnetPrefix.Contains(c.RangeEnd) {
+		errs = append(
+			errs,
+			fmt.Errorf("range end %s is not within %s", c.RangeEnd, c.SubnetPrefix),
+		)
+	}
+
+	addrSpace, err := newIPRange(c.RangeStart, c.RangeEnd)
+	if err != nil {
+		return append(errs, err)
+	}
+
+	if addr, ok := firstReservedAddr(c.RangeStart, c.RangeEnd); ok {
+		errs = append(errs, fmt.Errorf("reserved address %s in the ip range %s", addr, addrSpace))
+	}
+
 	return errs
+}
+
+// iidRange is an inclusive range of IPv6 interface identifiers.
+type iidRange struct {
+	start uint64
+	end   uint64
+}
+
+// reservedIIDs are the reserved IPv6 interface identifiers, sorted by the
+// start.  The server must not assign the addresses that use them.
+//
+// See RFC 9915 Section 13.1 and
+// https://www.iana.org/assignments/ipv6-interface-ids.
+var reservedIIDs = []iidRange{{
+	// Subnet-Router Anycast, see RFC 4291.
+	start: 0x0000_0000_0000_0000,
+	end:   0x0000_0000_0000_0000,
+}, {
+	// The interface identifiers of the IANA Ethernet Block, see RFC 4291,
+	// and Proxy Mobile IPv6, see RFC 6543.
+	start: 0x0200_5EFF_FE00_0000,
+	end:   0x0200_5EFF_FEFF_FFFF,
+}, {
+	// Reserved Subnet Anycast Addresses, see RFC 2526.
+	start: 0xFDFF_FFFF_FFFF_FF80,
+	end:   0xFDFF_FFFF_FFFF_FFFF,
+}}
+
+// splitIPv6 returns the higher 64 bits of addr, which contain the network
+// prefix, and the lower 64 bits of addr, which are the interface identifier.
+// addr must be a valid IPv6 address.
+func splitIPv6(addr netip.Addr) (hi, iid uint64) {
+	b := addr.As16()
+
+	return binary.BigEndian.Uint64(b[:8]), binary.BigEndian.Uint64(b[8:])
+}
+
+// joinIPv6 returns the IPv6 address from hi and iid, see [splitIPv6].
+func joinIPv6(hi, iid uint64) (addr netip.Addr) {
+	var b [16]byte
+	binary.BigEndian.PutUint64(b[:8], hi)
+	binary.BigEndian.PutUint64(b[8:], iid)
+
+	return netip.AddrFrom16(b)
+}
+
+// isReservedAddr returns true if addr uses a reserved IPv6 interface
+// identifier.  addr must be a valid IPv6 address.
+func isReservedAddr(addr netip.Addr) (ok bool) {
+	_, iid := splitIPv6(addr)
+
+	return slices.ContainsFunc(reservedIIDs, func(r iidRange) (contains bool) {
+		return r.start <= iid && iid <= r.end
+	})
+}
+
+// firstReservedAddr returns the first address from start to end inclusive that
+// uses a reserved IPv6 interface identifier.  start and end must be valid IPv6
+// addresses, start must be less than end, and the range must not be greater
+// than [maxRangeLen].
+func firstReservedAddr(start, end netip.Addr) (addr netip.Addr, ok bool) {
+	startHi, startIID := splitIPv6(start)
+	endHi, endIID := splitIPv6(end)
+
+	// The range is not greater than [maxRangeLen], so it can only continue to
+	// the next 64-bit prefix.  Search the reserved addresses within the first
+	// prefix first.
+	nextPrefix := startHi != endHi
+	if nextPrefix {
+		endIID = math.MaxUint64
+	}
+
+	for _, r := range reservedIIDs {
+		iid := max(r.start, startIID)
+		if iid <= min(r.end, endIID) {
+			return joinIPv6(startHi, iid), true
+		}
+	}
+
+	if nextPrefix {
+		// The first address of the next prefix uses the Subnet-Router Anycast
+		// interface identifier.
+		return joinIPv6(endHi, 0), true
+	}
+
+	return netip.Addr{}, false
 }
 
 // isValidIPv6Prefix returns true if p is a valid IPv6 prefix.
@@ -240,7 +356,7 @@ func (srv *DHCPServer) newDHCPInterfaceV6(
 		common: &netInterface{
 			logger:         l,
 			addressChecker: srv.addrChecker,
-			subnet:         conf.SubnetPrefix,
+			subnet:         conf.SubnetPrefix.Masked(),
 			leases:         map[macKey]*Lease{},
 			indexMu:        srv.leasesMu,
 			index:          srv.leases,
@@ -250,6 +366,7 @@ func (srv *DHCPServer) newDHCPInterfaceV6(
 			leaseTTL:       conf.LeaseDuration,
 			readTimeout:    conf.ReadTimeout,
 			clock:          conf.Clock,
+			family:         netutil.AddrFamilyIPv6,
 		},
 		// Recommended values for T1 and T2 are 0.5 and 0.8 times the shortest
 		// preferred lifetime of the addresses in the IA that the server is
@@ -299,6 +416,18 @@ func (ifaces dhcpInterfacesV6) findBySubnet(ip netip.Addr) (iface6 *dhcpInterfac
 	}
 
 	return ifaces[i], true
+}
+
+// validateStaticAddr returns an error if addr cannot be assigned to a static
+// lease.  addr must be within iface.subnet.
+//
+// See RFC 9915 Section 13.1.
+func (iface *dhcpInterfaceV6) validateStaticAddr(addr netip.Addr) (err error) {
+	if isReservedAddr(addr) {
+		return fmt.Errorf("lease IP %q can't use a reserved interface identifier", addr)
+	}
+
+	return nil
 }
 
 // options returns the implicit and explicit options for the interface.  The two
@@ -482,7 +611,7 @@ func (iface *dhcpInterfaceV6) allocateForSolicit(
 	hostname string,
 ) (lease *Lease) {
 	l := iface.common.logger
-	key := macToKey(mac)
+	key := iface.common.indexKey(mac)
 
 	lease, ok := iface.common.leases[key]
 	if ok {
@@ -551,7 +680,7 @@ func (iface *dhcpInterfaceV6) leaseForIANAAddr(
 		return 0, nil, false
 	}
 
-	lease, hasLease := iface.common.leases[macToKey(mac)]
+	lease, hasLease := iface.common.leases[iface.common.indexKey(mac)]
 	if !hasLease || lease.IP != ip {
 		return iaid, nil, true
 	}
@@ -857,7 +986,7 @@ func (iface *dhcpInterfaceV6) ianaForRequest(
 	iaid uint32,
 	mac net.HardwareAddr,
 ) (iana layers.DHCPv6Option) {
-	key := macToKey(mac)
+	key := iface.common.indexKey(mac)
 	l := iface.common.logger
 
 	lease, ok := iface.common.leases[key]
@@ -875,7 +1004,7 @@ func (iface *dhcpInterfaceV6) ianaForRequest(
 
 	// A Request may come without a preceding Solicit, so commit the lease to
 	// make it visible to the lease index and the database.
-	err := iface.commit(ctx, req, lease)
+	lease, err := iface.commit(ctx, req, lease)
 	if err != nil {
 		l.WarnContext(ctx, "committing lease", slogutil.KeyError, err)
 
@@ -898,7 +1027,7 @@ func (iface *dhcpInterfaceV6) ianaForUpdate(
 	reqIANA *IANAOption,
 	mac net.HardwareAddr,
 ) (iana layers.DHCPv6Option) {
-	key := macToKey(mac)
+	key := iface.common.indexKey(mac)
 	l := iface.common.logger
 
 	reqIP, hasReqIP := reqIANA.requestedAddr()
@@ -919,7 +1048,7 @@ func (iface *dhcpInterfaceV6) ianaForUpdate(
 		return newIANAWithStatus(reqIANA.ID, layers.DHCPv6StatusCodeNoBinding)
 	}
 
-	err := iface.commit(ctx, req, lease)
+	lease, err := iface.commit(ctx, req, lease)
 	if err != nil {
 		l.WarnContext(ctx, "committing lease", slogutil.KeyError, err)
 
@@ -931,26 +1060,32 @@ func (iface *dhcpInterfaceV6) ianaForUpdate(
 
 // commit updates the lease allocated previously via a SOLICIT, or during
 // handling the Rapid Commit option, assigning a hostname according to req and
-// extending the expiry of a dynamic lease.  It deallocates the lease if the one
-// fails to be committed.  lease must be non-nil and allocated for the client
-// corresponding to req, iface.common.indexMu mutex must be locked.
+// extending the expiry of a dynamic lease.  It returns the committed lease,
+// which replaces lease within iface.  If the commit fails, iface keeps lease as
+// it was before the call, and the address stays reserved for the client.
+// lease must be non-nil and allocated for the client corresponding to req,
+// iface.common.indexMu mutex must be locked.
 func (iface *dhcpInterfaceV6) commit(
 	ctx context.Context,
 	req *layers.DHCPv6,
 	lease *Lease,
-) (err error) {
+) (committed *Lease, err error) {
 	l := iface.common.logger
 
+	// Don't modify the stored lease, so that it stays the same if the commit
+	// fails.
+	committed = lease.Clone()
+
 	// Don't change the hostname if it is already set.
-	if !netutil.IsValidHostname(lease.Hostname) {
+	if !netutil.IsValidHostname(committed.Hostname) {
 		hostname := clientFQDN6(req)
 		if !netutil.IsValidHostname(hostname) {
-			hostname = aghnet.GenerateHostname(lease.IP)
+			hostname = aghnet.GenerateHostname(committed.IP)
 		}
 
-		lease.Hostname = hostname
+		committed.Hostname = hostname
 
-		l.DebugContext(ctx, "updated lease hostname", "hostname", hostname, "ip", lease.IP)
+		l.DebugContext(ctx, "updated lease hostname", "hostname", hostname, "ip", committed.IP)
 	}
 
 	// Every successful commit extends the lifetimes of the addresses of a
@@ -958,15 +1093,12 @@ func (iface *dhcpInterfaceV6) commit(
 	// Static leases have no expiry.
 	//
 	// See RFC 9915 Sections 18.3.4 and 18.3.5.
-	lease.setExpiry(iface.common.clock.Now().Add(iface.common.leaseTTL))
+	committed.setExpiry(iface.common.clock.Now().Add(iface.common.leaseTTL))
 
-	err = iface.common.index.update(ctx, lease, iface.common)
+	err = iface.common.index.update(ctx, committed, iface.common)
 	if err != nil {
-		rmErr := iface.common.removeLease(lease)
-		err = errors.WithDeferred(err, rmErr)
-
-		return fmt.Errorf("committing lease for ip %s: %w", lease.IP, err)
+		return nil, fmt.Errorf("committing lease for ip %s: %w", committed.IP, err)
 	}
 
-	return nil
+	return committed, nil
 }

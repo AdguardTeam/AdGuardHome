@@ -100,6 +100,18 @@ const (
 	// the IPv4 interface used in tests.
 	testSubnetMaskV4Str = "255.255.255.0"
 
+	// testSubnetV4Str is the string representation of the subnet of the IPv4
+	// interface used in tests.
+	testSubnetV4Str = "192.0.2.0/24"
+
+	// testNetworkV4Str is the string representation of the network address of
+	// the IPv4 interface used in tests.
+	testNetworkV4Str = "192.0.2.0"
+
+	// testBroadcastV4Str is the string representation of the broadcast address
+	// of the IPv4 interface used in tests.
+	testBroadcastV4Str = "192.0.2.255"
+
 	// testRangeStartV4Str is the string representation of the range start of
 	// the IPv4 interface used in tests.
 	testRangeStartV4Str = "192.0.2.100"
@@ -183,6 +195,9 @@ var (
 	// interface, compliant with [testIPv4Conf], i.e. outside of the range,
 	// within the subnet, not equal to the gateway.
 	testIfaceAddrV4 = netip.MustParseAddr(testIfaceAddrV4Str)
+
+	// testNetworkV4 is the network address of the test IPv4 subnet.
+	testNetworkV4 = netip.MustParseAddr(testNetworkV4Str)
 
 	// testIfaceAddrV6 is a common valid IPv6 address of the test network
 	// interface, compliant with [testIPv6Conf], i.e. outside of the range,
@@ -280,6 +295,10 @@ var (
 	// testIPv4OutOfRange is the test IP address outside the configured range
 	// for [testIPv4Conf].
 	testIPv4OutOfRange = testIPv4Conf.RangeEnd.Next()
+
+	// testIPv4OutOfSubnets is the test IP address outside the subnets of all
+	// the interfaces in [testInterfaceConf].
+	testIPv4OutOfSubnets = netip.MustParseAddr("203.0.113.1")
 )
 
 // IPv6 addresses for tests.
@@ -305,6 +324,14 @@ var (
 	// testIPv6OtherSubnet is the test IP address for a client on another
 	// subnet.
 	testIPv6OtherSubnet = netip.MustParseAddr(testAnotherRangeStartV6Str)
+
+	// testIPv6OutOfSubnets is the test IP address outside the subnets of all
+	// the interfaces in [testInterfaceConf].
+	testIPv6OutOfSubnets = netip.MustParseAddr("2001:dba::1")
+
+	// testIPv6Anycast is the Subnet-Router Anycast address of the subnet of
+	// [testIPv6Conf].
+	testIPv6Anycast = netip.MustParseAddr("2001:db8::")
 )
 
 // Time-related variables for test cases.

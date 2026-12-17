@@ -58,7 +58,8 @@ type Interface interface {
 	Leases(ctx context.Context) (ls []*Lease)
 
 	// AddLease adds a new DHCP lease.  l must be valid according to
-	// [Lease.Validate].  It returns an error if l already exists.
+	// [Lease.Validate].  It returns an error if l already exists.  l must not
+	// be modified after call to this method.
 	AddLease(ctx context.Context, l *Lease) (err error)
 
 	// UpdateStaticLease replaces an existing static DHCP lease.  l must be

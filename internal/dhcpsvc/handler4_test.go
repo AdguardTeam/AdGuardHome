@@ -10,7 +10,6 @@ import (
 
 	"github.com/AdguardTeam/AdGuardHome/internal/aghnet"
 	"github.com/AdguardTeam/AdGuardHome/internal/dhcpsvc"
-	"github.com/AdguardTeam/golibs/logutil/slogutil"
 	"github.com/AdguardTeam/golibs/testutil"
 	"github.com/gopacket/gopacket"
 	"github.com/gopacket/gopacket/layers"
@@ -209,7 +208,6 @@ func TestDHCPServer_ServeEther4_discoverMovedLease(t *testing.T) {
 		Interfaces:           testIPv4InterfacesConf,
 		NetworkDeviceManager: ndMgr,
 		Enabled:              true,
-		Logger:               slogutil.New(&slogutil.Config{Level: slogutil.LevelDebug}),
 	})
 
 	initialLease := &dhcpsvc.Lease{
@@ -916,6 +914,47 @@ func TestDHCPServer_ServeEther4_declineReleasesHostname(t *testing.T) {
 		}
 
 		require.NoError(t, srv.AddLease(ctx, l))
+	}))
+}
+
+func TestDHCPServer_ServeEther4_declineStoreError(t *testing.T) {
+	t.Parallel()
+
+	storedCh := make(chan struct{}, 1)
+
+	db := newTestDatabase(t)
+	db.onStore = func(_ context.Context, _ []*dhcpsvc.Lease) (err error) {
+		storedCh <- struct{}{}
+
+		return assert.AnError
+	}
+
+	ndMgr, inCh, outCh, _ := newTestNetworkDeviceManager(t, testIfaceAddrV4)
+	srv := startTestDHCPServer(t, &dhcpsvc.Config{
+		Database:             db,
+		Interfaces:           testIPv4InterfacesConf,
+		NetworkDeviceManager: ndMgr,
+		Enabled:              true,
+	})
+
+	require.True(t, t.Run("decline", func(t *testing.T) {
+		pkt := newDHCPDECLINE(t, testHWDynamic, testIPv4Dynamic)
+		testutil.RequireSend(t, inCh, pkt, testTimeout)
+
+		_, ok := testutil.RequireReceive(t, storedCh, testTimeout)
+		require.True(t, ok)
+
+		// The lease must stay unchanged, since it isn't blocked in the database.
+		ctx := testutil.ContextWithTimeout(t, testTimeout)
+		assert.Equal(t, testIPv4Dynamic, srv.IPByHost(ctx, testLease4HostnameDynamic))
+		assert.Equal(t, testHWDynamic, srv.MACByIP(ctx, testIPv4Dynamic))
+		assert.Contains(t, srv.Leases(ctx), testLease4Dynamic)
+	}))
+
+	require.True(t, t.Run("discover", func(t *testing.T) {
+		// The client still has its lease, so it gets the same address.
+		ip := discoverAddr(t, inCh, outCh, testHWDynamic, testLease4HostnameDynamic)
+		assert.Equal(t, testIPv4Dynamic, ip)
 	}))
 }
 

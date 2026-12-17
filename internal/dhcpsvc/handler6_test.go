@@ -666,6 +666,45 @@ func TestDHCPServer_ServeEther6_renew(t *testing.T) {
 	}
 }
 
+func TestDHCPServer_ServeEther6_renewStoreError(t *testing.T) {
+	t.Parallel()
+
+	db := newTestDatabase(t)
+	db.onStore = func(_ context.Context, _ []*dhcpsvc.Lease) (err error) {
+		return assert.AnError
+	}
+
+	ndMgr, inCh, outCh, _ := newTestNetworkDeviceManager(t, testIfaceAddrV6)
+	srv := startTestDHCPServer(t, &dhcpsvc.Config{
+		Database:             db,
+		Interfaces:           testIPv6InterfacesConf,
+		NetworkDeviceManager: ndMgr,
+		Logger:               testLogger,
+		Enabled:              true,
+	})
+
+	pkt := newDHCPv6Renew(t, testHWRenewing, testIPv6Renewing)
+	req := testutil.RequireTypeAssert[*layers.DHCPv6](t, pkt.Layer(layers.LayerTypeDHCPv6))
+
+	testutil.RequireSend(t, inCh, pkt, testTimeout)
+
+	wantOpts := newWantDHCPv6Opts(
+		t,
+		testHWRenewing,
+		newOptIANAStatus(t, testIAID, layers.DHCPv6StatusCodeNoAddrsAvail),
+		defaultOptPref,
+		defaultOptSolMaxRT,
+	)
+	assertValidResponse6(t, req, outCh, wantOpts)
+
+	// The lease must keep its expiry and stay reserved for the client.
+	ctx := testutil.ContextWithTimeout(t, testTimeout)
+	leases := srv.Leases(ctx)
+	assert.Contains(t, leases, testLease6Renewing)
+	assert.NotContains(t, leases, testLease6Renewed)
+	assert.Equal(t, testHWRenewing, srv.MACByIP(ctx, testIPv6Renewing))
+}
+
 func TestDHCPServer_ServeEther6_rebind(t *testing.T) {
 	t.Parallel()
 

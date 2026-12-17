@@ -9,6 +9,9 @@ type Database interface {
 	// Load loads leases from the database.  If err is not nil, leases must be
 	// nil.  Leases must not be modified.
 	//
+	// Implementations may skip the invalid entries, instead of returning an
+	// error.  Implementations should log or report the skipped entries.
+	//
 	// Implementations must document the sorting order, if the one is defined.
 	// It must be safe for concurrent use.
 	Load(ctx context.Context) (leases []*Lease, err error)

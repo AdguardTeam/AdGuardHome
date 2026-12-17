@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"log/slog"
 	"net/netip"
-	"slices"
 	"strings"
 
 	"github.com/AdguardTeam/golibs/logutil/slogutil"
@@ -54,145 +53,188 @@ func (idx *leaseIndex) leaseByName(name string) (l *Lease, ok bool) {
 	return l, ok
 }
 
-// clear removes all leases from idx.  It doesn't clear interfaces' leases.
+// clear removes all leases from idx.  It stores the empty set of leases first
+// and changes idx only if the storing succeeds.  It doesn't clear interfaces'
+// leases.
 func (idx *leaseIndex) clear(ctx context.Context) (err error) {
-	clear(idx.byAddr)
-	clear(idx.byName)
-
-	err = idx.dbStore(ctx)
+	err = idx.database.Store(ctx, []*Lease{})
 	if err != nil {
 		// Don't wrap the error since it's informative enough as is.
 		return err
 	}
 
+	clear(idx.byAddr)
+	clear(idx.byName)
+
 	return nil
 }
 
-// add adds l into idx and into iface.  l must be valid, iface should be
-// responsible for l's IP.  It returns an error if l duplicates at least a
-// single value of another lease.  Leases with empty hostnames skip the hostname
-// uniqueness check and aren't indexed by it.  It doesn't store the leases into
-// the database.
-func (idx *leaseIndex) add(l *Lease, iface *netInterface) (err error) {
-	loweredName := strings.ToLower(l.Hostname)
+// add adds l into idx and into iface, and stores the result into the database.
+// It stores the leases first and changes idx and iface only if the storing
+// succeeds.  l must be valid, iface should be responsible for l's IP.  It
+// returns an error if l duplicates at least a single value of another lease.
+// Leases with empty hostnames skip the hostname uniqueness check and aren't
+// indexed by it.  idx owns l after a successful call.
+func (idx *leaseIndex) add(ctx context.Context, l *Lease, iface *netInterface) (err error) {
+	err = idx.checkAdd(l, iface)
+	if err != nil {
+		// Don't wrap the error, because it's informative enough as is.
+		return err
+	}
 
+	err = idx.dbStore(ctx, nil, l)
+	if err != nil {
+		// Don't wrap the error since it's informative enough as is.
+		return err
+	}
+
+	idx.put(l, iface)
+
+	return nil
+}
+
+// insert adds l into idx and into iface, the same as [leaseIndex.add], but
+// doesn't store the leases into the database.
+func (idx *leaseIndex) insert(l *Lease, iface *netInterface) (err error) {
+	err = idx.checkAdd(l, iface)
+	if err != nil {
+		// Don't wrap the error, because it's informative enough as is.
+		return err
+	}
+
+	idx.put(l, iface)
+
+	return nil
+}
+
+// checkAdd returns an error if l can't be added into idx and into iface.  l
+// must be valid.
+func (idx *leaseIndex) checkAdd(l *Lease, iface *netInterface) (err error) {
 	if _, ok := idx.byAddr[l.IP]; ok {
 		return fmt.Errorf("lease for ip %s already exists", l.IP)
 	}
 
-	if loweredName != "" {
-		if _, ok := idx.byName[loweredName]; ok {
+	if name := strings.ToLower(l.Hostname); name != "" {
+		if _, ok := idx.byName[name]; ok {
 			return fmt.Errorf("lease for hostname %s already exists", l.Hostname)
 		}
 	}
 
-	err = iface.addLease(l)
-	if err != nil {
-		// Don't wrap the error, because it's informative enough as is.
-		return err
-	}
-
-	idx.byAddr[l.IP] = l
-	if loweredName != "" {
-		idx.byName[loweredName] = l
+	if _, ok := iface.leases[iface.indexKey(l.HWAddr)]; ok {
+		return fmt.Errorf("lease for mac %s already exists", l.HWAddr)
 	}
 
 	return nil
 }
 
-// remove removes l from idx and from iface.  l must be valid, iface should
-// contain the same lease or the lease itself.  It returns an error if the lease
-// not found.  Leases with empty hostnames are not indexed by name, so that
-// hostname is not checked for them.
-func (idx *leaseIndex) remove(ctx context.Context, l *Lease, iface *netInterface) (err error) {
-	loweredName := strings.ToLower(l.Hostname)
+// put adds l into idx and into iface without any checks.  l must be checked
+// with [leaseIndex.checkAdd].
+func (idx *leaseIndex) put(l *Lease, iface *netInterface) {
+	if !l.IsBlocked() {
+		iface.addAndSetLease(iface.indexKey(l.HWAddr), l)
+	}
+	idx.index(l)
+}
 
-	if _, ok := idx.byAddr[l.IP]; !ok {
+// index adds l into the lookup maps of idx.  l must not be nil.
+func (idx *leaseIndex) index(l *Lease) {
+	idx.byAddr[l.IP] = l
+	if name := strings.ToLower(l.Hostname); name != "" {
+		idx.byName[name] = l
+	}
+}
+
+// unindex removes l from the lookup maps of idx.  It only removes the entries
+// that point to l.  l must not be nil.
+func (idx *leaseIndex) unindex(l *Lease) {
+	if idx.byAddr[l.IP] == l {
+		delete(idx.byAddr, l.IP)
+	}
+
+	if name := strings.ToLower(l.Hostname); name != "" && idx.byName[name] == l {
+		delete(idx.byName, name)
+	}
+}
+
+// remove removes the lease equal to l from idx and from iface, and stores the
+// result into the database.  l must be valid, iface should contain the lease.
+// It returns an error if the lease is not found.  Leases with empty hostnames
+// are not indexed by name, so that hostname is not checked for them.
+func (idx *leaseIndex) remove(ctx context.Context, l *Lease, iface *netInterface) (err error) {
+	stored, ok := idx.byAddr[l.IP]
+	if !ok {
 		return fmt.Errorf("no lease for ip %s", l.IP)
 	}
 
-	if loweredName != "" {
-		if _, ok := idx.byName[loweredName]; !ok {
-			return fmt.Errorf("no lease for hostname %s", l.Hostname)
-		}
+	if name := strings.ToLower(l.Hostname); name != "" && idx.byName[name] != stored {
+		return fmt.Errorf("no lease for hostname %s", l.Hostname)
 	}
 
-	err = iface.removeLease(l)
-	if err != nil {
-		// Don't wrap the error, because it's informative enough as is.
-		return err
+	if !l.IsBlocked() && iface.leases[iface.indexKey(l.HWAddr)] != stored {
+		return fmt.Errorf("no lease for mac %s", l.HWAddr)
 	}
 
-	delete(idx.byAddr, l.IP)
-	if loweredName != "" {
-		delete(idx.byName, loweredName)
-	}
+	return idx.drop(ctx, stored, iface)
+}
 
-	err = idx.dbStore(ctx)
+// drop removes l from idx and from iface.  It stores the leases first and
+// changes idx and iface only if the storing succeeds.  l must be the lease
+// stored in idx.
+func (idx *leaseIndex) drop(ctx context.Context, l *Lease, iface *netInterface) (err error) {
+	err = idx.dbStore(ctx, l, nil)
 	if err != nil {
 		// Don't wrap the error since it's informative enough as is.
 		return err
 	}
 
+	iface.deleteLease(l)
+	idx.unindex(l)
+
 	return nil
 }
 
-// update updates l in idx and in iface.  l must be valid, iface should be
-// responsible for l's IP.  It returns an error if l duplicates at least a
-// single value of another lease, except for the updated lease itself.  Leases
-// with empty hostnames skip the hostname uniqueness check and aren't indexed
-// by it.
+// update replaces the lease of iface with the hardware address of l by l, both
+// in idx and in iface, and stores the result into the database.  It stores the
+// leases first and changes idx and iface only if the storing succeeds.  l must
+// be valid, iface should be responsible for l's IP.  It returns an error if
+// iface has no lease for the hardware address of l, or if l duplicates at
+// least a single value of another lease.  Leases with empty hostnames skip the
+// hostname uniqueness check and aren't indexed by it.  idx owns l after a
+// successful call, so l must not be the lease stored in idx.
 func (idx *leaseIndex) update(
 	ctx context.Context,
 	l *Lease,
 	iface *netInterface,
 ) (err error) {
-	existing, ok := idx.byAddr[l.IP]
-	if ok && !slices.Equal(l.HWAddr, existing.HWAddr) {
+	// The lease of iface may be reserved, but not indexed yet.
+	prev, ok := iface.leases[iface.indexKey(l.HWAddr)]
+	if !ok {
+		return fmt.Errorf("no lease for mac %s", l.HWAddr)
+	}
+
+	// Compare the pointers, since the indexed lease of another client may have
+	// the same hardware address, if it's a lease of another address family.
+	if existing, has := idx.byAddr[l.IP]; has && existing != prev {
 		return fmt.Errorf("lease for ip %s already exists", l.IP)
 	}
 
-	loweredName := strings.ToLower(l.Hostname)
-
-	if loweredName != "" {
-		existing, ok = idx.byName[loweredName]
-		if ok && !slices.Equal(l.HWAddr, existing.HWAddr) {
+	if name := strings.ToLower(l.Hostname); name != "" {
+		if existing, has := idx.byName[name]; has && existing != prev {
 			return fmt.Errorf("lease for hostname %s already exists", l.Hostname)
 		}
 	}
 
-	prev, err := iface.updateLease(l)
+	err = idx.dbStore(ctx, prev, l)
 	if err != nil {
-		// Don't wrap the error, because it's informative enough as is.
+		// Don't wrap the error since it's informative enough as is.
 		return err
 	}
 
-	// Remove any previous entries for the updated lease from the index.
-	idx.removeByPtr(l, prev)
+	iface.replaceLease(prev, l)
+	idx.unindex(prev)
+	idx.index(l)
 
-	// Add the updated lease to the index.
-	idx.byAddr[l.IP] = l
-	if loweredName != "" {
-		idx.byName[loweredName] = l
-	}
-
-	return idx.dbStore(ctx)
-}
-
-// removeByPtr removes the given leases from the index by their pointers,
-// ignoring the actual content of the leases.
-func (idx *leaseIndex) removeByPtr(ls ...*Lease) {
-	for addr, indexed := range idx.byAddr {
-		if slices.Contains(ls, indexed) {
-			delete(idx.byAddr, addr)
-		}
-	}
-
-	for name, indexed := range idx.byName {
-		if slices.Contains(ls, indexed) {
-			delete(idx.byName, name)
-		}
-	}
+	return nil
 }
 
 // rangeLeases calls f for each lease in idx in an unspecified order until f
@@ -235,6 +277,13 @@ func (idx *leaseIndex) indexLeases(
 ) {
 	var v4, v6 uint
 	for i, l := range leases {
+		err := l.Validate()
+		if err != nil {
+			logger.WarnContext(ctx, "invalid lease", "idx", i, slogutil.KeyError, err, "lease", l)
+
+			continue
+		}
+
 		iface, err := ifaceForLease(l, ifaces4, ifaces6)
 		if err != nil {
 			logger.WarnContext(ctx, "searching lease iface", "idx", i, slogutil.KeyError, err)
@@ -242,7 +291,7 @@ func (idx *leaseIndex) indexLeases(
 			continue
 		}
 
-		err = idx.add(l.Clone(), iface)
+		err = idx.insert(l.Clone(), iface)
 		if err != nil {
 			logger.WarnContext(ctx, "adding lease", "idx", i, slogutil.KeyError, err)
 
@@ -260,12 +309,19 @@ func (idx *leaseIndex) indexLeases(
 	logger.InfoContext(ctx, "loaded leases", "v4", v4, "v6", v6, "total", len(leases))
 }
 
-// dbStore writes leases to the database file.  The [DHCPServer.leasesMu] must
-// be locked.
-func (idx *leaseIndex) dbStore(ctx context.Context) (err error) {
-	leases := make([]*Lease, 0, len(idx.byAddr))
+// dbStore writes the indexed leases to the database, except for old, and adds
+// upd to them.  old and upd may be nil.  It doesn't change idx.  The
+// [DHCPServer.leasesMu] must be locked.
+func (idx *leaseIndex) dbStore(ctx context.Context, old, upd *Lease) (err error) {
+	leases := make([]*Lease, 0, len(idx.byAddr)+1)
 	for _, l := range idx.byAddr {
-		leases = append(leases, l)
+		if l != old {
+			leases = append(leases, l)
+		}
+	}
+
+	if upd != nil {
+		leases = append(leases, upd)
 	}
 
 	err = idx.database.Store(ctx, leases)

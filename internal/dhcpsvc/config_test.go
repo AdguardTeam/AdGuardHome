@@ -4,6 +4,7 @@ import (
 	"net/netip"
 	"testing"
 
+	"github.com/AdguardTeam/AdGuardHome/internal/aghnet"
 	"github.com/AdguardTeam/AdGuardHome/internal/dhcpsvc"
 	"github.com/AdguardTeam/golibs/errors"
 	"github.com/AdguardTeam/golibs/testutil"
@@ -65,6 +66,22 @@ func TestIPv4Config_Validate(t *testing.T) {
 		Type: layers.DHCPOptPad,
 	}}
 
+	confNetworkInRange := *testIPv4Conf
+	confNetworkInRange.RangeStart = netip.MustParseAddr(testNetworkV4Str)
+
+	confBroadcastInRange := *testIPv4Conf
+	confBroadcastInRange.RangeEnd = netip.MustParseAddr(testBroadcastV4Str)
+
+	confSlash30 := *testIPv4Conf
+	confSlash30.SubnetMask = netip.AddrFrom4([4]byte{255, 255, 255, 252})
+	confSlash30.RangeStart = confSlash30.GatewayIP.Next()
+	confSlash30.RangeEnd = aghnet.BroadcastFromPref(netip.PrefixFrom(testNetworkV4, 30))
+
+	confSlash29 := *testIPv4Conf
+	confSlash29.SubnetMask = netip.AddrFrom4([4]byte{255, 255, 255, 248})
+	confSlash29.RangeStart = confSlash29.GatewayIP.Next()
+	confSlash29.RangeEnd = confSlash29.RangeStart.Next().Next().Next().Next()
+
 	testCases := []struct {
 		name       string
 		conf       *dhcpsvc.IPv4Config
@@ -89,7 +106,7 @@ func TestIPv4Config_Validate(t *testing.T) {
 		name: "bad_gateway_ip",
 		conf: &confBadGatewayIP,
 		wantErrMsg: "gateway ip: " + testRangeStartV6Str + ": must be a valid ipv4" + "\n" +
-			"range start " + testRangeStartV4Str + " is not within " + testRangeStartV6Str + "/24",
+			"range start " + testRangeStartV4Str + " is not within 2001:d00::/24",
 	}, {
 		name:       "bad_subnet_mask",
 		conf:       &confBadSubnetMask,
@@ -99,13 +116,13 @@ func TestIPv4Config_Validate(t *testing.T) {
 		conf: &confBadRangeStart,
 		wantErrMsg: "range start: " + testRangeStartV6Str + ": must be a valid ipv4" + "\n" +
 			"range start " + testRangeStartV6Str + " is not within " +
-			testGatewayIPv4Str + "/24" + "\n" + "invalid ip range: " + testRangeStartV6Str +
+			testSubnetV4Str + "\n" + "invalid ip range: " + testRangeStartV6Str +
 			" and " + testRangeEndV4Str + " must be within the same address family",
 	}, {
 		name: "bad_range_end",
 		conf: &confBadRangeEnd,
 		wantErrMsg: "range end: " + testRangeStartV6Str + ": must be a valid ipv4" + "\n" +
-			"range end " + testRangeStartV6Str + " is not within " + testGatewayIPv4Str + "/24" +
+			"range end " + testRangeStartV6Str + " is not within " + testSubnetV4Str +
 			"\n" + "invalid ip range: " + testRangeStartV4Str + " and " + testRangeStartV6Str +
 			" must be within the same address family",
 	}, {
@@ -124,6 +141,26 @@ func TestIPv4Config_Validate(t *testing.T) {
 		name:       "bad_option_code",
 		conf:       &confBadOptionCode,
 		wantErrMsg: "options: at index: 0: code: out of range: must be no less than 1, got 0",
+	}, {
+		name: "network_in_range",
+		conf: &confNetworkInRange,
+		wantErrMsg: "gateway ip " + testGatewayIPv4Str + " in the ip range " +
+			testNetworkV4Str + "-" + testRangeEndV4Str + "\n" +
+			"network address " + testNetworkV4Str + " in the ip range " +
+			testNetworkV4Str + "-" + testRangeEndV4Str,
+	}, {
+		name: "broadcast_in_range",
+		conf: &confBroadcastInRange,
+		wantErrMsg: "broadcast address " + testBroadcastV4Str + " in the ip range " +
+			testRangeStartV4Str + "-" + testBroadcastV4Str,
+	}, {
+		name:       "slash_30_broadcast_in_range",
+		conf:       &confSlash30,
+		wantErrMsg: "broadcast address 192.0.2.3 in the ip range 192.0.2.2-192.0.2.3",
+	}, {
+		name:       "slash_29_valid",
+		conf:       &confSlash29,
+		wantErrMsg: "",
 	}}
 
 	for _, tc := range testCases {
@@ -172,6 +209,25 @@ func TestIPv6Config_Validate(t *testing.T) {
 	confBadLeaseDuration := *testIPv6Conf
 	confBadLeaseDuration.LeaseDuration = 0
 
+	confRangeEndOutside := *testIPv6Conf
+	confRangeEndOutside.RangeEnd = netip.MustParseAddr("2001:db8:0:1::ff")
+
+	confAnycastInRange := *testIPv6Conf
+	confAnycastInRange.RangeStart = netip.MustParseAddr("2001:db8::")
+
+	confEthernetBlockInRange := *testIPv6Conf
+	confEthernetBlockInRange.RangeStart = netip.MustParseAddr("2001:db8::200:5eff:fdff:ffff")
+	confEthernetBlockInRange.RangeEnd = netip.MustParseAddr("2001:db8::200:5eff:fe00:1")
+
+	confSubnetAnycastInRange := *testIPv6Conf
+	confSubnetAnycastInRange.RangeStart = netip.MustParseAddr("2001:db8::fdff:ffff:ffff:ff00")
+	confSubnetAnycastInRange.RangeEnd = netip.MustParseAddr("2001:db8::fdff:ffff:ffff:ff80")
+
+	confCrossPrefix := *testIPv6Conf
+	confCrossPrefix.SubnetPrefix = netip.MustParsePrefix("2001:db8::/63")
+	confCrossPrefix.RangeStart = netip.MustParseAddr("2001:db8::ffff:ffff:ffff:fff0")
+	confCrossPrefix.RangeEnd = netip.MustParseAddr("2001:db8:0:1::10")
+
 	testCases := []struct {
 		name       string
 		conf       *dhcpsvc.IPv6Config
@@ -214,9 +270,10 @@ func TestIPv6Config_Validate(t *testing.T) {
 		conf:       &confZeroSubnetPrefix,
 		wantErrMsg: "subnet prefix: invalid Prefix: must be a valid ipv6 prefix",
 	}, {
-		name:       "bad_prefix",
-		conf:       &confBadPrefix,
-		wantErrMsg: "range start " + testRangeStartV6Str + " is not within 2001:db9::/64",
+		name: "bad_prefix",
+		conf: &confBadPrefix,
+		wantErrMsg: "range start " + testRangeStartV6Str + " is not within 2001:db9::/64\n" +
+			"range end 2001:db8::ff is not within 2001:db9::/64",
 	}, {
 		name:       "bad_prefix_family",
 		conf:       &confBadPrefixFamily,
@@ -225,6 +282,31 @@ func TestIPv6Config_Validate(t *testing.T) {
 		name:       "bad_option_length",
 		conf:       &confBadOptionLength,
 		wantErrMsg: "options: at index: 0: length: not equal to expected value: got 3, want 1",
+	}, {
+		name: "range_end_outside",
+		conf: &confRangeEndOutside,
+		wantErrMsg: "range end 2001:db8:0:1::ff is not within 2001:db8::/64\n" +
+			"invalid ip range: range length must be within 4294967295",
+	}, {
+		name: "anycast_in_range",
+		conf: &confAnycastInRange,
+		wantErrMsg: "reserved address 2001:db8:: in the ip range " +
+			"2001:db8::-2001:db8::ff",
+	}, {
+		name: "ethernet_block_in_range",
+		conf: &confEthernetBlockInRange,
+		wantErrMsg: "reserved address 2001:db8::200:5eff:fe00:0 in the ip range " +
+			"2001:db8::200:5eff:fdff:ffff-2001:db8::200:5eff:fe00:1",
+	}, {
+		name: "subnet_anycast_in_range",
+		conf: &confSubnetAnycastInRange,
+		wantErrMsg: "reserved address 2001:db8::fdff:ffff:ffff:ff80 in the ip range " +
+			"2001:db8::fdff:ffff:ffff:ff00-2001:db8::fdff:ffff:ffff:ff80",
+	}, {
+		name: "cross_prefix",
+		conf: &confCrossPrefix,
+		wantErrMsg: "reserved address 2001:db8:0:1:: in the ip range " +
+			"2001:db8::ffff:ffff:ffff:fff0-2001:db8:0:1::10",
 	}, {
 		name:       "valid",
 		conf:       testIPv6Conf,

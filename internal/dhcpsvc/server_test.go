@@ -63,6 +63,36 @@ func TestDHCPServer_AddLease(t *testing.T) {
 		wantErrMsg: "adding lease: no interface for ip " +
 			testIPv4OutOfRange.String() + ": out of range",
 	}, {
+		name: "static_outside_subnets",
+		want: &dhcpsvc.Lease{
+			Hostname: testLease4HostnameUnknown,
+			IP:       testIPv4OutOfSubnets,
+			HWAddr:   testHWUnknown,
+			IsStatic: true,
+		},
+		wantErrMsg: "adding lease: no interface for ip " +
+			testIPv4OutOfSubnets.String() + ": out of range",
+	}, {
+		name: "static_v6_outside_subnets",
+		want: &dhcpsvc.Lease{
+			Hostname: testLease6HostnameUnknown,
+			IP:       testIPv6OutOfSubnets,
+			HWAddr:   testHWUnknown,
+			IsStatic: true,
+		},
+		wantErrMsg: "adding lease: no interface for ip " +
+			testIPv6OutOfSubnets.String() + ": out of range",
+	}, {
+		name: "static_v6_anycast",
+		want: &dhcpsvc.Lease{
+			Hostname: testLease6HostnameUnknown,
+			IP:       testIPv6Anycast,
+			HWAddr:   testHWUnknown,
+			IsStatic: true,
+		},
+		wantErrMsg: `adding lease: lease IP "` + testIPv6Anycast.String() +
+			`" can't use a reserved interface identifier`,
+	}, {
 		name: "static_gateway",
 		want: &dhcpsvc.Lease{
 			Hostname: testLease4HostnameUnknown,
@@ -279,6 +309,28 @@ func TestDHCPServer_UpdateStaticLease(t *testing.T) {
 		wantErrMsg: "updating static lease: no interface for ip " +
 			testIPv4OutOfRange.String() + ": out of range",
 	}, {
+		name: "outside_subnets",
+		lease: &dhcpsvc.Lease{
+			IP:       testIPv4OutOfSubnets,
+			Expiry:   time.Time{},
+			Hostname: testLease4HostnameStatic,
+			HWAddr:   testHWStatic,
+			IsStatic: true,
+		},
+		wantErrMsg: "updating static lease: no interface for ip " +
+			testIPv4OutOfSubnets.String() + ": out of range",
+	}, {
+		name: "v6_anycast",
+		lease: &dhcpsvc.Lease{
+			IP:       testIPv6Anycast,
+			Expiry:   time.Time{},
+			Hostname: testLease6HostnameStatic,
+			HWAddr:   testHWStatic,
+			IsStatic: true,
+		},
+		wantErrMsg: `updating static lease: lease IP "` + testIPv6Anycast.String() +
+			`" can't use a reserved interface identifier`,
+	}, {
 		name: "gateway",
 		lease: &dhcpsvc.Lease{
 			IP:       testIPv4Conf.GatewayIP,
@@ -354,6 +406,19 @@ func TestDHCPServer_UpdateStaticLease(t *testing.T) {
 		},
 		wantErrMsg: "updating static lease: lease for hostname " +
 			strings.ToUpper(testLease4HostnameDynamic) + " already exists",
+	}, {
+		// The hostname belongs to the IPv6 lease of the same client, which
+		// is another lease.
+		name: "duplicate_hostname_other_family",
+		lease: &dhcpsvc.Lease{
+			IP:       testIPv4Static,
+			Expiry:   time.Time{},
+			Hostname: testLease6HostnameStatic,
+			HWAddr:   testHWStatic,
+			IsStatic: true,
+		},
+		wantErrMsg: "updating static lease: lease for hostname " + testLease6HostnameStatic +
+			" already exists",
 	}, {
 		name: "valid",
 		lease: &dhcpsvc.Lease{
@@ -534,7 +599,7 @@ func TestDHCPServer_RemoveLease_blocked(t *testing.T) {
 	reloadedLease := &dhcpsvc.Lease{
 		IP:       testIPv4Dynamic,
 		Expiry:   testExpiryDynamicLease,
-		Hostname: "",
+		Hostname: testLease4HostnameDynamic,
 		HWAddr:   dhcpsvc.BlockedHardwareAddr,
 		IsStatic: false,
 	}

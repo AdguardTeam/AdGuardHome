@@ -172,7 +172,7 @@ func (db *JSONDatabase) Load(ctx context.Context) (leases []*Lease, err error) {
 	for i, dbLease := range dl.Leases {
 		lease, lerr := dbLease.toInternal()
 		if lerr != nil {
-			l.WarnContext(ctx, "skipping lease", "idx", i, slogutil.KeyError, lerr)
+			l.WarnContext(ctx, "bad lease", "idx", i, "lease", dbLease, slogutil.KeyError, lerr)
 
 			continue
 		}

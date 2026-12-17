@@ -7,17 +7,18 @@ import (
 	"net"
 	"net/netip"
 	"slices"
-	"strings"
 	"sync"
 	"time"
 
 	"github.com/AdguardTeam/AdGuardHome/internal/aghnet"
 	"github.com/AdguardTeam/golibs/errors"
-	"github.com/AdguardTeam/golibs/logutil/slogutil"
+	"github.com/AdguardTeam/golibs/netutil"
 	"github.com/AdguardTeam/golibs/timeutil"
 )
 
-// macKey contains hardware address as byte array of 6, 8, or 20 bytes.
+// macKey is the key for the lease maps.  It contains the hardware address as
+// a byte array of 6, 8, or 20 bytes and the address family of the network
+// interface.  Use [newIndexKey] to create it.
 //
 // TODO(e.burkov):  Move to aghnet or even to netutil.  See AGDNS-4777.
 //
@@ -25,22 +26,36 @@ import (
 // identifier option.  Identify IPv6 clients with DUID.
 //
 // TODO(e.burkov):  Consider naming variables of this type mk.
-type macKey any
+type macKey struct {
+	// hwAddr is the hardware address as a byte array of 6, 8, or 20 bytes.
+	hwAddr any
 
-// macToKey converts mac into macKey, which is used as the key for the lease
-// maps.  mac must be a valid hardware address of length 6, 8, or 20 bytes, see
-// [netutil.ValidateMAC].
-func macToKey(mac net.HardwareAddr) (key macKey) {
+	// family is the address family of the network interface.  Each network
+	// interface has its own lease map, so the family doesn't separate the
+	// leases at the moment.  It prevents the collisions of IPv4 and IPv6 keys
+	// if the leases of both families are kept in one map.
+	family netutil.AddrFamily
+}
+
+// newIndexKey returns the key for the lease maps from mac and fam.  mac must be
+// a valid hardware address of length 6, 8, or 20 bytes, see
+// [netutil.ValidateMAC].  fam must be either [netutil.AddrFamilyIPv4] or
+// [netutil.AddrFamilyIPv6].
+func newIndexKey(mac net.HardwareAddr, fam netutil.AddrFamily) (key macKey) {
 	switch len(mac) {
 	case 6:
-		return [6]byte(mac)
+		key.hwAddr = [6]byte(mac)
 	case 8:
-		return [8]byte(mac)
+		key.hwAddr = [8]byte(mac)
 	case 20:
-		return [20]byte(mac)
+		key.hwAddr = [20]byte(mac)
 	default:
 		panic(fmt.Errorf("invalid mac address %#v", mac))
 	}
+
+	key.family = fam
+
+	return key
 }
 
 // netInterface is a common part of any interface within the DHCP server.
@@ -57,7 +72,7 @@ type netInterface struct {
 	// expiration checks.
 	clock timeutil.Clock
 
-	// subnet is the network subnet of the interface.
+	// subnet is the network subnet of the interface.  It must be masked.
 	subnet netip.Prefix
 
 	// indexMu protects the index, leases, and leasedOffsets.
@@ -82,6 +97,10 @@ type netInterface struct {
 	// leaseTTL is the default Time-To-Live value for leases.
 	leaseTTL time.Duration
 
+	// family is the address family of the interface.  It must be either
+	// [netutil.AddrFamilyIPv4] or [netutil.AddrFamilyIPv6].
+	family netutil.AddrFamily
+
 	// readTimeout is the maximum duration to wait for incoming packets on the
 	// network device.
 	readTimeout time.Duration
@@ -93,36 +112,16 @@ func (iface *netInterface) reset() {
 	iface.leasedOffsets = newBitSet()
 }
 
-// addLease inserts the given lease into iface.  It returns an error if the
-// lease can't be inserted.  l must not be nil.  iface.indexMu must be locked.
-func (iface *netInterface) addLease(l *Lease) (err error) {
-	mk := macToKey(l.HWAddr)
-	_, found := iface.leases[mk]
-	if found {
-		return fmt.Errorf("lease for mac %s already exists", l.HWAddr)
-	}
-
-	iface.leases[mk] = l
-
-	// Don't set the offsets for the addresses outside of the range, as that
-	// would wrongly mark the first one occupied.
-	if off, ok := iface.addrSpace.offset(l.IP); ok {
-		iface.leasedOffsets.set(off, true)
-	}
-
-	return nil
+// indexKey returns the key for the lease maps of iface from mac.  mac must be a
+// valid hardware address, see [netutil.ValidateMAC].
+func (iface *netInterface) indexKey(mac net.HardwareAddr) (key macKey) {
+	return newIndexKey(mac, iface.family)
 }
 
-// updateLease replaces an existing lease within iface with the given one.  It
-// returns an error if there is no lease with such hardware address.  l must not
-// be nil.  iface.indexMu must be locked.
-func (iface *netInterface) updateLease(l *Lease) (prev *Lease, err error) {
-	mk := macToKey(l.HWAddr)
-	prev, found := iface.leases[mk]
-	if !found {
-		return nil, fmt.Errorf("no lease for mac %s", l.HWAddr)
-	}
-
+// replaceLease replaces prev with l within iface.  prev must be the lease of
+// iface for the hardware address of l.  l and prev must not be nil and must
+// have the same hardware address.  iface.indexMu must be locked.
+func (iface *netInterface) replaceLease(prev, l *Lease) {
 	if prev.IP != l.IP {
 		// Don't adjust the offsets for the addresses outside of the range, as
 		// that would wrongly mark the first one occupied or free.
@@ -135,19 +134,16 @@ func (iface *netInterface) updateLease(l *Lease) (prev *Lease, err error) {
 		}
 	}
 
-	iface.leases[mk] = l
-
-	return prev, nil
+	iface.leases[iface.indexKey(l.HWAddr)] = l
 }
 
-// removeLease removes an existing lease from iface.  It returns an error if
-// there is no lease equal to l.  l must not be nil.  iface.indexMu must be
-// locked.
-func (iface *netInterface) removeLease(l *Lease) (err error) {
-	mk := macToKey(l.HWAddr)
-	_, found := iface.leases[mk]
-	if !found {
-		return fmt.Errorf("no lease for mac %s", l.HWAddr)
+// deleteLease removes l from iface and frees its address.  It does nothing
+// with the leases map if l isn't the lease of iface for its hardware address.
+// l must not be nil.  iface.indexMu must be locked.
+func (iface *netInterface) deleteLease(l *Lease) {
+	mk := iface.indexKey(l.HWAddr)
+	if iface.leases[mk] != l {
+		return
 	}
 
 	delete(iface.leases, mk)
@@ -157,16 +153,15 @@ func (iface *netInterface) removeLease(l *Lease) (err error) {
 	if off, ok := iface.addrSpace.offset(l.IP); ok {
 		iface.leasedOffsets.set(off, false)
 	}
-
-	return nil
 }
 
-// blockLease marks l as blocked for a configured TTL, as reported by
-// [Lease.IsBlocked].  It removes the lease from iface, freeing the client's
-// hardware address and hostname mappings, but keeps the address occupied so
-// that it's not handed out to any client before the restart.  It also stores
-// the index, ensuring that the blocked lease is in it even if it hasn't been
-// committed yet.  iface.indexMu must be locked, l must not be nil.
+// blockLease marks the address of l as blocked for a configured TTL, as
+// reported by [Lease.IsBlocked].  It stores the index with a blocked lease for
+// the address of l first.  If the storing succeeds, it removes l from iface and
+// from the index, freeing the client's hardware address and hostname mappings.
+// The address stays occupied, so that it's not handed out to any client before
+// the restart.  l may be not committed yet.  It doesn't modify l.
+// iface.indexMu must be locked, l must not be nil.
 //
 // TODO(e.burkov):  Unblock the addresses when their blocking expires without a
 // restart.
@@ -175,35 +170,43 @@ func (iface *netInterface) blockLease(
 	l *Lease,
 	now time.Time,
 ) (err error) {
-	// Do not use [netInterface.removeLease] here, as it clears the
+	// Blocked leases have no hostname.
+	blocked := &Lease{
+		HWAddr:   blockedHardwareAddr,
+		IP:       l.IP,
+		Expiry:   now.Add(iface.leaseTTL),
+		IsStatic: false,
+	}
+
+	// stored is nil if l hasn't been committed yet, e.g. when it has been
+	// refused during allocation.
+	stored := iface.index.byAddr[l.IP]
+
+	err = iface.index.dbStore(ctx, stored, blocked)
+	if err != nil {
+		return fmt.Errorf("storing index: %w", err)
+	}
+
+	// Do not use [netInterface.deleteLease] here, as it clears the
 	// leasedOffsets bit, while the blocked address must stay excluded from
 	// allocation.
-	delete(iface.leases, macToKey(l.HWAddr))
+	if mk := iface.indexKey(l.HWAddr); iface.leases[mk] == l {
+		delete(iface.leases, mk)
+	}
 
 	// The lease may be committed and indexed by its hostname.  Free that
 	// mapping, so that the other clients could claim it, while the address
 	// itself stays blocked.
-	if name := strings.ToLower(l.Hostname); name != "" && iface.index.byName[name] == l {
-		delete(iface.index.byName, name)
+	if stored != nil {
+		iface.index.unindex(stored)
 	}
 
-	l.HWAddr = blockedHardwareAddr
-	l.Hostname = ""
-	l.Expiry = now.Add(iface.leaseTTL)
-	l.IsStatic = false
-
 	// Make sure the address is marked occupied even if the lease hasn't been
-	// committed yet, e.g. when it has been refused during allocation.  Blocked
-	// leases also has no hostname.
+	// committed yet.
 	if off, ok := iface.addrSpace.offset(l.IP); ok {
 		iface.leasedOffsets.set(off, true)
 	}
-	iface.index.byAddr[l.IP] = l
-
-	err = iface.index.dbStore(ctx)
-	if err != nil {
-		return fmt.Errorf("storing index: %w", err)
-	}
+	iface.index.byAddr[l.IP] = blocked
 
 	return nil
 }
@@ -326,14 +329,16 @@ func (iface *netInterface) reserveLease(
 		return nil, errors.Error("no addresses available to lease")
 	}
 
-	err = iface.index.remove(ctx, lease, iface)
-	if err != nil {
-		// The lease may have been allocated but not yet committed.
-		iface.logger.DebugContext(ctx, "deleting expired lease", slogutil.KeyError, err)
-
-		// Remove the lease from iface by its old hardware address, so that it
-		// isn't reused by its previous client as well as the new one.
-		delete(iface.leases, macToKey(lease.HWAddr))
+	if iface.index.byAddr[lease.IP] == lease {
+		err = iface.index.drop(ctx, lease, iface)
+		if err != nil {
+			return nil, fmt.Errorf("deleting expired lease: %w", err)
+		}
+	} else {
+		// The lease has been allocated but not yet committed.  Remove it from
+		// iface by its old hardware address, so that it isn't reused by its
+		// previous client as well as the new one.
+		iface.deleteLease(lease)
 	}
 
 	lease.HWAddr = slices.Clone(mac)
