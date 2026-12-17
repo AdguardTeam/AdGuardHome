@@ -294,7 +294,7 @@
   "dns_rate_limit_allowlist_label": "Indirizzi IP, uno per riga",
   "dns_rate_limit_allowlist_placeholder": "Indirizzi IP",
   "dns_rate_limit_allowlist_title": "Lista consensi per limitazione velocità",
-  "dns_rate_limit_desc": "Imposta il numero di richieste al secondo consentite per client",
+  "dns_rate_limit_desc": "Imposta il numero di richieste al secondo consentite per client per DNS semplice su UDP",
   "dns_rate_limit_desc_2": "Un valore di 0 indica che non ci sono limiti",
   "dns_rate_limit_no_limit": "Nessun limite",
   "dns_rate_limit_placeholder": "Imposta limite delle richieste",

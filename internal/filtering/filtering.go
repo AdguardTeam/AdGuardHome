@@ -419,8 +419,9 @@ func (d *DNSFilter) Close() {
 var _ service.Shutdowner = (*DNSFilter)(nil)
 
 // Shutdown implements the [service.Shutdowner] interface.  It stops the
-// filtering and closes the object.  It is safe to call Shutdown while a
-// storage update is in progress: the result of the update is discarded.
+// filtering and closes the object.  If the initial storage refresh is still in
+// progress, Shutdown waits for it to finish.  The result of an in-progress
+// periodic storage update is discarded.
 func (d *DNSFilter) Shutdown(ctx context.Context) (err error) {
 	func() {
 		d.engineLock.Lock()
@@ -1179,6 +1180,8 @@ func (d *DNSFilter) validateSafeFSPatterns(patterns []string) (err error) {
 }
 
 // Start registers web handlers and starts filters updates loop.
+//
+// TODO(d.kolyshev):  Implement [service.Interface].
 func (d *DNSFilter) Start() {
 	d.filtersInitializerChan = make(chan filtersInitializerParams, 1)
 	d.done = make(chan struct{}, 1)
@@ -1216,7 +1219,8 @@ func (d *DNSFilter) startStorageUpdateWorker(ctx context.Context) {
 
 	// Populate the storage.  This is done here, because the filter lists are
 	// downloaded via the HTTP client that dials through the DNS server, which
-	// isn't created until Start.
+	// isn't created until Start.  It is done regardless of the periodic update
+	// interval, which may be zero.
 	go d.refreshStorage(ctx, strg)
 
 	if ivl <= 0 {
@@ -1231,8 +1235,9 @@ func (d *DNSFilter) startStorageUpdateWorker(ctx context.Context) {
 	d.storageWorker = service.NewRefreshWorker(&service.RefreshWorkerConfig{
 		Clock: timeutil.SystemClock{},
 		ErrorHandler: service.ErrorHandlerFunc(func(ctx context.Context, err error) {
-			// Ignore ErrClosed, since the worker's timer may fire after the
-			// storage has been closed during shutdown.  This is not an error.
+			// Ignore [rulelist.ErrClosed], since the worker's timer may fire
+			// after the storage has been closed during shutdown.  This is not
+			// an error.
 			if !errors.Is(err, rulelist.ErrClosed) {
 				errHdlr.Handle(ctx, err)
 			}

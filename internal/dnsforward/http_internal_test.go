@@ -36,6 +36,8 @@ import (
 // directory for each test, and a separate file for each subtest.  See the
 // [configmigrate] package.
 
+// TODO(e.burkov):  Don't leave the server running after a test finishes.
+
 // emptySysResolvers is an empty [SystemResolvers] implementation that always
 // returns nil.
 type emptySysResolvers struct{}
@@ -313,6 +315,230 @@ func TestDNSForwardHTTP_handleSetConfig(t *testing.T) {
 			w.Body.Reset()
 		})
 	}
+}
+
+func TestServer_HandleSetConfig_upstreamFile(t *testing.T) {
+	t.Parallel()
+
+	dir := t.TempDir()
+	aghtest.WriteFile(t, filepath.Join(dir, "valid"), "8.8.8.8:53\n# comment\n\n1.1.1.1:53\n")
+	aghtest.WriteFile(t, filepath.Join(dir, "empty"), "# comment\n\n")
+	aghtest.WriteFile(t, filepath.Join(dir, "invalid"), "SECRET: value/with:colons and spaces\n")
+
+	filterConf := &filtering.Config{
+		ProtectionEnabled:     true,
+		BlockingMode:          filtering.BlockingModeDefault,
+		BlockedResponseTTL:    testBlockedRespTTL,
+		SafeBrowsingEnabled:   true,
+		SafeBrowsingCacheSize: 1000,
+		SafeSearchConf:        filtering.SafeSearchConfig{Enabled: true},
+		SafeSearchCacheSize:   1000,
+		ParentalCacheSize:     1000,
+		CacheTime:             30,
+	}
+	forwardConf := ServerConfig{
+		UDPListenAddrs:         []*net.UDPAddr{},
+		TCPListenAddrs:         []*net.TCPAddr{},
+		TLSConf:                &TLSConfig{},
+		UpstreamDNS:            []string{"192.0.2.1:53"},
+		RatelimitSubnetLenIPv4: 24,
+		RatelimitSubnetLenIPv6: 56,
+		UpstreamMode:           proxy.UpstreamModeLoadBalance,
+		EDNSClientSubnet:       &EDNSClientSubnet{Enabled: false},
+		ClientsContainer:       EmptyClientsContainer{},
+		ConfModifier:           agh.EmptyConfigModifier{},
+		ServePlainDNS:          true,
+	}
+	s := createTestServer(t, filterConf, forwardConf, testTLSManager)
+	s.sysResolvers = &emptySysResolvers{}
+
+	ctx := testutil.ContextWithTimeout(t, testTimeout)
+	require.NoError(t, s.Start(ctx))
+	testutil.CleanupAndRequireSuccess(t, func() (err error) { return s.Stop(ctx) })
+
+	defaultConf := s.conf
+
+	testCases := []struct {
+		name         string
+		upstreamFile string
+		wantSuccess  bool
+	}{{
+		name:         "valid",
+		upstreamFile: filepath.Join(dir, "valid"),
+		wantSuccess:  true,
+	}, {
+		name:         "empty",
+		upstreamFile: filepath.Join(dir, "empty"),
+		wantSuccess:  false,
+	}, {
+		name:         "missing",
+		upstreamFile: filepath.Join(dir, "missing"),
+		wantSuccess:  false,
+	}, {
+		name:         "invalid",
+		upstreamFile: filepath.Join(dir, "invalid"),
+		wantSuccess:  false,
+	}}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			// Don't parallelize this test as it modifies the common server's
+			// configuration.
+			t.Cleanup(func() {
+				s.conf = defaultConf
+				s.conf.Config.EDNSClientSubnet = &EDNSClientSubnet{}
+			})
+
+			reqBody, reqErr := json.Marshal(map[string]string{
+				"upstream_dns_file": tc.upstreamFile,
+			})
+			require.NoError(t, reqErr)
+
+			r, reqErr := http.NewRequest(
+				http.MethodPost,
+				"http://home.example",
+				bytes.NewReader(reqBody),
+			)
+			require.NoError(t, reqErr)
+
+			w := httptest.NewRecorder()
+			s.handleSetConfig(w, r)
+
+			if tc.wantSuccess {
+				assert.Equal(t, http.StatusOK, w.Code)
+				assert.Empty(t, w.Body.String())
+
+				return
+			}
+
+			wantBody := "validating dns config: " + errBadUpstreamFile.Error() + "\n"
+
+			assert.Equal(t, http.StatusBadRequest, w.Code)
+			assert.Equal(t, wantBody, w.Body.String())
+		})
+	}
+}
+
+func TestServer_HandleSetConfig_deletedUpstreamFile(t *testing.T) {
+	dir := t.TempDir()
+
+	initialFileName := filepath.Join(dir, "initial")
+	aghtest.WriteFile(t, initialFileName, "192.0.2.1:53\n")
+
+	filterConf := &filtering.Config{
+		ProtectionEnabled:     true,
+		BlockingMode:          filtering.BlockingModeDefault,
+		BlockedResponseTTL:    testBlockedRespTTL,
+		SafeBrowsingEnabled:   true,
+		SafeBrowsingCacheSize: 1000,
+		SafeSearchConf:        filtering.SafeSearchConfig{Enabled: true},
+		SafeSearchCacheSize:   1000,
+		ParentalCacheSize:     1000,
+		CacheTime:             30,
+	}
+	forwardConf := ServerConfig{
+		UDPListenAddrs:         []*net.UDPAddr{},
+		TCPListenAddrs:         []*net.TCPAddr{},
+		TLSConf:                &TLSConfig{},
+		UpstreamDNSFileName:    initialFileName,
+		RatelimitSubnetLenIPv4: 24,
+		RatelimitSubnetLenIPv6: 56,
+		UpstreamMode:           proxy.UpstreamModeLoadBalance,
+		EDNSClientSubnet:       &EDNSClientSubnet{Enabled: false},
+		ClientsContainer:       EmptyClientsContainer{},
+		ConfModifier:           agh.EmptyConfigModifier{},
+		ServePlainDNS:          true,
+	}
+
+	s := createTestServer(t, filterConf, forwardConf, testTLSManager)
+	s.sysResolvers = &emptySysResolvers{}
+
+	ctx := testutil.ContextWithTimeout(t, testTimeout)
+	require.NoError(t, s.Start(ctx))
+	testutil.CleanupAndRequireSuccess(t, func() (err error) { return s.Stop(ctx) })
+
+	// The validation doesn't catch the removed upstream file if the server is
+	// already configured with it.
+	require.NoError(t, os.Remove(initialFileName))
+
+	reqBody, reqErr := json.Marshal(map[string]string{
+		"upstream_dns_file": initialFileName,
+	})
+	require.NoError(t, reqErr)
+
+	r, reqErr := http.NewRequest(
+		http.MethodPost,
+		"http://home.example",
+		bytes.NewReader(reqBody),
+	)
+	require.NoError(t, reqErr)
+
+	w := httptest.NewRecorder()
+	s.handleSetConfig(w, r)
+
+	assert.Equal(t, http.StatusInternalServerError, w.Code)
+	// Don't assert the error message, as it differs across platforms.
+}
+
+func TestServer_HandleSetConfig_emptyUpstreamFile(t *testing.T) {
+	dir := t.TempDir()
+
+	initialFileName := filepath.Join(dir, "initial")
+	aghtest.WriteFile(t, initialFileName, "192.0.2.1:53\n192.0.2.2:53")
+
+	filterConf := &filtering.Config{
+		ProtectionEnabled:     true,
+		BlockingMode:          filtering.BlockingModeDefault,
+		BlockedResponseTTL:    testBlockedRespTTL,
+		SafeBrowsingEnabled:   true,
+		SafeBrowsingCacheSize: 1000,
+		SafeSearchConf:        filtering.SafeSearchConfig{Enabled: true},
+		SafeSearchCacheSize:   1000,
+		ParentalCacheSize:     1000,
+		CacheTime:             30,
+	}
+	forwardConf := ServerConfig{
+		UDPListenAddrs:         []*net.UDPAddr{},
+		TCPListenAddrs:         []*net.TCPAddr{},
+		TLSConf:                &TLSConfig{},
+		UpstreamDNSFileName:    initialFileName,
+		RatelimitSubnetLenIPv4: 24,
+		RatelimitSubnetLenIPv6: 56,
+		UpstreamMode:           proxy.UpstreamModeLoadBalance,
+		EDNSClientSubnet:       &EDNSClientSubnet{Enabled: false},
+		ClientsContainer:       EmptyClientsContainer{},
+		ConfModifier:           agh.EmptyConfigModifier{},
+		ServePlainDNS:          true,
+	}
+
+	s := createTestServer(t, filterConf, forwardConf, testTLSManager)
+	s.sysResolvers = &emptySysResolvers{}
+
+	ctx := testutil.ContextWithTimeout(t, testTimeout)
+	require.NoError(t, s.Start(ctx))
+	testutil.CleanupAndRequireSuccess(t, func() (err error) { return s.Stop(ctx) })
+
+	reqBody, reqErr := json.Marshal(map[string]string{
+		"upstream_dns_file": "",
+	})
+	require.NoError(t, reqErr)
+
+	r, reqErr := http.NewRequest(
+		http.MethodPost,
+		"http://home.example",
+		bytes.NewReader(reqBody),
+	)
+	require.NoError(t, reqErr)
+
+	w := httptest.NewRecorder()
+	s.handleSetConfig(w, r)
+
+	assert.Equal(t, http.StatusOK, w.Code)
+	assert.Empty(t, w.Body.String())
+
+	// Expect the default set of upstreams to be used when the upstream DNS file
+	// is empty.
+	assert.Len(t, s.conf.UpstreamConfig.Upstreams, len(defaultDNSUpstream))
 }
 
 // newLocalUpstreamListener creates a local upstream listener and returns its

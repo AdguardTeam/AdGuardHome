@@ -294,7 +294,7 @@
   "dns_rate_limit_allowlist_label": "IP adresleri, her satıra bir tane",
   "dns_rate_limit_allowlist_placeholder": "IP adresleri",
   "dns_rate_limit_allowlist_title": "İstek hızı sınırı izin listesi",
-  "dns_rate_limit_desc": "İstemci başına saniyede izin verilen istek sayısını ayarlar",
+  "dns_rate_limit_desc": "UDP üzerinden düz DNS için istemci başına saniyede izin verilen istek sayısını ayarlar",
   "dns_rate_limit_desc_2": "0 değeri, sınır olmadığı anlamına gelir",
   "dns_rate_limit_no_limit": "Sınır yok",
   "dns_rate_limit_placeholder": "Hız sınırı girin",
