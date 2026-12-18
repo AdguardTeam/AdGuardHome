@@ -1192,8 +1192,8 @@ func (d *DNSFilter) filtersUpdateIvl() (ivl time.Duration) {
 	return time.Duration(d.conf.FiltersUpdateIntervalHours) * time.Hour
 }
 
-// startStorageUpdateWorker starts a background worker that periodically updates
-// the rule-list storage from the filter lists.
+// startStorageUpdateWorker populates the rule-list storage from the filter
+// lists and starts a background worker that periodically updates the storage.
 func (d *DNSFilter) startStorageUpdateWorker(ctx context.Context) {
 	ivl := d.filtersUpdateIvl()
 
