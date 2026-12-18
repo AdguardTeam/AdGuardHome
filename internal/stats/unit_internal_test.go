@@ -175,3 +175,45 @@ func TestTopUpstreamsPairs(t *testing.T) {
 		})
 	}
 }
+
+func TestStatsCtx_dataFromUnits_avgProcessingTime(t *testing.T) {
+	unitFor := func(n uint64, avg uint32) (u *unitDB) {
+		return &unitDB{NTotal: n, TimeAvg: avg, NResult: make([]uint64, resultLast)}
+	}
+
+	// A year with 500 ms per hour overflows a uint32 sum of hourly averages.
+	year := make([]*unitDB, 365*24)
+	for i := range year {
+		year[i] = unitFor(1, 500_000)
+	}
+
+	testCases := []struct {
+		name        string
+		units       []*unitDB
+		wantSeconds float64
+	}{{
+		name:        "empty",
+		units:       []*unitDB{unitFor(0, 0)},
+		wantSeconds: 0,
+	}, {
+		name:        "zero_duration_queries",
+		units:       []*unitDB{unitFor(3, 0), unitFor(0, 0), unitFor(1, 1000)},
+		wantSeconds: 0.00025,
+	}, {
+		name:        "fractional_microseconds",
+		units:       []*unitDB{unitFor(1, 1), unitFor(1, 2)},
+		wantSeconds: 0.0000015,
+	}, {
+		name:        "full_year",
+		units:       year,
+		wantSeconds: 0.5,
+	}}
+
+	s := &StatsCtx{}
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			got := s.dataFromUnits(tc.units, uint32(len(tc.units)))
+			assert.InDelta(t, tc.wantSeconds, got.AvgProcessingTime, 1e-12)
+		})
+	}
+}
