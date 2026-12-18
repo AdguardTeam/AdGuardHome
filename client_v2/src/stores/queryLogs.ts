@@ -266,7 +266,16 @@ export const setLogsConfig = async (values: GetQueryLogConfigResponse): Promise<
 export const setFilteredLogs = async (filter?: QueryLogFilter): Promise<boolean> => {
     const requestId = beginLogsRequest();
     const nextFilter = filter ?? DEFAULT_LOGS_FILTER;
+    // Rows and their cursor belong to the same search. Retain them only
+    // during a refresh, so a failed route change cannot mix two searches.
+    const sameFilter = untrack(
+        () =>
+            state.filter.search === nextFilter.search &&
+            state.filter.status === nextFilter.status &&
+            state.filter.reason === nextFilter.reason,
+    );
     setState({
+        ...(!sameFilter && { logs: [], oldest: '', isEntireLog: false }),
         filter: nextFilter,
         isFiltered: true,
         processingGetLogs: true,
@@ -296,10 +305,6 @@ export const setFilteredLogs = async (filter?: QueryLogFilter): Promise<boolean>
         setState('processingGetLogs', false);
         return false;
     }
-};
-
-export const setLogsFilter = (filter: QueryLogFilter): void => {
-    setState({ filter });
 };
 
 export const refreshFilteredLogs = async (): Promise<boolean> => {

@@ -1,4 +1,4 @@
-import { createSignal, createEffect, onMount, Show, For } from 'solid-js';
+import { createSignal, createEffect, createMemo, onMount, Show, For } from 'solid-js';
 import cn from 'clsx';
 import { useNavigate, useLocation } from '@solidjs/router';
 
@@ -7,7 +7,6 @@ import theme from 'panel/lib/theme';
 import {
     queryLogsState,
     getLogsConfig,
-    setLogsFilter,
     setFilteredLogs,
     refreshFilteredLogs,
     getAdditionalLogs,
@@ -102,7 +101,6 @@ export const QueryLog = () => {
         }
 
         setIsIncrementalLoad(false);
-        setLogsFilter(nextFilter);
         setFilteredLogs(nextFilter);
     });
 
@@ -117,11 +115,10 @@ export const QueryLog = () => {
     const currentStatus = () => queryLogsState.filter?.status ?? DEFAULT_LOGS_FILTER.status;
     const currentReason = () => queryLogsState.filter?.reason ?? DEFAULT_LOGS_FILTER.reason;
     const infiniteScrollResetToken = () =>
-        `${currentSearch()}:${currentStatus()}:${currentReason()}`;
-    const persistentClientIds = () =>
-        (dashboardState.clients || []).flatMap(
-            (persistentClient: any) => persistentClient.ids ?? [],
-        );
+        `${currentSearch()}:${currentStatus()}:${currentReason()}:${queryLogsState.oldest}`;
+    const persistentClientIds = createMemo(
+        () => new Set(dashboardState.clients.flatMap((client) => client.ids ?? [])),
+    );
     const visibleLogs = () =>
         filterLogsByStatus(
             queryLogsState.logs || [],

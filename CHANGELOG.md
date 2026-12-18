@@ -47,6 +47,8 @@ NOTE: Add new changes BELOW THIS COMMENT.
 
   <!-- TODO(e.burkov): Reference the reports and reporters. -->
 
+- Stale search text and results after changing query log filters, and repeated page requests after a loading error in the new web interface.
+
 - ClientIDs in the Allowed clients and Disallowed clients lists being compared case-sensitively, causing clients to be blocked or allowed incorrectly when the letter case differed ([#8817]).
 
 - The form fields in the new web interface no longer offer browser spellcheck, and the login form now shows required-field errors in the active interface language.
