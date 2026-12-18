@@ -332,7 +332,7 @@ func (s *StatsCtx) TopClientsIP(maxCount uint) (ips []netip.Addr) {
 		}
 	}
 
-	a := convertMapToSlice(m, int(maxCount))
+	a := convertMapToSlice(m, int(min(maxCount, uint(len(m)))))
 	ips = []netip.Addr{}
 	for _, it := range a {
 		ip, err := netip.ParseAddr(it.Name)

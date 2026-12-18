@@ -408,7 +408,7 @@ func (d *DNSFilter) syncUpdatedFilters(
 //     files to filtering, pass the whole data.
 //
 // refreshFiltersIntl returns the number of updated filters.  It also returns
-// true if there was a network error and nothing could be updated.
+// true if all updates failed for a non-empty group of blocklists or allowlists.
 //
 // TODO(a.garipov, e.burkov): What the hell?
 func (d *DNSFilter) refreshFiltersIntl(block, allow, force bool) (int, bool) {
@@ -439,12 +439,10 @@ func (d *DNSFilter) refreshFiltersIntl(block, allow, force bool) (int, bool) {
 		toUpd = append(toUpd, toUpdAl...)
 		isNetErr = isNetErr || isNetErrAl
 	}
-	if isNetErr {
-		return 0, true
-	}
 
+	// A failed group must not prevent activating updates in the other one.
 	if updNum == 0 {
-		return 0, false
+		return 0, isNetErr
 	}
 
 	d.EnableFilters(false)
@@ -455,7 +453,7 @@ func (d *DNSFilter) refreshFiltersIntl(block, allow, force bool) (int, bool) {
 		}
 	}
 
-	return updNum, false
+	return updNum, isNetErr
 }
 
 // removeOldFilterFile deletes the old filter file and logs any error at the

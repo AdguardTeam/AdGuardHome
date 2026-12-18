@@ -62,13 +62,11 @@ func (s *StatsCtx) handleStats(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	l := s.logger
 
-	var limit time.Duration
-	func() {
-		s.confMu.RLock()
-		defer s.confMu.RUnlock()
-
-		limit = s.limit
-	}()
+	// A configuration update replaces the ignore engine.  Use the engine
+	// and interval from the same configuration throughout this request.
+	s.confMu.RLock()
+	limit, ignored := s.limit, s.ignored
+	s.confMu.RUnlock()
 
 	recent := r.URL.Query().Get(queryKeyRecent)
 
@@ -79,7 +77,7 @@ func (s *StatsCtx) handleStats(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	resp, ok := s.getData(uint32(limit.Hours()))
+	resp, ok := s.getData(uint32(limit.Hours()), ignored)
 
 	l.DebugContext(ctx, "prepared data", "elapsed", time.Since(start))
 
