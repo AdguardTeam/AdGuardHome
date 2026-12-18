@@ -14,59 +14,71 @@ import (
 	"github.com/c2h5oh/datasize"
 )
 
-// errNothingToWrite is returned when there is nothing to write to the file.
-const errNothingToWrite errors.Error = "nothing to write to file"
+// flushRetryInterval limits failed automatic writes to one per interval.
+const flushRetryInterval = 5 * time.Second
 
-// flushLogBuffer flushes the current buffer to file and resets the current
-// buffer.
+// flushLogBuffer retries a failed batch first, then flushes the live ring.
+// Only one writer can detach entries, write, or restore a batch at a time.
 func (l *queryLog) flushLogBuffer(ctx context.Context) (err error) {
-	defer func() { err = errors.Annotate(err, "flushing log buffer: %w") }()
-
 	l.fileFlushLock.Lock()
 	defer l.fileFlushLock.Unlock()
 
-	b, err := l.encodeEntries(ctx)
-	if err != nil {
-		if errors.Is(err, errNothingToWrite) {
-			l.logger.DebugContext(ctx, "nothing to flush")
-
-			return nil
-		}
-
-		// Don't wrap the error since it's informative enough as is.
-		return err
-	}
-
-	return l.flushToFile(ctx, b)
-}
-
-// encodeEntries returns JSON encoded log entries, logs estimated time, clears
-// the log buffer.
-func (l *queryLog) encodeEntries(ctx context.Context) (b *bytes.Buffer, err error) {
 	l.bufferLock.Lock()
 	defer l.bufferLock.Unlock()
 
-	bufLen := l.buffer.Len()
-	if bufLen == 0 {
-		return nil, errNothingToWrite
+	// Drain only the batches present at entry.  Release the writer lock
+	// between flushes even if new queries keep the ring full.
+	drain := len(l.buffer.pending.entries) != 0 && l.buffer.RingBuffer.Len() > 0
+	l.retryAt = time.Time{}
+	l.flushPending = true
+	for {
+		l.buffer.stage()
+		batch := l.buffer.pending
+		l.buffer.pending = logBatch{}
+		if len(batch.entries) == 0 {
+			break
+		}
+
+		l.bufferLock.Unlock()
+		err = l.writeBatch(ctx, &batch)
+		l.bufferLock.Lock()
+		if err != nil {
+			l.buffer.pending = batch
+			l.flushPending = false
+			l.retryAt = time.Now().Add(flushRetryInterval)
+
+			return fmt.Errorf("flushing log buffer: %w", err)
+		}
+
+		if !drain {
+			break
+		}
+
+		drain = false
 	}
 
+	l.flushPending = false
+	if l.shouldFlush() {
+		l.scheduleFlush(ctx)
+	}
+
+	return nil
+}
+
+// writeBatch appends the batch and removes committed entries from it.
+// The caller must hold fileFlushLock.
+func (l *queryLog) writeBatch(ctx context.Context, batch *logBatch) (err error) {
 	start := time.Now()
-
-	b = &bytes.Buffer{}
-	e := json.NewEncoder(b)
-
-	l.buffer.Range(func(entry *logEntry) (cont bool) {
-		err = e.Encode(entry)
-
-		return err == nil
-	})
-
-	if err != nil {
-		// Don't wrap the error since it's informative enough as is.
-		return nil, err
+	b := &bytes.Buffer{}
+	enc := json.NewEncoder(b)
+	for _, entry := range batch.entries {
+		err = enc.Encode(entry)
+		if err != nil {
+			return fmt.Errorf("encoding entry: %w", err)
+		}
 	}
 
+	bufLen := len(batch.entries)
 	size := b.Len()
 	elapsed := time.Since(start)
 	l.logger.DebugContext(
@@ -79,27 +91,19 @@ func (l *queryLog) encodeEntries(ctx context.Context) (b *bytes.Buffer, err erro
 		"time_per_entry", elapsed/time.Duration(bufLen),
 	)
 
-	l.buffer.Clear()
-	l.flushPending = false
-
-	return b, nil
-}
-
-// flushToFile saves the encoded log entries to the query log file.
-func (l *queryLog) flushToFile(ctx context.Context, b *bytes.Buffer) (err error) {
-	l.fileWriteLock.Lock()
-	defer l.fileWriteLock.Unlock()
-
 	filename := l.logFile
+	mode := os.O_WRONLY
+	if batch.partial > 0 {
+		mode = os.O_RDWR
+	}
 
-	f, err := os.OpenFile(filename, os.O_WRONLY|os.O_CREATE|os.O_APPEND, aghos.DefaultPermFile)
+	f, err := os.OpenFile(filename, mode|os.O_CREATE|os.O_APPEND, aghos.DefaultPermFile)
 	if err != nil {
 		return fmt.Errorf("creating file %q: %w", filename, err)
 	}
-
 	defer func() { err = errors.WithDeferred(err, f.Close()) }()
 
-	n, err := f.Write(b.Bytes())
+	n, err := batch.appendTo(f, b.Bytes())
 	if err != nil {
 		return fmt.Errorf("writing to file %q: %w", filename, err)
 	}
@@ -109,7 +113,62 @@ func (l *queryLog) flushToFile(ctx context.Context, b *bytes.Buffer) (err error)
 	return nil
 }
 
+// appendTo resumes a short write only if the file still ends with the
+// incomplete JSON line.  A replacement file needs the whole entry.
+func (b *logBatch) appendTo(f *os.File, data []byte) (n int, err error) {
+	if b.partial > 0 {
+		info, statErr := f.Stat()
+		if statErr != nil {
+			return 0, statErr
+		}
+
+		offset := info.Size() - int64(b.partial)
+		if offset < 0 || b.partial >= len(data) {
+			b.partial = 0
+		} else {
+			tail := make([]byte, b.partial)
+			_, err = f.ReadAt(tail, offset)
+			if err != nil {
+				return 0, err
+			}
+
+			if !bytes.Equal(tail, data[:b.partial]) {
+				b.partial = 0
+			}
+		}
+	}
+
+	n, err = f.Write(data[b.partial:])
+	if err == nil {
+		// A later close error must not replay an acknowledged write.
+		*b = logBatch{}
+	} else if n > 0 {
+		b.recordProgress(data[:b.partial+n])
+	}
+
+	return n, err
+}
+
+// recordProgress drops complete JSON lines and remembers a partial line.
+// Each call to json.Encoder.Encode emits exactly one newline.
+func (b *logBatch) recordProgress(written []byte) {
+	lines := bytes.Count(written, []byte{'\n'})
+	b.entries = b.entries[lines:]
+	b.partial = len(written) - bytes.LastIndexByte(written, '\n') - 1
+}
+
 func (l *queryLog) rotate(ctx context.Context) error {
+	l.fileFlushLock.Lock()
+	defer l.fileFlushLock.Unlock()
+
+	l.bufferLock.RLock()
+	partial := l.buffer.pending.partial
+	l.bufferLock.RUnlock()
+	if partial > 0 {
+		// Finish the interrupted line before archiving the current file.
+		return nil
+	}
+
 	from := l.logFile
 	to := l.logFile + ".1"
 
