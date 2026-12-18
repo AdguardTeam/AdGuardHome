@@ -426,13 +426,21 @@ var _ service.Shutdowner = (*DNSFilter)(nil)
 // progress, Shutdown waits for it to finish.  The result of an in-progress
 // periodic storage update is discarded.
 func (d *DNSFilter) Shutdown(ctx context.Context) (err error) {
+	if d.done != nil {
+		// Send without blocking, since the channel may already contain a token
+		// from a previous Shutdown or may have no receiver after updatesLoop
+		// has exited.
+		select {
+		case d.done <- struct{}{}:
+			// Go on.
+		default:
+			d.logger.DebugContext(ctx, "filter updates are already stopping")
+		}
+	}
+
 	func() {
 		d.engineLock.Lock()
 		defer d.engineLock.Unlock()
-
-		if d.done != nil {
-			d.done <- struct{}{}
-		}
 
 		d.reset(ctx)
 	}()
