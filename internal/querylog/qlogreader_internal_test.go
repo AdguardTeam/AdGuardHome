@@ -115,7 +115,7 @@ func TestQLogReader_Seek(t *testing.T) {
 			ts, err := time.Parse(time.RFC3339Nano, tc.time)
 			require.NoError(t, err)
 
-			err = r.seekTS(ctx, ts.UnixNano())
+			err = r.seekRecord(ctx, ts)
 			assert.ErrorIs(t, err, tc.want)
 		})
 	}
