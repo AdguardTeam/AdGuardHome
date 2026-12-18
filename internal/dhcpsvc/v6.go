@@ -79,6 +79,10 @@ type IPv6Config struct {
 	// LeaseDuration is the TTL of a DHCP lease.  It should be positive.
 	LeaseDuration time.Duration
 
+	// ReadTimeout is the maximum duration to wait for incoming packets on the
+	// network device.  It should be positive.
+	ReadTimeout time.Duration
+
 	// RASlaacOnly defines whether the DHCP clients should only use SLAAC for
 	// address assignment.
 	RASLAACOnly bool
@@ -104,8 +108,9 @@ func (c *IPv6Config) Validate() (err error) {
 	}
 
 	errs := []error{
-		validate.NotNilInterface("clock", c.Clock),
-		validate.Positive("lease duration", c.LeaseDuration),
+		validate.NotNilInterface("Clock", c.Clock),
+		validate.Positive("LeaseDuration", c.LeaseDuration),
+		validate.Positive("ReadTimeout", c.ReadTimeout),
 	}
 
 	errs = c.validateRange(errs)
@@ -243,6 +248,7 @@ func (srv *DHCPServer) newDHCPInterfaceV6(
 			addrSpace:      addrSpace,
 			leasedOffsets:  newBitSet(),
 			leaseTTL:       conf.LeaseDuration,
+			readTimeout:    conf.ReadTimeout,
 			clock:          conf.Clock,
 		},
 		// Recommended values for T1 and T2 are 0.5 and 0.8 times the shortest
