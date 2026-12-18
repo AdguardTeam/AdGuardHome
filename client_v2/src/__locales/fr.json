@@ -294,7 +294,7 @@
   "dns_rate_limit_allowlist_label": "Adresses IP, une par ligne",
   "dns_rate_limit_allowlist_placeholder": "Adresses IP",
   "dns_rate_limit_allowlist_title": "Liste d'autorisation de la limite de débit",
-  "dns_rate_limit_desc": "Définit le nombre de requêtes par seconde autorisée par client",
+  "dns_rate_limit_desc": "Définit le nombre de requêtes par seconde autorisées par client pour le protocole DNS simple sur UDP",
   "dns_rate_limit_desc_2": "Une valeur de 0 signifie qu'il n'y a pas de limite",
   "dns_rate_limit_no_limit": "Sans limite",
   "dns_rate_limit_placeholder": "Entrez la limite de taux",
