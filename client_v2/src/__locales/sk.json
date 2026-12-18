@@ -294,7 +294,7 @@
   "dns_rate_limit_allowlist_label": "IP adresy, jedna na riadok",
   "dns_rate_limit_allowlist_placeholder": "IP adresy",
   "dns_rate_limit_allowlist_title": "Obmedzenie rýchlosti zoznamu povolených položiek",
-  "dns_rate_limit_desc": "Nastavuje počet požiadaviek za sekundu povolených pre jedného klienta",
+  "dns_rate_limit_desc": "Nastavuje počet požiadaviek za sekundu povolených na klienta pre obyčajný DNS cez UDP",
   "dns_rate_limit_desc_2": "Hodnota 0 znamená bez limitu",
   "dns_rate_limit_no_limit": "Bez limitu",
   "dns_rate_limit_placeholder": "Zadajte rýchlostný limit",
