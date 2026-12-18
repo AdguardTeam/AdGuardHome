@@ -16,6 +16,7 @@ import { normalizeLogs, type NormalizedQueryLogItem } from 'panel/helpers/helper
 import {
     filterLogsByStatus,
     getFilteringReasonsByStatus,
+    getQueryStatusKey,
     type QueryStatus,
 } from 'panel/helpers/queryLog';
 import type { GetQueryLogConfigResponse } from 'panel/api/model/getQueryLogConfigResponse';
@@ -73,6 +74,8 @@ let latestAdditionalRequest = 0;
 
 const beginLogsRequest = () => {
     latestLogsRequest += 1;
+    latestAdditionalRequest += 1;
+    setState({ processingGetLogs: true, processingAdditionalLogs: false });
     return latestLogsRequest;
 };
 
@@ -108,6 +111,12 @@ const fetchLogsWithParams = async (olderThan: string, filter?: QueryLogFilter) =
     };
     const reasons = getReasons(filter);
     if (reasons.length > 0) {
+        // A specific reason can exclude the entire selected status. No page
+        // from the backend can contain a visible row in that case.
+        const status = filter?.status ?? DEFAULT_LOGS_FILTER.status;
+        if (status !== 'all' && !reasons.some((reason) => getQueryStatusKey(reason) === status)) {
+            return { logs: [], oldest: '' };
+        }
         params.reason = reasons;
     }
     const raw = await queryLog(params);
@@ -137,7 +146,6 @@ const shortPollQueryLogs = async (
 
 export const getLogs = async (currentQuery?: string) => {
     const requestId = beginLogsRequest();
-    setState('processingGetLogs', true);
     try {
         const { isFiltered, filter, oldest } = untrack(() => state);
         const data = await fetchLogsWithParams(oldest, filter);
@@ -269,7 +277,6 @@ export const setFilteredLogs = async (filter?: QueryLogFilter): Promise<boolean>
     setState({
         filter: nextFilter,
         isFiltered: true,
-        processingGetLogs: true,
     });
     try {
         const data = await fetchLogsWithParams('', filter);

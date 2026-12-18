@@ -753,13 +753,20 @@ func (d *DNSFilter) initFiltering(ctx context.Context, allowFilters, blockFilter
 		return err
 	}
 
-	rulesStorageAllow, err := newRuleStorage(allowFilters)
-	if err != nil {
-		return err
+	// With no separate allowlists, matchHost can skip this engine entirely.
+	// Exception rules in the main filters are still handled by filteringEngine.
+	var rulesStorageAllow *filterlist.RuleStorage
+	var filteringEngineAllow *urlfilter.DNSEngine
+	if len(allowFilters) > 0 {
+		rulesStorageAllow, err = newRuleStorage(allowFilters)
+		if err != nil {
+			return err
+		}
+
+		filteringEngineAllow = urlfilter.NewDNSEngine(rulesStorageAllow)
 	}
 
 	filteringEngine := urlfilter.NewDNSEngine(rulesStorage)
-	filteringEngineAllow := urlfilter.NewDNSEngine(rulesStorageAllow)
 
 	func() {
 		d.engineLock.Lock()

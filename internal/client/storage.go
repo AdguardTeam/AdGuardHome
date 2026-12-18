@@ -148,7 +148,11 @@ type Storage struct {
 	// etcHosts is used to update [SourceHostsFile] runtime client information.
 	etcHosts HostsContainer
 
+	// arpMu serializes ARP refreshes and must be acquired before mu.
+	arpMu *sync.Mutex
+
 	// arpDB is used to update [SourceARP] runtime client information.
+	// It is protected by arpMu.
 	arpDB arpdb.Interface
 
 	// done is the shutdown signaling channel.
@@ -183,6 +187,7 @@ func NewStorage(ctx context.Context, conf *StorageConfig) (s *Storage, err error
 		upstreamManager:        newUpstreamManager(conf.BaseLogger, conf.Clock),
 		dhcp:                   conf.DHCP,
 		etcHosts:               conf.EtcHosts,
+		arpMu:                  &sync.Mutex{},
 		arpDB:                  conf.ARPDB,
 		done:                   make(chan struct{}),
 		allowedTags:            tags,
@@ -219,9 +224,13 @@ func (s *Storage) Start(ctx context.Context) (err error) {
 //
 // TODO(a.garipov):  Use context.
 func (s *Storage) Shutdown(_ context.Context) (err error) {
+	s.arpMu.Lock()
+	defer s.arpMu.Unlock()
+
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
+	s.arpDB = nil
 	close(s.done)
 
 	return s.upstreamManager.close()
@@ -246,8 +255,8 @@ func (s *Storage) periodicARPUpdate(ctx context.Context) {
 
 // ReloadARP reloads runtime clients from ARP, if configured.
 func (s *Storage) ReloadARP(ctx context.Context) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	s.arpMu.Lock()
+	defer s.arpMu.Unlock()
 
 	if s.arpDB != nil {
 		s.addFromSystemARP(ctx)
@@ -255,7 +264,7 @@ func (s *Storage) ReloadARP(ctx context.Context) {
 }
 
 // addFromSystemARP adds the IP-hostname pairings from the output of the arp -a
-// command.  s.mu must be locked.
+// command.  s.arpMu must be locked.
 func (s *Storage) addFromSystemARP(ctx context.Context) {
 	if err := s.arpDB.Refresh(ctx); err != nil {
 		s.arpDB = arpdb.Empty{}
@@ -270,6 +279,9 @@ func (s *Storage) addFromSystemARP(ctx context.Context) {
 
 		return
 	}
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
 
 	src := SourceARP
 	s.runtimeIndex.clearSource(src)
