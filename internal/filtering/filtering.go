@@ -1235,6 +1235,8 @@ func (d *DNSFilter) startStorageUpdateWorker(ctx context.Context) {
 		"refreshing storage",
 	)
 
+	// TODO(d.kolyshev):  Update the worker schedule when the filter-update
+	// interval changes at runtime.
 	d.storageWorker = service.NewRefreshWorker(&service.RefreshWorkerConfig{
 		Clock: timeutil.SystemClock{},
 		ErrorHandler: service.ErrorHandlerFunc(func(ctx context.Context, err error) {
