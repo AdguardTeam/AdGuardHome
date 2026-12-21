@@ -32,7 +32,7 @@ NOTE: Add new changes BELOW THIS COMMENT.
 NOTE: Add new changes ABOVE THIS COMMENT.
 -->
 
-## [v1.0.3] - 2026-12-17
+## [v1.0.3] - 2026-12-21
 
 See also the [v1.0.3 GitHub milestone][ms-v1.0.3].
 
@@ -52,7 +52,7 @@ See also the [v1.0.3 GitHub milestone][ms-v1.0.3].
 
 - The contents of the DNS upstream file leaking to the web UI and logs.
 
-  <!-- TODO(e.burkov): !! Reference the reports and reporters. -->
+  This is [GHSA-m4q5-2f42-6fcx]. We thank @DicksonWu654 and Christopher Bohn (Protectstar Inc.) for reporting this security issue.
 
 - ClientIDs in the Allowed clients and Disallowed clients lists being compared case-sensitively, causing clients to be blocked or allowed incorrectly when the letter case differed ([#8817]).
 
@@ -72,15 +72,16 @@ See also the [v1.0.3 GitHub milestone][ms-v1.0.3].
 
 - DHCPv6 configuration accepting IPv4-mapped IPv6 addresses in `range_start`.
 
-[#8668]:     https://github.com/AdguardTeam/AdGuardHome/issues/8668
-[#8774]:     https://github.com/AdguardTeam/AdGuardHome/issues/8774
-[#8786]:     https://github.com/AdguardTeam/AdGuardHome/issues/8786
-[#8791]:     https://github.com/AdguardTeam/AdGuardHome/issues/8791
-[#8806]:     https://github.com/AdguardTeam/AdGuardHome/issues/8806
-[#8817]:     https://github.com/AdguardTeam/AdGuardHome/issues/8817
-[#8838]:     https://github.com/AdguardTeam/AdGuardHome/issues/8838
-[go-1.27.5]: https://groups.google.com/g/golang-announce/c/m-SiZ8ZdQyI
-[ms-v1.0.3]: https://github.com/AdguardTeam/AdGuardHome/milestone/119?closed=1
+[#8668]:               https://github.com/AdguardTeam/AdGuardHome/issues/8668
+[#8774]:               https://github.com/AdguardTeam/AdGuardHome/issues/8774
+[#8786]:               https://github.com/AdguardTeam/AdGuardHome/issues/8786
+[#8791]:               https://github.com/AdguardTeam/AdGuardHome/issues/8791
+[#8806]:               https://github.com/AdguardTeam/AdGuardHome/issues/8806
+[#8817]:               https://github.com/AdguardTeam/AdGuardHome/issues/8817
+[#8838]:               https://github.com/AdguardTeam/AdGuardHome/issues/8838
+[GHSA-m4q5-2f42-6fcx]: https://github.com/AdguardTeam/AdGuardHome/security/advisories/GHSA-m4q5-2f42-6fcx
+[go-1.27.5]:           https://groups.google.com/g/golang-announce/c/m-SiZ8ZdQyI
+[ms-v1.0.3]:           https://github.com/AdguardTeam/AdGuardHome/milestone/119?closed=1
 
 ## [v1.0.2] - 2026-12-07
 
