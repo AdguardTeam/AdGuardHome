@@ -490,6 +490,38 @@ var safeBrowsingResolvers = upstream.StaticResolver{
 	netip.MustParseAddr("2a10:50c0::bad2:ff"),
 }
 
+// setDefaultBlockHosts replaces empty safe browsing and parental control block
+// hosts with their defaults.  It protects against invalid configuration,
+// see #6181.  l and conf must not be nil.
+//
+// TODO(a.garipov): Validate against an empty host instead of setting it to
+// default.
+func setDefaultBlockHosts(ctx context.Context, l *slog.Logger, conf *configmgr.FilteringConfig) {
+	if conf.SafeBrowsingBlockHost == "" {
+		host := defaultSafeBrowsingBlockHost
+		l.WarnContext(
+			ctx,
+			"empty blocking host; set default",
+			"service", "safe_browsing",
+			"host", host,
+		)
+
+		conf.SafeBrowsingBlockHost = host
+	}
+
+	if conf.ParentalBlockHost == "" {
+		host := defaultParentalBlockHost
+		l.WarnContext(
+			ctx,
+			"empty blocking host; set default",
+			"service", "parental_control",
+			"host", host,
+		)
+
+		conf.ParentalBlockHost = host
+	}
+}
+
 // setupDNSFilteringConf sets up DNS filtering configuration settings.  All
 // arguments except hc must not be nil.
 func setupDNSFilteringConf(
@@ -513,6 +545,8 @@ func setupDNSFilteringConf(
 		defaultParentalServer = `https://family.adguard-dns.com/dns-query`
 		pcTXTSuffix           = `pc.dns.adguard.com.`
 	)
+
+	setDefaultBlockHosts(ctx, baseLogger, conf)
 
 	fltConf, err = newFilteringConf(baseLogger, conf)
 	if err != nil {
@@ -556,22 +590,6 @@ func setupDNSFilteringConf(
 		CacheSize: uint(fltConf.SafeBrowsingCacheSize),
 	})
 
-	// Protect against invalid configuration, see #6181.
-	//
-	// TODO(a.garipov): Validate against an empty host instead of setting it to
-	// default.
-	if fltConf.SafeBrowsingBlockHost == "" {
-		host := defaultSafeBrowsingBlockHost
-		baseLogger.WarnContext(
-			ctx,
-			"empty blocking host; set default",
-			"service", sbService,
-			"host", host,
-		)
-
-		fltConf.SafeBrowsingBlockHost = host
-	}
-
 	parUps, err := upstream.AddressToUpstream(defaultParentalServer, upsOpts)
 	if err != nil {
 		return nil, fmt.Errorf("converting parental server: %w", err)
@@ -584,22 +602,6 @@ func setupDNSFilteringConf(
 		CacheTime: cacheTime,
 		CacheSize: uint(fltConf.ParentalCacheSize),
 	})
-
-	// Protect against invalid configuration, see #6181.
-	//
-	// TODO(a.garipov): Validate against an empty host instead of setting it to
-	// default.
-	if fltConf.ParentalBlockHost == "" {
-		host := defaultParentalBlockHost
-		baseLogger.WarnContext(
-			ctx,
-			"empty blocking host; set default",
-			"service", pcService,
-			"host", host,
-		)
-
-		fltConf.ParentalBlockHost = host
-	}
 
 	logger := baseLogger.With(slogutil.KeyPrefix, safesearch.LogPrefix)
 	fltConf.SafeSearch, err = safesearch.NewDefault(ctx, &safesearch.DefaultConfig{
@@ -861,6 +863,8 @@ func run(
 	fatalOnError(ctx, baseLogger, err)
 
 	httpCli := httpClient(tlsMgr)
+
+	setDefaultBlockHosts(ctx, baseLogger, config.Filtering)
 
 	upd, isCustomURL := initUpdate(
 		ctx,
