@@ -38,6 +38,10 @@ See also the [v1.0.3 GitHub milestone][ms-v1.0.3].
 
 ### Security
 
+- The contents of the DNS upstream file leaking to the web UI and logs.
+
+  This is [GHSA-m4q5-2f42-6fcx]. We thank @DicksonWu654 and Christopher Bohn (Protectstar Inc.) for reporting this security issue.
+
 - Go version has been updated to mitigate the possibility of exploiting the Go vulnerabilities fixed in [1.27.5][go-1.27.5].
 
 ### Added
@@ -49,10 +53,6 @@ See also the [v1.0.3 GitHub milestone][ms-v1.0.3].
 - The `port_dnscrypt` and `dnscrypt_config_file` properties of the TLS configuration HTTP API are now documented as read-only, as they can only be set through the configuration file.
 
 ### Fixed
-
-- The contents of the DNS upstream file leaking to the web UI and logs.
-
-  This is [GHSA-m4q5-2f42-6fcx]. We thank @DicksonWu654 and Christopher Bohn (Protectstar Inc.) for reporting this security issue.
 
 - ClientIDs in the Allowed clients and Disallowed clients lists being compared case-sensitively, causing clients to be blocked or allowed incorrectly when the letter case differed ([#8817]).
 
