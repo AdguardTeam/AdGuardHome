@@ -162,11 +162,11 @@ func (c *FilteringConfig) Validate() (err error) {
 }
 
 // BlockingMode is an enum of all allowed blocking modes.
-//
-// NOTE:  Keep in sync with filtering.BlockingMode.
 type BlockingMode string
 
 // Allowed blocking modes.
+//
+// NOTE:  Keep in sync with filtering.BlockingMode.
 const (
 	// BlockingModeCustomIP means respond with a custom IP address.
 	BlockingModeCustomIP BlockingMode = "custom_ip"
