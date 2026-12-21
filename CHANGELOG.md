@@ -20,16 +20,27 @@ The information about older versions may be migrated into a separate document in
 <!--
 ## [v1.1.0] – TBA
 
-## [v1.0.3] - 2026-12-10 (APPROX.)
+## [v1.0.4] - 2026-12-24 (APPROX.)
 
-See also the [v1.0.3 GitHub milestone][ms-v1.0.3].
+See also the [v1.0.4 GitHub milestone][ms-v1.0.4].
 
-[ms-v1.0.3]: https://github.com/AdguardTeam/AdGuardHome/milestone/119?closed=1
+[ms-v1.0.4]: https://github.com/AdguardTeam/AdGuardHome/milestone/120?closed=1
 
 NOTE: Add new changes BELOW THIS COMMENT.
 -->
+<!--
+NOTE: Add new changes ABOVE THIS COMMENT.
+-->
+
+## [v1.0.3] - 2026-12-21
+
+See also the [v1.0.3 GitHub milestone][ms-v1.0.3].
 
 ### Security
+
+- The contents of the DNS upstream file leaking to the web UI and logs.
+
+  This is [GHSA-m4q5-2f42-6fcx]. We thank @kta1kri and Christopher Bohn (Protectstar Inc.) for reporting this security issue.
 
 - Go version has been updated to mitigate the possibility of exploiting the Go vulnerabilities fixed in [1.27.5][go-1.27.5].
 
@@ -42,10 +53,6 @@ NOTE: Add new changes BELOW THIS COMMENT.
 - The `port_dnscrypt` and `dnscrypt_config_file` properties of the TLS configuration HTTP API are now documented as read-only, as they can only be set through the configuration file.
 
 ### Fixed
-
-- The contents of the DNS upstream file leaking to the web UI and logs.
-
-  <!-- TODO(e.burkov): Reference the reports and reporters. -->
 
 - ClientIDs in the Allowed clients and Disallowed clients lists being compared case-sensitively, causing clients to be blocked or allowed incorrectly when the letter case differed ([#8817]).
 
@@ -65,18 +72,16 @@ NOTE: Add new changes BELOW THIS COMMENT.
 
 - DHCPv6 configuration accepting IPv4-mapped IPv6 addresses in `range_start`.
 
-[#8668]: https://github.com/AdguardTeam/AdGuardHome/issues/8668
-[#8774]: https://github.com/AdguardTeam/AdGuardHome/issues/8774
-[#8786]: https://github.com/AdguardTeam/AdGuardHome/issues/8786
-[#8791]: https://github.com/AdguardTeam/AdGuardHome/issues/8791
-[#8806]: https://github.com/AdguardTeam/AdGuardHome/issues/8806
-[#8817]: https://github.com/AdguardTeam/AdGuardHome/issues/8817
-[#8838]:     https://github.com/AdguardTeam/AdGuardHome/issues/8838
-[go-1.27.5]: https://groups.google.com/g/golang-announce/c/m-SiZ8ZdQyI
-
-<!--
-NOTE: Add new changes ABOVE THIS COMMENT.
--->
+[#8668]:               https://github.com/AdguardTeam/AdGuardHome/issues/8668
+[#8774]:               https://github.com/AdguardTeam/AdGuardHome/issues/8774
+[#8786]:               https://github.com/AdguardTeam/AdGuardHome/issues/8786
+[#8791]:               https://github.com/AdguardTeam/AdGuardHome/issues/8791
+[#8806]:               https://github.com/AdguardTeam/AdGuardHome/issues/8806
+[#8817]:               https://github.com/AdguardTeam/AdGuardHome/issues/8817
+[#8838]:               https://github.com/AdguardTeam/AdGuardHome/issues/8838
+[GHSA-m4q5-2f42-6fcx]: https://github.com/AdguardTeam/AdGuardHome/security/advisories/GHSA-m4q5-2f42-6fcx
+[go-1.27.5]:           https://groups.google.com/g/golang-announce/c/m-SiZ8ZdQyI
+[ms-v1.0.3]:           https://github.com/AdguardTeam/AdGuardHome/milestone/119?closed=1
 
 ## [v1.0.2] - 2026-12-07
 
@@ -4041,11 +4046,12 @@ See also the [v0.104.2 GitHub milestone][ms-v0.104.2].
 [ms-v0.104.2]: https://github.com/AdguardTeam/AdGuardHome/milestone/28?closed=1
 
 <!--
-[Unreleased]: https://github.com/AdguardTeam/AdGuardHome/compare/v1.0.3...HEAD
-[v1.0.3]:     https://github.com/AdguardTeam/AdGuardHome/compare/v1.0.2...v1.0.3
+[Unreleased]: https://github.com/AdguardTeam/AdGuardHome/compare/v1.0.4...HEAD
+[v1.0.4]:     https://github.com/AdguardTeam/AdGuardHome/compare/v1.0.3...v1.0.4
 -->
 
-[Unreleased]: https://github.com/AdguardTeam/AdGuardHome/compare/v1.0.2...HEAD
+[Unreleased]: https://github.com/AdguardTeam/AdGuardHome/compare/v1.0.3...HEAD
+[v1.0.3]:     https://github.com/AdguardTeam/AdGuardHome/compare/v1.0.2...v1.0.3
 [v1.0.2]:     https://github.com/AdguardTeam/AdGuardHome/compare/v1.0.1...v1.0.2
 [v1.0.1]:     https://github.com/AdguardTeam/AdGuardHome/compare/v1.0.0...v1.0.1
 [v1.0.0]:     https://github.com/AdguardTeam/AdGuardHome/compare/v0.107.80...v1.0.0
