@@ -188,7 +188,7 @@ func newFilteringConf(
 		ParentalBlockHost:          fltConf.ParentalBlockHost,
 		SafeBrowsingBlockHost:      fltConf.SafeBrowsingBlockHost,
 		Rewrites:                   rewritesToInternal(fltConf.Rewrites),
-		SafeFSPatterns:             fltConf.SafeFSPatterns,
+		SafeFSPatterns:             slices.Clone(fltConf.SafeFSPatterns),
 		MaxHTTPSize:                fltConf.MaxHTTPSize,
 		ParentalCacheSize:          datasize.ByteSize(fltConf.ParentalCacheSize),
 		SafeBrowsingCacheSize:      datasize.ByteSize(fltConf.SafeBrowsingCacheSize),
@@ -220,17 +220,17 @@ func blockedServicesToInternal(s *configmgr.BlockedServices) (res *filtering.Blo
 
 // rewritesToInternal converts config entries to internal structs.
 func rewritesToInternal(entries []*configmgr.LegacyRewrite) (res []*filtering.LegacyRewrite) {
-	res = make([]*filtering.LegacyRewrite, len(entries))
-	for i, rw := range entries {
+	res = make([]*filtering.LegacyRewrite, 0, len(entries))
+	for _, rw := range entries {
 		if rw == nil {
 			continue
 		}
 
-		res[i] = &filtering.LegacyRewrite{
+		res = append(res, &filtering.LegacyRewrite{
 			Domain:  rw.Domain,
 			Answer:  rw.Answer,
 			Enabled: rw.Enabled,
-		}
+		})
 	}
 
 	return res
