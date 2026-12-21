@@ -22,7 +22,8 @@ import (
 //
 // Instances of *LegacyRewrite must not be nil.
 //
-// NOTE:  Keep fields in sync with [cloneRewrites].
+// NOTE:  Keep the persisted fields in sync with [cloneRewrites].  IP and Type
+// are derived by [LegacyRewrite.normalize].
 type LegacyRewrite struct {
 	// Domain is the pattern to which this rewrite applies.
 	Domain string `yaml:"domain"`
