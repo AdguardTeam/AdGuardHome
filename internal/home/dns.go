@@ -146,7 +146,7 @@ func newFilteringConf(
 ) (conf *filtering.Config, err error) {
 	safeSearchConf := cmp.Or(fltConf.SafeSearchConf, &configmgr.SafeSearch{})
 
-	bm, err := filtering.NewBlockingMode(fltConf.BlockingMode)
+	bm, err := configmgr.NewBlockingMode(fltConf.BlockingMode)
 	if err != nil {
 		return nil, fmt.Errorf("blocking mode: %w", err)
 	}

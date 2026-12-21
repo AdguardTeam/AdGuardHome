@@ -163,7 +163,7 @@ func (c *FilteringConfig) Validate() (err error) {
 
 // BlockingMode is an enum of all allowed blocking modes.
 //
-// TODO(d.kolyshev): !! Sync with filtering.BlockingMode.
+// NOTE:  Keep in sync with filtering.BlockingMode.
 type BlockingMode string
 
 // Allowed blocking modes.

@@ -212,53 +212,17 @@ type Config struct {
 	SafeBrowsingEnabled bool
 }
 
-// BlockingMode is an enum of all allowed blocking modes.
-type BlockingMode string
+// BlockingMode is an alias for [configmgr.BlockingMode].
+type BlockingMode = configmgr.BlockingMode
 
 // Allowed blocking modes.
 const (
-	// BlockingModeCustomIP means respond with a custom IP address.
-	BlockingModeCustomIP BlockingMode = "custom_ip"
-
-	// BlockingModeDefault is the same as BlockingModeNullIP for
-	// Adblock-style rules, but responds with the IP address specified in
-	// the rule when blocked by an `/etc/hosts`-style rule.
-	BlockingModeDefault BlockingMode = "default"
-
-	// BlockingModeNullIP means respond with a zero IP address: "0.0.0.0"
-	// for A requests and "::" for AAAA ones.
-	BlockingModeNullIP BlockingMode = "null_ip"
-
-	// BlockingModeNXDOMAIN means respond with the NXDOMAIN code.
-	BlockingModeNXDOMAIN BlockingMode = "nxdomain"
-
-	// BlockingModeREFUSED means respond with the REFUSED code.
-	BlockingModeREFUSED BlockingMode = "refused"
+	BlockingModeCustomIP = configmgr.BlockingModeCustomIP
+	BlockingModeDefault  = configmgr.BlockingModeDefault
+	BlockingModeNullIP   = configmgr.BlockingModeNullIP
+	BlockingModeNXDOMAIN = configmgr.BlockingModeNXDOMAIN
+	BlockingModeREFUSED  = configmgr.BlockingModeREFUSED
 )
-
-// NewBlockingMode converts a simple string into a [BlockingMode] and makes
-// sure it's valid.
-func NewBlockingMode(s string) (m BlockingMode, err error) {
-	switch m = BlockingMode(s); m {
-	case
-		BlockingModeCustomIP,
-		BlockingModeDefault,
-		BlockingModeNullIP,
-		BlockingModeNXDOMAIN,
-		BlockingModeREFUSED:
-		return m, nil
-	default:
-		blockingModes := []BlockingMode{
-			BlockingModeCustomIP,
-			BlockingModeDefault,
-			BlockingModeNullIP,
-			BlockingModeNXDOMAIN,
-			BlockingModeREFUSED,
-		}
-
-		return "", fmt.Errorf("%w: %q, supported: %q", errors.ErrBadEnumValue, s, blockingModes)
-	}
-}
 
 // LookupStats store stats collected during safebrowsing or parental checks
 type LookupStats struct {
