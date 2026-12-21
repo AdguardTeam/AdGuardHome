@@ -23,6 +23,7 @@ import (
 	"github.com/AdguardTeam/AdGuardHome/internal/dnsforward"
 	"github.com/AdguardTeam/AdGuardHome/internal/filtering"
 	"github.com/AdguardTeam/AdGuardHome/internal/querylog"
+	"github.com/AdguardTeam/AdGuardHome/internal/schedule"
 	"github.com/AdguardTeam/AdGuardHome/internal/stats"
 	"github.com/AdguardTeam/dnscrypt"
 	"github.com/AdguardTeam/golibs/errors"
@@ -189,11 +190,13 @@ func newFilteringConf(
 // blockedServicesToInternal converts config to internal struct.
 func blockedServicesToInternal(s *configmgr.BlockedServices) (res *filtering.BlockedServices) {
 	if s == nil {
-		return nil
+		return &filtering.BlockedServices{
+			Schedule: schedule.EmptyWeekly(),
+		}
 	}
 
 	return &filtering.BlockedServices{
-		Schedule: s.Schedule.Clone(),
+		Schedule: cmp.Or(s.Schedule.Clone(), schedule.EmptyWeekly()),
 		IDs:      slices.Clone(s.IDs),
 	}
 }

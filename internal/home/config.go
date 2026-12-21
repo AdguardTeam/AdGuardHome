@@ -487,10 +487,6 @@ func validateConfig(ctx context.Context, l *slog.Logger, fileData []byte) (err e
 		return errors.Join(errs...)
 	}
 
-	if len(errs) > 0 {
-		return errors.Join(errs...)
-	}
-
 	err = validateBindHosts(ctx, l, config, fileData)
 	if err != nil {
 		// Don't wrap the error since it's informative enough as is.
