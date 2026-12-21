@@ -529,6 +529,8 @@ func (web *webAPI) finalizeInstall(
 	// functions potentially restart the HTTPS server.
 	err = web.startMods(ctx)
 	if err != nil {
+		// TODO(a.garipov):  Here and below, revert the persistent configuration
+		// steps on failure.
 		aghhttp.ErrorAndLog(ctx, l, r, w, http.StatusInternalServerError, "%s", err)
 
 		return

@@ -67,8 +67,7 @@ type webAPIConfig struct {
 	// must not be nil.
 	mux *http.ServeMux
 
-	// updater is used for updating AdGuard home.  If disableUpdate is set to
-	// false, it must not be nil.
+	// updater is used for updating AdGuard home.  It must not be nil.
 	updater *updater.Updater
 
 	// clientFS is used to initialize file server.  It must not be nil.
@@ -216,7 +215,9 @@ type webAPI struct {
 	// TODO(a.garipov): Refactor all these servers.
 	httpServer *http.Server
 
-	// isFirstRun defines if current run is the first run.
+	// isFirstRun defines if current run is the first run.  It is an atomic bool
+	// for a best-effort solution for concurrency issues during the
+	// installation.  It must not be nil.
 	isFirstRun *atomic.Bool
 
 	cmdCons      executil.CommandConstructor
@@ -420,7 +421,7 @@ func (web *webAPI) start(ctx context.Context) {
 
 // setDoHServer sets the DoH server, the routes of which are served by the
 // handlers returned by [webAPI.wrapMux], including the ones created before this
-// call.  srv must not be nil.
+// call.
 func (web *webAPI) setDoHServer(srv *doHServer) {
 	web.dohSrv.Store(srv)
 }

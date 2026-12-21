@@ -1017,14 +1017,7 @@ func initUpdate(
 	fatalOnError(ctx, baseLogger, errors.Annotate(err, "getting executable path: %w"))
 
 	updLogger := baseLogger.With(slogutil.KeyPrefix, "updater")
-	upd, isCustomURL = newUpdater(
-		ctx,
-		updLogger,
-		config,
-		workDir,
-		confPath,
-		execPath,
-	)
+	upd, isCustomURL = newUpdater(ctx, updLogger, config, workDir, confPath, execPath)
 
 	// TODO(e.burkov): This could be made earlier, probably as the option's
 	// effect.

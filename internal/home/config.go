@@ -597,7 +597,7 @@ func readConfigFile(
 }
 
 // httpsParameters returns HTTP configuration necessary to determine if a
-// redirect to HTTPS is required.
+// redirect to HTTPS is required.  It is safe for concurrent use.
 func (c *configuration) httpsParameters() (portHTTPS uint16, forceHTTPS, serveHTTP3 bool) {
 	c.RLock()
 	defer c.RUnlock()
