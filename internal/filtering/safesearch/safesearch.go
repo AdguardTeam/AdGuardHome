@@ -296,7 +296,7 @@ func (ss *Default) setCacheResult(
 	}
 
 	val := buf.Bytes()
-	ss.cache.Set([]byte(dns.Type(qtype).String()+" "+host), val)
+	ss.cache.Set(cacheKey(host, qtype), val)
 
 	ss.logger.DebugContext(
 		ctx,
@@ -304,6 +304,14 @@ func (ss *Default) setCacheResult(
 		"host", host,
 		"entry_size", datasize.ByteSize(len(val)),
 	)
+}
+
+// cacheKey returns the cache key for the given host and qtype.
+func cacheKey(host string, qtype rules.RRType) (key []byte) {
+	key = make([]byte, 0, 2+len(host))
+	key = binary.BigEndian.AppendUint16(key, qtype)
+
+	return append(key, host...)
 }
 
 // getCachedResult returns stored data from cache for host.  qtype is expected
@@ -317,7 +325,7 @@ func (ss *Default) getCachedResult(
 ) (res filtering.Result, ok bool) {
 	res = filtering.Result{}
 
-	key := []byte(fmt.Sprintf("%s %s", dns.Type(qtype), host))
+	key := cacheKey(host, qtype)
 	data, ok := ss.cache.Get(key)
 	if !ok {
 		return res, false
@@ -327,6 +335,11 @@ func (ss *Default) getCachedResult(
 	// #nosec G115 -- The Unix epoch time is highly unlikely to be negative, and
 	// also see the TODO.
 	if exp <= uint32(time.Now().Unix()) {
+		// Current behavior is best-effort caching avoiding excessive lock
+		// contention.  A concurrent refresh between get and delete operations
+		// may be lost.
+		//
+		// TODO(f.setrakov): Improve synchronization.
 		ss.cache.Del(key)
 
 		return res, false

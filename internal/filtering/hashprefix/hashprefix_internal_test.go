@@ -108,7 +108,12 @@ func TestChecker_storeInCache(t *testing.T) {
 		CacheTime: cacheTime,
 	})
 
-	c.cache = bytecache.NewDefault(&bytecache.DefaultConfig{})
+	c.cache = bytecache.NewDefault(&bytecache.DefaultConfig{
+		OnDelete:       nil,
+		MaxSize:        0,
+		MaxElementSize: 0,
+		MaxCount:       0,
+	})
 
 	// store in cache hashes for "3.sub.host.com" and "host.com"
 	//  and empty data for hash-prefix for "sub.host.com"
