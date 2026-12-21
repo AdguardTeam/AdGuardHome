@@ -631,28 +631,14 @@ func (web *webAPI) startMods(ctx context.Context) (err error) {
 		return err
 	}
 
-	fltConf, err := setupDNSFilteringConf(
-		ctx,
-		web.baseLogger,
-		config.Filtering,
-		httpClient(web.tlsManager),
-		web.confModifier,
-		web.httpReg,
-		web.conf.workDir,
-		web.hostsContainer,
-	)
-	if err != nil {
-		// Don't wrap the error, because it's informative enough as is.
-		return err
-	}
-
 	err = initDNS(
 		ctx,
 		web.baseLogger,
-		fltConf,
+		httpClient(web.tlsManager),
 		web.tlsManager,
 		web.confModifier,
 		web.httpReg,
+		web.conf.workDir,
 		statsDir,
 		querylogDir,
 		web.hostsContainer,

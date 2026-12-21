@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net"
+	"net/http"
 	"net/netip"
 	"net/url"
 	"os"
@@ -45,20 +46,36 @@ const (
 
 // initDNS updates all the fields of the [globalContext] needed to initialize
 // the DNS server and initializes it at last.  It also must not be called unless
-// [config] and [globalContext] are initialized.  baseLogger, fltConf, tlsMgr,
-// confModifier, and httpReg must not be nil.
+// [config] and [globalContext] are initialized.  baseLogger, httpCli,
+// tlsManager, confModifier, and httpReg must not be nil.
 func initDNS(
 	ctx context.Context,
 	baseLogger *slog.Logger,
-	fltConf *filtering.Config,
+	httpCli *http.Client,
 	tlsManager aghtls.Manager,
 	confModifier agh.ConfigModifier,
 	httpReg aghhttp.Registrar,
+	workDir string,
 	statsDir string,
 	querylogDir string,
 	hc *aghnet.HostsContainer,
 ) (err error) {
 	anonymizer := config.anonymizer()
+
+	fltConf, err := setupDNSFilteringConf(
+		ctx,
+		baseLogger,
+		config.Filtering,
+		httpCli,
+		confModifier,
+		httpReg,
+		workDir,
+		hc,
+	)
+	if err != nil {
+		// Don't wrap the error, since it's informative enough as is.
+		return err
+	}
 
 	statsConf := stats.Config{
 		Logger:            baseLogger.With(slogutil.KeyPrefix, "stats"),

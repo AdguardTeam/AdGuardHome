@@ -492,8 +492,6 @@ var safeBrowsingResolvers = upstream.StaticResolver{
 
 // setupDNSFilteringConf sets up DNS filtering configuration settings.  All
 // arguments except hc must not be nil.
-//
-// TODO(d.kolyshev): !! Consider moving to initDNS.
 func setupDNSFilteringConf(
 	ctx context.Context,
 	baseLogger *slog.Logger,
@@ -918,24 +916,13 @@ func run(
 	fatalOnError(ctx, baseLogger, err)
 
 	if !isFirstRun {
-		fltConf, fltErr := setupDNSFilteringConf(
-			ctx,
-			baseLogger,
-			config.Filtering,
-			httpCli,
-			confModifier,
-			httpReg,
-			workDir,
-			hc,
-		)
-		fatalOnError(ctx, baseLogger, fltErr)
-
 		runDNSServer(
 			ctx,
 			baseLogger,
-			fltConf,
+			httpCli,
 			tlsMgr,
 			confModifier,
+			workDir,
 			statsDir,
 			querylogDir,
 			httpReg,
@@ -961,19 +948,20 @@ func run(
 }
 
 // runDNSServer initializes and starts DNS and DHCP servers if this is not the
-// first run.  l, fltConf, tlsMgr, confModifier, and httpReg must not be nil.
+// first run.  l, httpCli, tlsMgr, confModifier, and httpReg must not be nil.
 func runDNSServer(
 	ctx context.Context,
 	l *slog.Logger,
-	fltConf *filtering.Config,
+	httpCli *http.Client,
 	tlsMgr aghtls.Manager,
 	confModifier *defaultConfigModifier,
+	workDir string,
 	statsDir string,
 	querylogDir string,
 	httpReg *aghhttp.DefaultRegistrar,
 	hc *aghnet.HostsContainer,
 ) {
-	err := initDNS(ctx, l, fltConf, tlsMgr, confModifier, httpReg, statsDir, querylogDir, hc)
+	err := initDNS(ctx, l, httpCli, tlsMgr, confModifier, httpReg, workDir, statsDir, querylogDir, hc)
 	fatalOnError(ctx, l, err)
 
 	go func() {
