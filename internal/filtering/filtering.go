@@ -354,6 +354,9 @@ func (d *DNSFilter) WriteDiskConfig(
 
 // writeFilteringConfig copies filtering configuration to the given conf. conf
 // must not be nil.
+//
+// TODO(d.kolyshev):  Protect FilteringEnabled and FiltersUpdateIntervalHours
+// with filtersMu, since handleFilteringConfig modifies them under that mutex.
 func (d *DNSFilter) writeFilteringConfig(conf *configmgr.FilteringConfig) {
 	d.confMu.Lock()
 	defer d.confMu.Unlock()
@@ -1167,6 +1170,8 @@ func (d *DNSFilter) updatesLoop(ctx context.Context) {
 
 // periodicallyRefreshFilters checks for filters updates and returns time
 // interval for the next update.
+//
+// TODO(d.kolyshev):  Read FiltersUpdateIntervalHours under filtersMu.
 func (d *DNSFilter) periodicallyRefreshFilters(ivl time.Duration) (nextIvl time.Duration) {
 	const maxInterval = time.Hour
 
