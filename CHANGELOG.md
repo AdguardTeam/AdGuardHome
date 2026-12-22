@@ -28,6 +28,11 @@ See also the [v1.0.4 GitHub milestone][ms-v1.0.4].
 
 NOTE: Add new changes BELOW THIS COMMENT.
 -->
+
+### Fixed
+
+- Uppercase ClientIDs being rejected in the *Allowed clients* and *Disallowed clients* dialogs of the new web interface.
+
 <!--
 NOTE: Add new changes ABOVE THIS COMMENT.
 -->
