@@ -116,14 +116,14 @@ func TestIPv4Config_Validate(t *testing.T) {
 		conf: &confBadRangeStart,
 		wantErrMsg: "range start: " + testRangeStartV6Str + ": must be a valid ipv4" + "\n" +
 			"range start " + testRangeStartV6Str + " is not within " +
-			testSubnetV4Str + "\n" + "invalid ip range: " + testRangeStartV6Str +
+			testSubnetV4Str + "\n" + "ip range: " + testRangeStartV6Str +
 			" and " + testRangeEndV4Str + " must be within the same address family",
 	}, {
 		name: "bad_range_end",
 		conf: &confBadRangeEnd,
 		wantErrMsg: "range end: " + testRangeStartV6Str + ": must be a valid ipv4" + "\n" +
 			"range end " + testRangeStartV6Str + " is not within " + testSubnetV4Str +
-			"\n" + "invalid ip range: " + testRangeStartV4Str + " and " + testRangeStartV6Str +
+			"\n" + "ip range: " + testRangeStartV4Str + " and " + testRangeStartV6Str +
 			" must be within the same address family",
 	}, {
 		name:       "bad_subnet_mask_contiguity",
@@ -286,27 +286,27 @@ func TestIPv6Config_Validate(t *testing.T) {
 		name: "range_end_outside",
 		conf: &confRangeEndOutside,
 		wantErrMsg: "range end 2001:db8:0:1::ff is not within 2001:db8::/64\n" +
-			"invalid ip range: range length must be within 4294967295",
+			"ip range: range length must be within 4294967295",
 	}, {
 		name: "anycast_in_range",
 		conf: &confAnycastInRange,
-		wantErrMsg: "reserved address 2001:db8:: in the ip range " +
-			"2001:db8::-2001:db8::ff",
+		wantErrMsg: "ip range: 2001:db8::-2001:db8::ff contains reserved " +
+			"address 2001:db8::",
 	}, {
 		name: "ethernet_block_in_range",
 		conf: &confEthernetBlockInRange,
-		wantErrMsg: "reserved address 2001:db8::200:5eff:fe00:0 in the ip range " +
-			"2001:db8::200:5eff:fdff:ffff-2001:db8::200:5eff:fe00:1",
+		wantErrMsg: "ip range: 2001:db8::200:5eff:fdff:ffff-2001:db8::200:5eff:fe00:1 " +
+			"contains reserved address 2001:db8::200:5eff:fe00:0",
 	}, {
 		name: "subnet_anycast_in_range",
 		conf: &confSubnetAnycastInRange,
-		wantErrMsg: "reserved address 2001:db8::fdff:ffff:ffff:ff80 in the ip range " +
-			"2001:db8::fdff:ffff:ffff:ff00-2001:db8::fdff:ffff:ffff:ff80",
+		wantErrMsg: "ip range: 2001:db8::fdff:ffff:ffff:ff00-2001:db8::fdff:ffff:ffff:ff80 " +
+			"contains reserved address 2001:db8::fdff:ffff:ffff:ff80",
 	}, {
 		name: "cross_prefix",
 		conf: &confCrossPrefix,
-		wantErrMsg: "reserved address 2001:db8:0:1:: in the ip range " +
-			"2001:db8::ffff:ffff:ffff:fff0-2001:db8:0:1::10",
+		wantErrMsg: "ip range: 2001:db8::ffff:ffff:ffff:fff0-2001:db8:0:1::10 " +
+			"contains reserved address 2001:db8:0:1::",
 	}, {
 		name:       "valid",
 		conf:       testIPv6Conf,

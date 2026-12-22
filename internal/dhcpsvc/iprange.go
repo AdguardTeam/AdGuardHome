@@ -28,7 +28,7 @@ const maxRangeLen = math.MaxUint32
 // newIPRange creates a new IP address range.  start must be less than end.  The
 // resulting range must not be greater than maxRangeLen.
 func newIPRange(start, end netip.Addr) (r ipRange, err error) {
-	defer func() { err = errors.Annotate(err, "invalid ip range: %w") }()
+	defer func() { err = errors.Annotate(err, "ip range: %w") }()
 
 	switch false {
 	case start.Is4() == end.Is4():
@@ -44,6 +44,11 @@ func newIPRange(start, end netip.Addr) (r ipRange, err error) {
 		if !diff.IsUint64() || diff.Uint64() > maxRangeLen {
 			return ipRange{}, fmt.Errorf("range length must be within %d", uint32(maxRangeLen))
 		}
+	}
+
+	addr, ok := firstReservedAddr(start, end)
+	if ok {
+		return ipRange{}, fmt.Errorf("%s-%s contains reserved address %s", start, end, addr)
 	}
 
 	return ipRange{
