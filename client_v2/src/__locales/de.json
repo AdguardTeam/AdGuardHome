@@ -294,7 +294,7 @@
   "dns_rate_limit_allowlist_label": "IP-Adressen, eine pro Zeile",
   "dns_rate_limit_allowlist_placeholder": "IP-Adressen",
   "dns_rate_limit_allowlist_title": "Ratenlimit: Freigabeliste",
-  "dns_rate_limit_desc": "Legt die Anzahl zugelassener Anfragen pro Sekunde je Client fest",
+  "dns_rate_limit_desc": "Legt die Anzahl der pro Sekunde zulässigen Anfragen pro Client für unverschlüsseltes DNS über UDP fest",
   "dns_rate_limit_desc_2": "Ein Wert von 0 bedeutet keine Begrenzung",
   "dns_rate_limit_no_limit": "Keine Begrenzung",
   "dns_rate_limit_placeholder": "Ratenlimit eingeben",

@@ -96,20 +96,19 @@ func TestDHCPServer_ServeEther6_solicit(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			db := newTestDatabase(t)
+			c := &dhcpsvc.Config{
+				Database:   newTestDatabase(t),
+				Interfaces: testIPv6InterfacesConf,
+				Logger:     testLogger,
+				Enabled:    true,
+			}
 
-			ndMgr, inCh, outCh := newTestNetworkDeviceManager(t, testIfaceAddrV6)
-			startTestDHCPServer(t, &dhcpsvc.Config{
-				Database:             db,
-				Interfaces:           testIPv6InterfacesConf,
-				Logger:               testLogger,
-				NetworkDeviceManager: ndMgr,
-				Enabled:              true,
-			})
-
-			testutil.RequireSend(t, inCh, tc.in, testTimeout)
-
-			assertValidResponse6(t, req, outCh, tc.wantOpts)
+			outCh := runAndExchange(t, testIfaceAddrV6, c, tc.in)
+			if tc.wantOpts != nil {
+				assertValidResponse6(t, req, outCh, tc.wantOpts)
+			} else {
+				assertNoResponse(t, outCh)
+			}
 		})
 	}
 }
@@ -165,40 +164,34 @@ func TestDHCPServer_ServeEther6_solicitExhausted(t *testing.T) {
 	t.Run("advertise", func(t *testing.T) {
 		t.Parallel()
 
-		ndMgr, inCh, outCh := newTestNetworkDeviceManager(t, testIfaceAddrV6)
-		startTestDHCPServer(t, &dhcpsvc.Config{
-			Database:             db,
-			Interfaces:           ifacesConf,
-			Logger:               testLogger,
-			NetworkDeviceManager: ndMgr,
-			Enabled:              true,
-		})
-
 		in := newDHCPv6Solicit(t, testHWUnknown, testIPv6Unknown, false)
 		req := testutil.RequireTypeAssert[*layers.DHCPv6](t, in.Layer(layers.LayerTypeDHCPv6))
 
-		testutil.RequireSend(t, inCh, in, testTimeout)
+		c := &dhcpsvc.Config{
+			Database:   db,
+			Interfaces: ifacesConf,
+			Logger:     testLogger,
+			Enabled:    true,
+		}
 
+		outCh := runAndExchange(t, testIfaceAddrV6, c, in)
 		assertValidResponse6(t, req, outCh, wantOpts)
 	})
 
 	t.Run("rapid_commit", func(t *testing.T) {
 		t.Parallel()
 
-		ndMgr, inCh, outCh := newTestNetworkDeviceManager(t, testIfaceAddrV6)
-		startTestDHCPServer(t, &dhcpsvc.Config{
-			Database:             db,
-			Interfaces:           ifacesConf,
-			Logger:               testLogger,
-			NetworkDeviceManager: ndMgr,
-			Enabled:              true,
-		})
-
 		in := newDHCPv6Solicit(t, testHWUnknown, testIPv6Unknown, true)
 		req := testutil.RequireTypeAssert[*layers.DHCPv6](t, in.Layer(layers.LayerTypeDHCPv6))
 
-		testutil.RequireSend(t, inCh, in, testTimeout)
+		c := &dhcpsvc.Config{
+			Database:   db,
+			Interfaces: ifacesConf,
+			Logger:     testLogger,
+			Enabled:    true,
+		}
 
+		outCh := runAndExchange(t, testIfaceAddrV6, c, in)
 		assertValidResponse6(t, req, outCh, wantOpts)
 	})
 }
@@ -305,17 +298,14 @@ func TestDHCPServer_ServeEther6_solicitRapidCommit(t *testing.T) {
 				db.onStore = onStore
 			}
 
-			ndMgr, inCh, outCh := newTestNetworkDeviceManager(t, testIfaceAddrV6)
-			startTestDHCPServer(t, &dhcpsvc.Config{
-				Database:             db,
-				Interfaces:           testIPv6InterfacesConf,
-				Logger:               testLogger,
-				NetworkDeviceManager: ndMgr,
-				Enabled:              true,
-			})
+			c := &dhcpsvc.Config{
+				Database:   db,
+				Interfaces: testIPv6InterfacesConf,
+				Logger:     testLogger,
+				Enabled:    true,
+			}
 
-			testutil.RequireSend(t, inCh, tc.in, testTimeout)
-
+			outCh := runAndExchange(t, testIfaceAddrV6, c, tc.in)
 			assertValidResponse6(t, req, outCh, tc.wantOpts)
 		})
 	}
@@ -406,17 +396,14 @@ func TestDHCPServer_ServeEther6_request(t *testing.T) {
 				db.onStore = onStore
 			}
 
-			ndMgr, inCh, outCh := newTestNetworkDeviceManager(t, testIfaceAddrV6)
-			startTestDHCPServer(t, &dhcpsvc.Config{
-				Database:             db,
-				Interfaces:           testIPv6InterfacesConf,
-				Logger:               testLogger,
-				NetworkDeviceManager: ndMgr,
-				Enabled:              true,
-			})
+			c := &dhcpsvc.Config{
+				Database:   db,
+				Interfaces: testIPv6InterfacesConf,
+				Logger:     testLogger,
+				Enabled:    true,
+			}
 
-			testutil.RequireSend(t, inCh, tc.in, testTimeout)
-
+			outCh := runAndExchange(t, testIfaceAddrV6, c, tc.in)
 			assertValidResponse6(t, req, outCh, tc.wantOpts)
 		})
 	}
@@ -480,22 +467,14 @@ func TestDHCPServer_ServeEther6_requestWithSolicit(t *testing.T) {
 				db.onStore = onStore
 			}
 
-			ndMgr, inCh, outCh := newTestNetworkDeviceManager(t, testIfaceAddrV6)
-			startTestDHCPServer(t, &dhcpsvc.Config{
-				Database:             db,
-				Interfaces:           testIPv6InterfacesConf,
-				Logger:               testLogger,
-				NetworkDeviceManager: ndMgr,
-				Enabled:              true,
-			})
+			c := &dhcpsvc.Config{
+				Database:   db,
+				Interfaces: testIPv6InterfacesConf,
+				Logger:     testLogger,
+				Enabled:    true,
+			}
 
-			testutil.RequireSend(t, inCh, tc.solicit, testTimeout)
-
-			_, ok := testutil.RequireReceive(t, outCh, testTimeout)
-			require.True(t, ok)
-
-			testutil.RequireSend(t, inCh, tc.in, testTimeout)
-
+			outCh := runAndExchange(t, testIfaceAddrV6, c, tc.solicit, tc.in)
 			assertValidResponse6(t, req, outCh, wantOpts)
 		})
 	}
@@ -580,20 +559,19 @@ func TestDHCPServer_ServeEther6_confirm(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			db := newTestDatabase(t)
+			c := &dhcpsvc.Config{
+				Database:   newTestDatabase(t),
+				Interfaces: testIPv6InterfacesConf,
+				Logger:     testLogger,
+				Enabled:    true,
+			}
 
-			ndMgr, inCh, outCh := newTestNetworkDeviceManager(t, testIfaceAddrV6)
-			startTestDHCPServer(t, &dhcpsvc.Config{
-				Database:             db,
-				Interfaces:           testIPv6InterfacesConf,
-				Logger:               testLogger,
-				NetworkDeviceManager: ndMgr,
-				Enabled:              true,
-			})
-
-			testutil.RequireSend(t, inCh, tc.in, testTimeout)
-
-			assertValidResponse6(t, req, outCh, tc.wantOpts)
+			outCh := runAndExchange(t, testIfaceAddrV6, c, tc.in)
+			if tc.wantOpts != nil {
+				assertValidResponse6(t, req, outCh, tc.wantOpts)
+			} else {
+				assertNoResponse(t, outCh)
+			}
 		})
 	}
 }
@@ -675,17 +653,14 @@ func TestDHCPServer_ServeEther6_renew(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			ndMgr, inCh, outCh := newTestNetworkDeviceManager(t, testIfaceAddrV6)
-			startTestDHCPServer(t, &dhcpsvc.Config{
-				Database:             db,
-				Interfaces:           testIPv6InterfacesConf,
-				Logger:               testLogger,
-				NetworkDeviceManager: ndMgr,
-				Enabled:              true,
-			})
+			c := &dhcpsvc.Config{
+				Database:   db,
+				Interfaces: testIPv6InterfacesConf,
+				Logger:     testLogger,
+				Enabled:    true,
+			}
 
-			testutil.RequireSend(t, inCh, tc.in, testTimeout)
-
+			outCh := runAndExchange(t, testIfaceAddrV6, c, tc.in)
 			assertValidResponse6(t, req, outCh, tc.wantOpts)
 		})
 	}
@@ -768,17 +743,14 @@ func TestDHCPServer_ServeEther6_rebind(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			ndMgr, inCh, outCh := newTestNetworkDeviceManager(t, testIfaceAddrV6)
-			startTestDHCPServer(t, &dhcpsvc.Config{
-				Database:             db,
-				Interfaces:           testIPv6InterfacesConf,
-				Logger:               testLogger,
-				NetworkDeviceManager: ndMgr,
-				Enabled:              true,
-			})
+			c := &dhcpsvc.Config{
+				Database:   db,
+				Interfaces: testIPv6InterfacesConf,
+				Logger:     testLogger,
+				Enabled:    true,
+			}
 
-			testutil.RequireSend(t, inCh, tc.in, testTimeout)
-
+			outCh := runAndExchange(t, testIfaceAddrV6, c, tc.in)
 			assertValidResponse6(t, req, outCh, tc.wantOpts)
 		})
 	}
@@ -821,17 +793,14 @@ func TestDHCPServer_ServeEther6_info(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			ndMgr, inCh, outCh := newTestNetworkDeviceManager(t, testIfaceAddrV6)
-			startTestDHCPServer(t, &dhcpsvc.Config{
-				Database:             db,
-				Interfaces:           testIPv6InterfacesConf,
-				Logger:               testLogger,
-				NetworkDeviceManager: ndMgr,
-				Enabled:              true,
-			})
+			c := &dhcpsvc.Config{
+				Database:   db,
+				Interfaces: testIPv6InterfacesConf,
+				Logger:     testLogger,
+				Enabled:    true,
+			}
 
-			testutil.RequireSend(t, inCh, tc.in, testTimeout)
-
+			outCh := runAndExchange(t, testIfaceAddrV6, c, tc.in)
 			assertValidResponse6(t, req, outCh, tc.wantOpts)
 		})
 	}
@@ -934,17 +903,14 @@ func TestDHCPServer_ServeEther6_release(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			ndMgr, inCh, outCh := newTestNetworkDeviceManager(t, testIfaceAddrV6)
-			startTestDHCPServer(t, &dhcpsvc.Config{
-				Database:             db,
-				Interfaces:           testIPv6InterfacesConf,
-				Logger:               testLogger,
-				NetworkDeviceManager: ndMgr,
-				Enabled:              true,
-			})
+			c := &dhcpsvc.Config{
+				Database:   db,
+				Interfaces: testIPv6InterfacesConf,
+				Logger:     testLogger,
+				Enabled:    true,
+			}
 
-			testutil.RequireSend(t, inCh, tc.in, testTimeout)
-
+			outCh := runAndExchange(t, testIfaceAddrV6, c, tc.in)
 			assertValidResponse6(t, req, outCh, tc.wantOpts)
 		})
 	}
@@ -1029,26 +995,22 @@ func TestDHCPServer_ServeEther6_decline(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			ndMgr, inCh, outCh := newTestNetworkDeviceManager(t, testIfaceAddrV6)
-			startTestDHCPServer(t, &dhcpsvc.Config{
-				Database:             db,
-				Interfaces:           testIPv6InterfacesConf,
-				Logger:               testLogger,
-				NetworkDeviceManager: ndMgr,
-				Enabled:              true,
-			})
+			c := &dhcpsvc.Config{
+				Database:   db,
+				Interfaces: testIPv6InterfacesConf,
+				Logger:     testLogger,
+				Enabled:    true,
+			}
 
-			testutil.RequireSend(t, inCh, tc.in, testTimeout)
-
+			outCh := runAndExchange(t, testIfaceAddrV6, c, tc.in)
 			assertValidResponse6(t, req, outCh, tc.wantOpts)
 		})
 	}
 }
 
 // assertValidResponse6 asserts that the response received on recvCh is a valid
-// DHCPv6 response for the given request and contains the expected options.  It
-// does nothing if wantOpts is nil, which should be used in case no response is
-// expected.  req and recvCh must not be nil.
+// DHCPv6 response for the given request and contains the expected options.
+// req, recvCh, and wantOpts must not be nil.
 func assertValidResponse6(
 	tb testing.TB,
 	req *layers.DHCPv6,
@@ -1056,10 +1018,6 @@ func assertValidResponse6(
 	wantOpts layers.DHCPv6Options,
 ) {
 	tb.Helper()
-
-	if wantOpts == nil {
-		return
-	}
 
 	respData, ok := testutil.RequireReceive(tb, recvCh, testTimeout)
 	require.True(tb, ok)

@@ -1,12 +1,12 @@
 package configmgr
 
 import (
+	"fmt"
 	"net/netip"
 	"time"
 
 	"github.com/AdguardTeam/AdGuardHome/internal/schedule"
 	"github.com/AdguardTeam/golibs/errors"
-	"github.com/AdguardTeam/golibs/timeutil"
 	"github.com/AdguardTeam/golibs/validate"
 	"github.com/c2h5oh/datasize"
 )
@@ -52,17 +52,25 @@ type FilteringConfig struct {
 	// positive.
 	MaxHTTPSize datasize.ByteSize `yaml:"max_http_size"`
 
+	// CacheTime is the TTL of a cache element, in minutes.
+	//
+	// TODO(d.kolyshev):  Use timeutil.Duration.
+	CacheTime uint `yaml:"cache_time"`
+
 	// ParentalCacheSize is the size of the parental control cache, in bytes.
+	//
+	// TODO(d.kolyshev): Use datasize.ByteSize.
 	ParentalCacheSize uint `yaml:"parental_cache_size"`
 
 	// SafeBrowsingCacheSize is the size of the safe browsing cache, in bytes.
+	//
+	// TODO(d.kolyshev): Use datasize.ByteSize.
 	SafeBrowsingCacheSize uint `yaml:"safebrowsing_cache_size"`
 
 	// SafeSearchCacheSize is the size of the safe search cache, in bytes.
+	//
+	// TODO(d.kolyshev): Use datasize.ByteSize.
 	SafeSearchCacheSize uint `yaml:"safesearch_cache_size"`
-
-	// CacheTime is the TTL of a cache element.
-	CacheTime timeutil.Duration `yaml:"cache_time"`
 
 	// BlockedResponseTTL is the time-to-live value for blocked responses.  If
 	// 0, then default value is used (3600).
@@ -138,5 +146,67 @@ func (c *FilteringConfig) Validate() (err error) {
 
 	// TODO(d.kolyshev):  Add more validations.
 
-	return nil
+	var errs []error
+	_, err = NewBlockingMode(c.BlockingMode)
+	if err != nil {
+		errs = append(errs, fmt.Errorf("blocking_mode: %w", err))
+	}
+
+	for i, rw := range c.Rewrites {
+		if rw == nil {
+			errs = append(errs, fmt.Errorf("rewrites: at index %d: %w", i, errors.ErrNoValue))
+		}
+	}
+
+	return errors.Join(errs...)
+}
+
+// BlockingMode is an enum of all allowed blocking modes.
+type BlockingMode string
+
+// Allowed blocking modes.
+//
+// NOTE:  Keep in sync with filtering.BlockingMode.
+const (
+	// BlockingModeCustomIP means respond with a custom IP address.
+	BlockingModeCustomIP BlockingMode = "custom_ip"
+
+	// BlockingModeDefault is the same as BlockingModeNullIP for
+	// Adblock-style rules, but responds with the IP address specified in
+	// the rule when blocked by an `/etc/hosts`-style rule.
+	BlockingModeDefault BlockingMode = "default"
+
+	// BlockingModeNullIP means respond with a zero IP address: "0.0.0.0"
+	// for A requests and "::" for AAAA ones.
+	BlockingModeNullIP BlockingMode = "null_ip"
+
+	// BlockingModeNXDOMAIN means respond with the NXDOMAIN code.
+	BlockingModeNXDOMAIN BlockingMode = "nxdomain"
+
+	// BlockingModeREFUSED means respond with the REFUSED code.
+	BlockingModeREFUSED BlockingMode = "refused"
+)
+
+// NewBlockingMode converts a simple string into a [BlockingMode] and makes
+// sure it's valid.
+func NewBlockingMode(s string) (m BlockingMode, err error) {
+	switch m = BlockingMode(s); m {
+	case
+		BlockingModeCustomIP,
+		BlockingModeDefault,
+		BlockingModeNullIP,
+		BlockingModeNXDOMAIN,
+		BlockingModeREFUSED:
+		return m, nil
+	default:
+		blockingModes := []BlockingMode{
+			BlockingModeCustomIP,
+			BlockingModeDefault,
+			BlockingModeNullIP,
+			BlockingModeNXDOMAIN,
+			BlockingModeREFUSED,
+		}
+
+		return "", fmt.Errorf("%w: %q, supported: %q", errors.ErrBadEnumValue, s, blockingModes)
+	}
 }

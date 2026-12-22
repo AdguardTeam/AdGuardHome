@@ -73,22 +73,23 @@ func (r *qLogReader) seekRecord(ctx context.Context, olderThan time.Time) (err e
 	for i, q := range slices.Backward(r.qFiles) {
 		_, _, err = q.seekTS(ctx, r.logger, timestamp)
 		if err != nil {
-			if errors.Is(err, errTSTooEarly) || errors.Is(err, io.EOF) {
+			switch {
+			case errors.Is(err, errTSTooEarly), errors.Is(err, io.EOF):
 				// The file is newer than the cursor or still empty
 				// after rotation.  Continue with the older file.
 				err = errTSNotFound
 
 				continue
-			} else if errors.Is(err, errTSTooLate) {
+			case errors.Is(err, errTSTooLate):
 				// The cursor is in memory or between files.  The newest
 				// record in this file is already older than the cursor.
 				r.currentFile = i
 				_, err = q.SeekStart()
 
 				return err
-			} else if errors.Is(err, errTSNotFound) {
+			case errors.Is(err, errTSNotFound):
 				return err
-			} else {
+			default:
 				return fmt.Errorf("seekts: file at index %d: %w", i, err)
 			}
 		}
