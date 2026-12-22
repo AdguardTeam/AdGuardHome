@@ -33,10 +33,12 @@ export const R_WIN_ABSOLUTE_PATH =
 // Mirrors the backend's netutil.ValidateHostnameLabel: 1–63 alphanumerics and
 // hyphens, with the first and last runes alphanumeric, so values like "-abc"
 // or "abc-" are rejected by the server.  Lowercase only is an intentional UI
-// restriction: the backend lowercases the ClientID of a request before
-// matching it and stores persistent-client IDs in lowercase, so an uppercase
-// entry would never match an access list.
+// restriction for persistent clients and mobile config forms.
 export const R_CLIENT_ID = /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/;
+
+// Access-list ClientIDs allow uppercase letters.  The backend accepts them as
+// they are and normalizes them separately.
+export const R_ACCESS_CLIENT_ID = /^[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?$/;
 
 // A single ASCII hostname label, the shape the backend's
 // netutil.ValidateHostnameLabel enforces: 1–63 alphanumerics and hyphens,

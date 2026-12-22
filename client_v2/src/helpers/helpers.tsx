@@ -13,7 +13,7 @@ import {
     DHCP_VALUES_PLACEHOLDERS,
     FILTERED,
     FILTERED_STATUS,
-    R_CLIENT_ID,
+    R_ACCESS_CLIENT_ID,
     R_IPV4,
     STANDARD_HTTPS_PORT,
     STANDARD_WEB_PORT,
@@ -724,7 +724,7 @@ export const findAddressType = (address: string): string => {
         if (cidrMaybe && ipaddr.parseCIDR(address)) {
             return ADDRESS_TYPES.CIDR;
         }
-        if (R_CLIENT_ID.test(address)) {
+        if (R_ACCESS_CLIENT_ID.test(address)) {
             return ADDRESS_TYPES.CLIENT_ID;
         }
 

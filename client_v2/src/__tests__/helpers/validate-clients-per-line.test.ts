@@ -62,6 +62,11 @@ describe('validateClientsPerLine', () => {
         expect(validateClientsPerLine('client-123')).toBeUndefined();
     });
 
+    it('returns undefined for uppercase ClientID', () => {
+        expect(validateClientsPerLine('My-Client-ID')).toBeUndefined();
+        expect(validateClientsPerLine('CLIENT-123')).toBeUndefined();
+    });
+
     it('returns undefined for mixed valid lines', () => {
         expect(validateClientsPerLine('192.168.1.1\n10.0.0.0/8\nmy-client-id')).toBeUndefined();
     });
