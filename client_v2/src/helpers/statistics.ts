@@ -1,3 +1,4 @@
+import intl from 'panel/common/intl';
 import { DAY, HOUR } from 'panel/helpers/constants';
 import { LocalStorageHelper, LOCAL_STORAGE_KEYS } from 'panel/helpers/localStorageHelper';
 
@@ -57,6 +58,34 @@ export const resolveStatsPeriod = (params: { period?: string }, maxInterval: num
         return clampStatsPeriod(urlPeriod, maxInterval);
     }
     return getEffectiveStatsPeriod(maxInterval);
+};
+
+const getIntervalParts = (intervalMs: number) => {
+    const hours = intervalMs / HOUR;
+    if (hours === 24) {
+        return { count: 24, unit: 'hours' as const };
+    }
+    const days = hours / 24;
+    if (Number.isInteger(days)) {
+        return { count: days, unit: 'days' as const };
+    }
+    return { count: Math.floor(hours), unit: 'hours' as const };
+};
+
+/** Formats an interval with the bare plural keys, e.g. "7 days" or "24 hours". */
+export const formatIntervalText = (intervalMs: number): string => {
+    const { count, unit } = getIntervalParts(intervalMs);
+    return unit === 'days'
+        ? intl.getPlural('settings_days', count)
+        : intl.getPlural('settings_hours', count);
+};
+
+/** Formats an interval with the "last ..." plural keys, e.g. "Last 7 days". */
+export const formatLastIntervalText = (intervalMs: number): string => {
+    const { count, unit } = getIntervalParts(intervalMs);
+    return unit === 'days'
+        ? intl.getPlural('last_days', count)
+        : intl.getPlural('last_hours', count);
 };
 
 /** Percentage of a part in a total; 0 when the total is 0 (never NaN). */

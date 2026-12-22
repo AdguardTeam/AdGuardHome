@@ -28,6 +28,13 @@ See also the [v1.0.4 GitHub milestone][ms-v1.0.4].
 
 NOTE: Add new changes BELOW THIS COMMENT.
 -->
+
+### Fixed
+
+- The dashboard DNS queries tooltip in the new web interface now shows the selected statistics period ([#8882]).
+
+[#8882]: https://github.com/AdguardTeam/AdGuardHome/issues/8882
+
 <!--
 NOTE: Add new changes ABOVE THIS COMMENT.
 -->

@@ -1,19 +1,7 @@
 import intl from 'panel/common/intl';
 import { HOUR, DAY, RETENTION_CUSTOM } from 'panel/helpers/constants';
+import { formatIntervalText, formatLastIntervalText } from 'panel/helpers/statistics';
 import { captitalizeWords } from '../../helpers/helpers';
-
-export const formatIntervalText = (intervalMs: number) => {
-    if (intervalMs === 6 * HOUR) {
-        return intl.getPlural('settings_hours', 6);
-    }
-    if (intervalMs === DAY) {
-        return intl.getPlural('settings_hours', 24);
-    }
-    if (intervalMs % DAY === 0) {
-        return intl.getPlural('settings_days', intervalMs / DAY);
-    }
-    return intl.getPlural('settings_hours', Math.floor(intervalMs / HOUR));
-};
 
 export const getIntervalTitle = (intervalMs: number) => {
     if (intervalMs === RETENTION_CUSTOM) {
@@ -37,18 +25,7 @@ export const resolveInterval = (interval: number, customInterval?: number | null
     return interval;
 };
 
-export const getRetentionSummary = (intervalMs: number) => {
-    if (intervalMs === 6 * HOUR) {
-        return intl.getPlural('last_hours', 6);
-    }
-    if (intervalMs === DAY) {
-        return intl.getPlural('last_hours', 24);
-    }
-    if (intervalMs % DAY === 0) {
-        return intl.getPlural('last_days', intervalMs / DAY);
-    }
-    return intl.getPlural('last_hours', Math.floor(intervalMs / HOUR));
-};
+export const getRetentionSummary = (intervalMs: number) => formatLastIntervalText(intervalMs);
 
 const SAFESEARCH_TITLES = {
     bing: 'Bing',

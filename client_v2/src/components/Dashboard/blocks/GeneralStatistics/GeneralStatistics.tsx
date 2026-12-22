@@ -9,7 +9,7 @@ import s from './GeneralStatistics.module.pcss';
 import { StatRow } from '../StatRow';
 import { RoutePath } from 'panel/components/Routes/Paths';
 import { DAY, QUERY_LOG_REASON_FILTER, QUERY_LOG_STATUS_FILTER } from 'panel/helpers/constants';
-import { formatIntervalText } from 'panel/components/Settings/helpers';
+import { formatIntervalText } from 'panel/helpers/statistics';
 
 type Props = {
     period?: number;
