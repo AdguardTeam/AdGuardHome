@@ -99,6 +99,14 @@ export const Input = (props: Props) => {
         props.onKeyDown?.(e);
     };
 
+    const handleWrapperClick = (event: MouseEvent) => {
+        const target = event.target as HTMLElement;
+        if (target.closest('button, a, input, textarea, select, label, [tabindex]')) {
+            return;
+        }
+        inputRef?.focus();
+    };
+
     const computedErrorMessage = () => props.inputError ?? props.errorMessage;
 
     return (
@@ -128,6 +136,7 @@ export const Input = (props: Props) => {
                         [s.error]: props.error || !!computedErrorMessage(),
                     },
                 )}
+                onClick={handleWrapperClick}
             >
                 <Show when={props.prefixIcon}>{props.prefixIcon}</Show>
                 <input

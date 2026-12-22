@@ -63,3 +63,10 @@
 .content {
     padding: 8px 0;
 }
+
+/* Cancel the row's negative bottom margin so the content below does not cover
+   the padded hit area of the row. */
+.row + .content {
+    margin-top: 8px;
+    padding-top: 0;
+}

@@ -82,21 +82,21 @@ export const Dropdown = (props: Props) => {
             closeOnInteractOutside={true}
         >
             <Popover.Anchor class={props.anchorClass}>
-                <div
-                    class={cn(
-                        props.class,
-                        s.wrapper,
-                        {
-                            [s.open]: props.flex,
-                            [s.disabled]: props.disabled,
-                        },
-                        props.wrapClass,
-                    )}
-                >
-                    <Popover.Trigger
-                        asChild={(triggerProps) => (
+                <Popover.Trigger
+                    asChild={(triggerProps) => (
+                        <div
+                            {...triggerProps}
+                            class={cn(
+                                props.class,
+                                s.wrapper,
+                                {
+                                    [s.open]: props.flex,
+                                    [s.disabled]: props.disabled,
+                                },
+                                props.wrapClass,
+                            )}
+                        >
                             <div
-                                {...triggerProps}
                                 class={cn(s.trigger, props.childrenClass, {
                                     [s.flexWrapper]: props.flexWrapper,
                                 })}
@@ -112,9 +112,9 @@ export const Dropdown = (props: Props) => {
                                     />
                                 </Show>
                             </div>
-                        )}
-                    />
-                </div>
+                        </div>
+                    )}
+                />
             </Popover.Anchor>
             <Popover.Positioner>
                 <Popover.Content

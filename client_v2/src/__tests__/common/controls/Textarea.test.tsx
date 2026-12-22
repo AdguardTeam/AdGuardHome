@@ -1,4 +1,4 @@
-import { render } from '@solidjs/testing-library';
+import { render, fireEvent } from '@solidjs/testing-library';
 import { describe, expect, it } from 'vitest';
 import { Textarea } from 'panel/common/controls/Textarea';
 import { COMMENT_LINE_TOKENS } from 'panel/helpers/constants';
@@ -27,6 +27,22 @@ describe('Textarea — comment highlight', () => {
         expect(overlay).toBeInTheDocument();
         expect(overlay?.textContent).toContain('# comment');
         expect(overlay?.textContent).toContain('||example.com^');
+    });
+
+    it('focuses the textarea when the scroll area padding is clicked', () => {
+        const { container } = render(() => (
+            <Textarea
+                value={multilineValue}
+                highlightComments
+                commentPrefixes={COMMENT_LINE_TOKENS}
+            />
+        ));
+        const scrollArea = container.querySelector('[class*="scrollArea"]') as HTMLElement;
+        const textarea = container.querySelector('textarea') as HTMLTextAreaElement;
+
+        fireEvent.click(scrollArea);
+
+        expect(textarea).toHaveFocus();
     });
 
     it('does not render overlay when highlightComments is disabled', () => {

@@ -112,6 +112,14 @@ export const Textarea = (props: Props) => {
         props.onScroll?.(e);
     };
 
+    const handleScrollAreaClick = (event: MouseEvent) => {
+        const target = event.target as HTMLElement;
+        if (target.closest('button, a, input, textarea, select, label, [tabindex]')) {
+            return;
+        }
+        textareaRef?.focus();
+    };
+
     return (
         <div class={s.textareaWrapper}>
             <Show when={props.label}>
@@ -169,6 +177,7 @@ export const Textarea = (props: Props) => {
                             },
                         )}
                         style={scrollAreaStyle()}
+                        onClick={handleScrollAreaClick}
                     >
                         <div class={s.contentWrapper}>
                             <TextareaHighlight

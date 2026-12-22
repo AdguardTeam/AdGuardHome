@@ -1,4 +1,4 @@
-import { render } from '@solidjs/testing-library';
+import { render, fireEvent } from '@solidjs/testing-library';
 import { describe, expect, it } from 'vitest';
 import { Input } from 'panel/common/controls/Input';
 
@@ -27,5 +27,28 @@ describe('Input — spellcheck', () => {
 
         expect(input).toHaveAttribute('autocapitalize', 'none');
         expect(input).toHaveAttribute('inputmode', 'numeric');
+    });
+
+    it('focuses the input when the field wrapper is clicked', () => {
+        const { container } = render(() => (
+            <Input prefixIcon={<span data-testid="prefix-icon" />} />
+        ));
+        const wrapper = container.querySelector('[class*="inputWrapper"]') as HTMLElement;
+        const input = container.querySelector('input') as HTMLInputElement;
+
+        fireEvent.click(wrapper);
+
+        expect(input).toHaveFocus();
+    });
+
+    it('focuses the input when the prefix icon is clicked', () => {
+        const { container } = render(() => (
+            <Input prefixIcon={<span data-testid="prefix-icon" />} />
+        ));
+        const input = container.querySelector('input') as HTMLInputElement;
+
+        fireEvent.click(container.querySelector('[data-testid="prefix-icon"]') as HTMLElement);
+
+        expect(input).toHaveFocus();
     });
 });
