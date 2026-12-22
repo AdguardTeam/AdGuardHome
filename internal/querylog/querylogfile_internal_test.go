@@ -198,3 +198,27 @@ func TestQueryLog_flushLogBuffer_partial(t *testing.T) {
 		})
 	}
 }
+
+func TestQueryLog_search_flush(t *testing.T) {
+	ctx := t.Context()
+	l := newFlushLog(t, 2)
+	require.NoError(t, os.Mkdir(l.conf.BaseDir, 0o700))
+	pushLogEntry(l, "first.example", 1)
+	require.NoError(t, l.flushLogBuffer(ctx))
+	pushLogEntry(l, "second.example", 2)
+
+	params := &searchParams{limit: 2}
+	cache := clientCache{}
+	memory, _, r := l.searchMemoryAndSeek(ctx, params, cache)
+	require.NotNil(t, r)
+	defer func() { require.NoError(t, r.Close()) }()
+	require.Len(t, memory, 1)
+	assert.Equal(t, "second.example", memory[0].QHost)
+
+	// Complete a flush before the first disk read.  The new line was
+	// already returned from memory and must not displace the older one.
+	require.NoError(t, l.flushLogBuffer(ctx))
+	disk, _, _ := l.readEntries(ctx, r, params, cache, 1)
+	require.Len(t, disk, 1)
+	assert.Equal(t, "first.example", disk[0].QHost)
+}
