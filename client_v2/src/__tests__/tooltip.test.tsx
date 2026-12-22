@@ -203,7 +203,7 @@ describe('Tooltip', () => {
             });
         });
 
-        it('does not close on second click (close is outside-tap only)', async () => {
+        it('closes on second click (tap toggles)', async () => {
             render(() => (
                 <Tooltip content="Touch help">
                     <span>Tap me</span>
@@ -219,15 +219,13 @@ describe('Tooltip', () => {
                 expect(content.hasAttribute('hidden')).toBe(false);
             });
 
-            // Second tap on trigger — stays open (no toggle).
+            // Second tap on trigger toggles it closed.
             fireEvent.click(trigger);
-            expect(content.hasAttribute('hidden')).toBe(false);
-
-            // Outside tap closes.
-            fireEvent.pointerDown(document.body);
-            await waitFor(() => {
-                expect(content.hasAttribute('hidden')).toBe(true);
+            // The presence machine hides the content in a requestAnimationFrame.
+            await new Promise<void>((r) => {
+                requestAnimationFrame(() => setTimeout(r, 0));
             });
+            expect(content.hasAttribute('hidden')).toBe(true);
         });
 
         it('closes when tapping outside (document pointerdown)', async () => {
