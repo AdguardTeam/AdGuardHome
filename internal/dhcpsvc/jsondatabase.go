@@ -125,6 +125,10 @@ var _ validate.Interface = (*JSONDatabaseConfig)(nil)
 
 // Validate implements the [validate.Interface] for *JSONDatabaseConfig.
 func (c *JSONDatabaseConfig) Validate() (err error) {
+	if c == nil {
+		return errors.ErrNoValue
+	}
+
 	return errors.Join(
 		validate.NotNil("c.Logger", c.Logger),
 		validate.NotEmpty("c.FilePath", c.FilePath),
