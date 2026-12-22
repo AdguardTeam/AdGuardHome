@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"log/slog"
 
 	"github.com/AdguardTeam/golibs/errors"
 	"github.com/AdguardTeam/golibs/logutil/slogutil"
@@ -15,33 +16,37 @@ import (
 // appropriate handler.  It's used to run in a separate goroutine as it blocks
 // until packets channel is closed.  iface and nd must not be nil.  nd must have
 // at least a single address returned by its Addresses method.
+//
+// TODO(e.burkov):  Consider merging with [DHCPServer.serveEther4].
 func (srv *DHCPServer) serveEther6(ctx context.Context, iface *dhcpInterfaceV6, nd NetworkDevice) {
-	defer slogutil.RecoverAndLog(ctx, srv.logger)
+	l := iface.common.logger
+
+	defer slogutil.RecoverAndLog(ctx, l)
+	defer slogutil.CloseAndLog(ctx, l, nd, slogutil.LevelError)
 
 	src := gopacket.NewPacketSource(nd, nd.LinkType())
 	srvDUID := newServerDUID(nd.HardwareAddr())
 
-	// TODO(e.burkov):  Use [gopacket.PacketSource.PacketsCtx] and cancel
-	// context on shutdown.
-	for pkt := range src.Packets() {
+	for pkt := range src.PacketsCtx(ctx) {
 		fd, err := newFrameData6(pkt, nd, srvDUID)
 		if err != nil {
-			srv.logger.DebugContext(ctx, "parsing frame data", slogutil.KeyError, err)
+			l.DebugContext(ctx, "parsing frame data", slogutil.KeyError, err)
 
 			continue
 		}
 
-		err = srv.serveV6(ctx, iface, pkt, fd)
+		err = srv.serveV6(ctx, l, iface, pkt, fd)
 		if err != nil {
-			srv.logger.ErrorContext(ctx, "serving", slogutil.KeyError, err)
+			l.ErrorContext(ctx, "serving", slogutil.KeyError, err)
 		}
 	}
 }
 
-// serveV6 handles the ethernet packet of IPv6 type. iface and pkt must not be
+// serveV6 handles the ethernet packet of IPv6 type.  l and iface must not be
 // nil.  iface and fd must be valid.  pkt must be an IPv6 packet.
 func (srv *DHCPServer) serveV6(
 	ctx context.Context,
+	l *slog.Logger,
 	iface *dhcpInterfaceV6,
 	pkt gopacket.Packet,
 	fd *frameData6,
@@ -50,52 +55,56 @@ func (srv *DHCPServer) serveV6(
 
 	msg, ok := pkt.Layer(layers.LayerTypeDHCPv6).(*layers.DHCPv6)
 	if !ok {
-		srv.logger.DebugContext(ctx, "skipping non-dhcpv6 packet", "pkt", pkt)
+		l.DebugContext(ctx, "skipping non-dhcpv6 packet", "pkt", pkt)
 
 		return nil
 	}
 
 	// TODO(e.burkov):  Handle duplicate TransactionID.
 
-	return iface.handleDHCPv6(ctx, msg.MsgType, fd, msg)
+	return iface.handleDHCPv6(ctx, l, msg.MsgType, fd, msg)
 }
 
-// handleDHCPv6 handles the DHCPv6 message of the given type.
+// handleDHCPv6 handles the DHCPv6 message of the given type.  l and iface must
+// not be nil, fd must be valid, req must be a DHCPv6 message.
 func (iface *dhcpInterfaceV6) handleDHCPv6(
 	ctx context.Context,
+	l *slog.Logger,
 	typ layers.DHCPv6MsgType,
 	fd *frameData6,
 	req *layers.DHCPv6,
 ) (err error) {
 	switch typ {
 	case layers.DHCPv6MsgTypeSolicit:
-		return iface.handleSolicit(ctx, fd, req)
+		return iface.handleSolicit(ctx, l, fd, req)
 	case layers.DHCPv6MsgTypeRequest:
-		return iface.handleRequest(ctx, fd, req)
+		return iface.handleRequest(ctx, l, fd, req)
 	case layers.DHCPv6MsgTypeConfirm:
-		return iface.handleConfirm(ctx, fd, req)
+		return iface.handleConfirm(ctx, l, fd, req)
 	case layers.DHCPv6MsgTypeRenew:
-		return iface.handleRenew(ctx, fd, req)
+		return iface.handleRenew(ctx, l, fd, req)
 	case layers.DHCPv6MsgTypeRebind:
-		return iface.handleRebind(ctx, fd, req)
+		return iface.handleRebind(ctx, l, fd, req)
 	case layers.DHCPv6MsgTypeInformationRequest:
-		return iface.handleInfo(ctx, fd, req)
+		return iface.handleInfo(ctx, l, fd, req)
 	case layers.DHCPv6MsgTypeRelease:
-		return iface.handleRelease(ctx, fd, req)
+		return iface.handleRelease(ctx, l, fd, req)
 	case layers.DHCPv6MsgTypeDecline:
-		return iface.handleDecline(ctx, fd, req)
+		return iface.handleDecline(ctx, l, fd, req)
 	default:
 		return fmt.Errorf("dhcpv6: request type: %w: %d", errors.ErrBadEnumValue, typ)
 	}
 }
 
 // handleSolicit handles messages of type SOLICIT.  req must not be nil and must
-// be a valid DHCPv6 message of type SOLICIT.  fd must be valid.
+// be a valid DHCPv6 message of type SOLICIT.  l must not be nil, fd must be
+// valid.
 //
 // TODO(e.burkov):  Advertise all valid IA_NA options instead of only the first
 // valid one.
 func (iface *dhcpInterfaceV6) handleSolicit(
 	ctx context.Context,
+	l *slog.Logger,
 	fd *frameData6,
 	req *layers.DHCPv6,
 ) (err error) {
@@ -104,7 +113,6 @@ func (iface *dhcpInterfaceV6) handleSolicit(
 		return fmt.Errorf("dhcpv6: %s: %w", req.MsgType, err)
 	}
 
-	l := iface.common.logger
 	l.DebugContext(ctx, "handling message", "type", req.MsgType, "cli_id", cliID)
 
 	iface.common.indexMu.Lock()
@@ -135,7 +143,7 @@ func (iface *dhcpInterfaceV6) handleSolicit(
 	_, isRapidCommit := findOption6(req.Options, layers.DHCPv6OptRapidCommit)
 	isRapidCommit = isRapidCommit && lease != nil
 	if isRapidCommit {
-		msgType, lease, isRapidCommit = iface.commitRapidly(ctx, req, lease)
+		msgType, lease, isRapidCommit = iface.commitRapidly(ctx, l, req, lease)
 	}
 
 	resp := &layers.DHCPv6{
@@ -149,16 +157,17 @@ func (iface *dhcpInterfaceV6) handleSolicit(
 
 // commitRapidly commits the lease for a Solicit with a Rapid Commit option and
 // returns the message type and the lease to advertise, as well as whether the
-// Rapid Commit option should be included in the response.  iface.common.indexMu
-// must be locked.
+// Rapid Commit option should be included in the response.  l must not be nil.
+// iface.common.indexMu must be locked.
 func (iface *dhcpInterfaceV6) commitRapidly(
 	ctx context.Context,
+	l *slog.Logger,
 	req *layers.DHCPv6,
 	lease *Lease,
-) (msgType layers.DHCPv6MsgType, l *Lease, rapidCommit bool) {
+) (msgType layers.DHCPv6MsgType, committed *Lease, rapidCommit bool) {
 	err := iface.commit(ctx, req, lease)
 	if err != nil {
-		iface.common.logger.WarnContext(ctx, "committing rapid leases", slogutil.KeyError, err)
+		l.WarnContext(ctx, "committing rapid leases", slogutil.KeyError, err)
 
 		return layers.DHCPv6MsgTypeAdvertise, nil, false
 	}
@@ -171,9 +180,11 @@ func (iface *dhcpInterfaceV6) commitRapidly(
 }
 
 // handleRequest handles messages of type REQUEST.  req must not be nil and must
-// be a valid DHCPv6 message of type REQUEST.  fd must be valid.
+// be a valid DHCPv6 message of type REQUEST.  l must not be nil.  fd must be
+// valid.
 func (iface *dhcpInterfaceV6) handleRequest(
 	ctx context.Context,
+	l *slog.Logger,
 	fd *frameData6,
 	req *layers.DHCPv6,
 ) (err error) {
@@ -182,7 +193,6 @@ func (iface *dhcpInterfaceV6) handleRequest(
 		return fmt.Errorf("dhcpv6: %s: %w", req.MsgType, err)
 	}
 
-	l := iface.common.logger
 	l.DebugContext(ctx, "handling message", "type", req.MsgType, "cli_id", cliID)
 
 	iface.common.indexMu.Lock()
@@ -220,9 +230,11 @@ func (iface *dhcpInterfaceV6) handleRequest(
 }
 
 // handleConfirm handles messages of type CONFIRM.  req must not be nil and must
-// be a valid DHCPv6 message of type CONFIRM.  fd must be valid.
+// be a valid DHCPv6 message of type CONFIRM.  l must not be nil.  fd must be
+// valid.
 func (iface *dhcpInterfaceV6) handleConfirm(
 	ctx context.Context,
+	l *slog.Logger,
 	fd *frameData6,
 	req *layers.DHCPv6,
 ) (err error) {
@@ -231,7 +243,6 @@ func (iface *dhcpInterfaceV6) handleConfirm(
 		return fmt.Errorf("dhcpv6: %s: %w", req.MsgType, err)
 	}
 
-	l := iface.common.logger
 	l.DebugContext(ctx, "handling message", "type", req.MsgType, "cli_id", cliID)
 
 	// Collect all addresses from IA_NA options and check if they are
@@ -266,13 +277,14 @@ func (iface *dhcpInterfaceV6) handleConfirm(
 }
 
 // handleRenew handles messages of type RENEW.  req must not be nil and must be
-// a valid DHCPv6 message of type RENEW.  fd must be valid.
+// a valid DHCPv6 message of type RENEW.  l must not be nil.  fd must be valid.
 //
 // TODO(e.burkov):  The current implementation renews only the first valid IA_NA
 // option.  It does not verify that the addresses in the IA match the stored
 // lease, since clients are identified by MAC address rather than DUID+IAID.
 func (iface *dhcpInterfaceV6) handleRenew(
 	ctx context.Context,
+	l *slog.Logger,
 	fd *frameData6,
 	req *layers.DHCPv6,
 ) (err error) {
@@ -281,7 +293,6 @@ func (iface *dhcpInterfaceV6) handleRenew(
 		return fmt.Errorf("dhcpv6: %s: %w", req.MsgType, err)
 	}
 
-	l := iface.common.logger
 	l.DebugContext(ctx, "handling message", "type", req.MsgType, "cli_id", cliID)
 
 	iface.common.indexMu.Lock()
@@ -311,13 +322,15 @@ func (iface *dhcpInterfaceV6) handleRenew(
 }
 
 // handleRebind handles messages of type REBIND.  req must not be nil and must
-// be a valid DHCPv6 message of type REBIND, fd must be valid.
+// be a valid DHCPv6 message of type REBIND.  l must not be nil.  fd must be
+// valid.
 //
 // TODO(e.burkov):  Rebind all valid IA_NA options instead of only the first
 // valid one.  It does not verify that the addresses in the IA match the stored
 // lease, since clients are identified by MAC address rather than DUID+IAID.
 func (iface *dhcpInterfaceV6) handleRebind(
 	ctx context.Context,
+	l *slog.Logger,
 	fd *frameData6,
 	req *layers.DHCPv6,
 ) (err error) {
@@ -326,7 +339,6 @@ func (iface *dhcpInterfaceV6) handleRebind(
 		return fmt.Errorf("dhcpv6: %s: %w", req.MsgType, err)
 	}
 
-	l := iface.common.logger
 	l.DebugContext(ctx, "handling message", "type", req.MsgType, "cli_id", cliID)
 
 	iface.common.indexMu.Lock()
@@ -356,12 +368,13 @@ func (iface *dhcpInterfaceV6) handleRebind(
 }
 
 // handleInfo handles messages of type INFORMATION-REQUEST.  req must not be nil
-// and must be a valid DHCPv6 message of type INFORMATION-REQUEST.  fd must be
-// valid.
+// and must be a valid DHCPv6 message of type INFORMATION-REQUEST.  l must not
+// be nil.  fd must be valid.
 //
 // TODO(e.burkov):  Handle relay-forwarded INFORMATION-REQUEST messages.
 func (iface *dhcpInterfaceV6) handleInfo(
 	ctx context.Context,
+	l *slog.Logger,
 	fd *frameData6,
 	req *layers.DHCPv6,
 ) (err error) {
@@ -385,7 +398,6 @@ func (iface *dhcpInterfaceV6) handleInfo(
 		return fmt.Errorf("dhcpv6: %s: ia option: %w", req.MsgType, errors.ErrUnexpectedValue)
 	}
 
-	l := iface.common.logger
 	l.DebugContext(ctx, "handling message", "type", req.MsgType)
 
 	resp := &layers.DHCPv6{
@@ -398,12 +410,14 @@ func (iface *dhcpInterfaceV6) handleInfo(
 }
 
 // handleRelease handles messages of type RELEASE.  req must not be nil and must
-// be a valid DHCPv6 message of type RELEASE.  fd must be valid.
+// be a valid DHCPv6 message of type RELEASE.  l must not be nil.  fd must be
+// valid.
 //
 // TODO(e.burkov):  Verify all IA_NA options instead of handling only the first
 // one.
 func (iface *dhcpInterfaceV6) handleRelease(
 	ctx context.Context,
+	l *slog.Logger,
 	fd *frameData6,
 	req *layers.DHCPv6,
 ) (err error) {
@@ -412,7 +426,6 @@ func (iface *dhcpInterfaceV6) handleRelease(
 		return fmt.Errorf("dhcpv6: %s: %w", req.MsgType, err)
 	}
 
-	l := iface.common.logger
 	l.DebugContext(ctx, "handling message", "type", req.MsgType, "cli_id", cliID)
 
 	resp := &layers.DHCPv6{
@@ -454,12 +467,14 @@ func (iface *dhcpInterfaceV6) handleRelease(
 }
 
 // handleDecline handles messages of type DECLINE.  req must not be nil and must
-// be a valid DHCPv6 message of type DECLINE.  fd must be valid.
+// be a valid DHCPv6 message of type DECLINE.  l must not be nil.  fd must be
+// valid.
 //
 // TODO(e.burkov):  Verify all IA_NA options instead of handling only the first
 // one.
 func (iface *dhcpInterfaceV6) handleDecline(
 	ctx context.Context,
+	l *slog.Logger,
 	fd *frameData6,
 	req *layers.DHCPv6,
 ) (err error) {
@@ -468,7 +483,6 @@ func (iface *dhcpInterfaceV6) handleDecline(
 		return fmt.Errorf("dhcpv6: %s: %w", req.MsgType, err)
 	}
 
-	l := iface.common.logger
 	l.DebugContext(ctx, "handling message", "type", req.MsgType, "cli_id", cliID)
 
 	iface.common.indexMu.Lock()
