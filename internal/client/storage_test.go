@@ -1021,14 +1021,14 @@ func BenchmarkStorage_FindLoose(b *testing.B) {
 		s := newStorage(b, clients)
 
 		for _, tc := range []struct {
-			name string
-			addr netip.Addr
 			want *client.Persistent
+			addr netip.Addr
+			name string
 		}{
-			{"ipv4_miss", netip.MustParseAddr("192.0.2.1"), nil},
-			{"ipv6_miss", netip.MustParseAddr("2001:db8::1"), nil},
-			{"zone_match", zoned.WithZone(""), clients[0]},
-			{"exact", clients[1].IPs[0], clients[1]},
+			{nil, netip.MustParseAddr("192.0.2.1"), "ipv4_miss"},
+			{nil, netip.MustParseAddr("2001:db8::1"), "ipv6_miss"},
+			{clients[0], zoned.WithZone(""), "zone_match"},
+			{clients[1], clients[1].IPs[0], "exact"},
 		} {
 			b.Run(fmt.Sprintf("%d/%s", size, tc.name), func(b *testing.B) {
 				id := tc.addr.String()
