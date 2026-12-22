@@ -80,11 +80,11 @@ func TestIPv4Config_Validate(t *testing.T) {
 	}, {
 		name:       "no_clock",
 		conf:       &confNoClock,
-		wantErrMsg: "clock: no value",
+		wantErrMsg: "Clock: no value",
 	}, {
 		name:       "bad_lease_duration",
 		conf:       &confBadLeaseDuration,
-		wantErrMsg: "lease duration: not positive: 0s",
+		wantErrMsg: "LeaseDuration: not positive: 0s",
 	}, {
 		name: "bad_gateway_ip",
 		conf: &confBadGatewayIP,
@@ -187,7 +187,7 @@ func TestIPv6Config_Validate(t *testing.T) {
 	}, {
 		name:       "no_clock",
 		conf:       &confNoClock,
-		wantErrMsg: "clock: no value",
+		wantErrMsg: "Clock: no value",
 	}, {
 		name:       "bad_range_start",
 		conf:       &confBadRangeStart,
@@ -195,7 +195,7 @@ func TestIPv6Config_Validate(t *testing.T) {
 	}, {
 		name:       "bad_lease_duration",
 		conf:       &confBadLeaseDuration,
-		wantErrMsg: "lease duration: not positive: 0s",
+		wantErrMsg: "LeaseDuration: not positive: 0s",
 	}, {
 		name: "bad_range_end",
 		conf: &confBadRangeEnd,

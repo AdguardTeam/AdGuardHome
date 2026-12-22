@@ -294,7 +294,7 @@
   "dns_rate_limit_allowlist_label": "IP-adresser, én pr. linje",
   "dns_rate_limit_allowlist_placeholder": "IP-adresser",
   "dns_rate_limit_allowlist_title": "Frekvensbegrænsningshvidliste",
-  "dns_rate_limit_desc": "Angive tilladte antal forespørgsler pr. sekund pr. klient",
+  "dns_rate_limit_desc": "Angiver antallet af anmodninger pr. sekund tilladt pr. klient for almindelig DNS over UDP",
   "dns_rate_limit_desc_2": "En værdi på 0 betyder ingen begrænsning",
   "dns_rate_limit_no_limit": "Ingen begrænsning",
   "dns_rate_limit_placeholder": "Angiv antalsgrænse",
