@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/AdguardTeam/AdGuardHome/internal/aghhttp"
+	"github.com/AdguardTeam/AdGuardHome/internal/configmgr"
 	"github.com/AdguardTeam/AdGuardHome/internal/filtering/rulelist"
 	"github.com/AdguardTeam/AdGuardHome/internal/schedule"
 	"github.com/AdguardTeam/golibs/errors"
@@ -207,4 +208,17 @@ func (d *DNSFilter) handleBlockedServicesUpdate(w http.ResponseWriter, r *http.R
 	l.DebugContext(ctx, "updated blocked services schedule", "len", len(bsvc.IDs))
 
 	d.conf.ConfModifier.Apply(ctx)
+}
+
+// toConfig returns a deep copy of blocked services as a
+// [configmgr.BlockedServices].
+func (s *BlockedServices) toConfig() (c *configmgr.BlockedServices) {
+	if s == nil {
+		return nil
+	}
+
+	return &configmgr.BlockedServices{
+		Schedule: s.Schedule.Clone(),
+		IDs:      slices.Clone(s.IDs),
+	}
 }
