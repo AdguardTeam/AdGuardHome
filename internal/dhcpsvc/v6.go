@@ -993,8 +993,14 @@ func (iface *dhcpInterfaceV6) ianaForRequest(
 	if !ok {
 		now := iface.common.clock.Now()
 
-		var err error
-		lease, err = iface.common.allocateLease(ctx, mac, key, clientFQDN6(req), now)
+		hostname := clientFQDN6(req)
+		err := netutil.ValidateHostname(hostname)
+		if err != nil {
+			l.DebugContext(ctx, "requested hostname", slogutil.KeyError, err)
+			hostname = ""
+		}
+
+		lease, err = iface.common.allocateLease(ctx, mac, key, hostname, now)
 		if err != nil {
 			l.ErrorContext(ctx, "allocating lease", slogutil.KeyError, err)
 
@@ -1076,17 +1082,16 @@ func (iface *dhcpInterfaceV6) commit(
 	// fails.
 	committed = lease.Clone()
 
-	// Don't change the hostname if it is already set.
-	if !netutil.IsValidHostname(committed.Hostname) {
-		hostname := clientFQDN6(req)
-		if !netutil.IsValidHostname(hostname) {
-			hostname = aghnet.GenerateHostname(committed.IP)
-		}
-
+	// Don't change the hostname if it's already set and not requested by the
+	// client.
+	hostname := clientFQDN6(req)
+	if netutil.IsValidHostname(hostname) {
 		committed.Hostname = hostname
-
-		l.DebugContext(ctx, "updated lease hostname", "hostname", hostname, "ip", committed.IP)
+	} else if !netutil.IsValidHostname(committed.Hostname) {
+		committed.Hostname = aghnet.GenerateHostname(committed.IP)
 	}
+
+	l.DebugContext(ctx, "updated lease hostname", "hostname", committed.Hostname, "ip", committed.IP)
 
 	// Every successful commit extends the lifetimes of the addresses of a
 	// dynamic lease, in particular, on receiving the RENEW and REBIND messages.

@@ -9,6 +9,7 @@ import (
 	"slices"
 	"sync"
 	"time"
+	"uuid"
 
 	"github.com/AdguardTeam/AdGuardHome/internal/agh"
 	"github.com/AdguardTeam/AdGuardHome/internal/aghhttp"
@@ -86,7 +87,7 @@ func (clients *clientsContainer) Init(
 	dhcpServer client.DHCP,
 	etcHosts *aghnet.HostsContainer,
 	arpDB arpdb.Interface,
-	filteringConf *filtering.Config,
+	filteringConf *configmgr.FilteringConfig,
 	sigHdlr *signalHandler,
 	confModifier agh.ConfigModifier,
 	httpReg aghhttp.Registrar,
@@ -147,8 +148,6 @@ func (clients *clientsContainer) Init(
 
 	sigHdlr.addClientStorage(clients.storage)
 
-	filteringConf.ApplyClientFiltering = clients.storage.ApplyClientFiltering
-
 	return nil
 }
 
@@ -193,7 +192,7 @@ func newPersistentClient(
 		SafeSearchConf:        safeSearchConf,
 		Name:                  conf.Name,
 		Upstreams:             conf.Upstreams,
-		UID:                   conf.UID,
+		UID:                   client.UID(conf.UID),
 		UseOwnSettings:        !conf.UseGlobalSettings,
 		FilteringEnabled:      conf.FilteringEnabled,
 		ParentalEnabled:       conf.ParentalEnabled,
@@ -328,7 +327,7 @@ func (clients *clientsContainer) WriteDiskConfig(c *configmgr.ClientsConfig) {
 			Tags:      slices.Clone(cli.Tags),
 			Upstreams: slices.Clone(cli.Upstreams),
 
-			UID: cli.UID,
+			UID: uuid.UUID(cli.UID),
 
 			UpstreamsCacheSize: datasize.ByteSize(cli.UpstreamsCacheSize),
 

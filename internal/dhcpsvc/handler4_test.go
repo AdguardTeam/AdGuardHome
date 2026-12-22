@@ -74,7 +74,7 @@ func TestDHCPServer_ServeEther4_discover(t *testing.T) {
 				Enabled:    true,
 			}
 
-			outCh := runAndSend(t, testIfaceAddrV4, c, tc.in)
+			outCh := runAndExchange(t, testIfaceAddrV4, c, tc.in)
 			assertValidResponse4(t, req, outCh, tc.wantOpts)
 		})
 	}
@@ -108,7 +108,7 @@ func TestDHCPServer_ServeEther4_discoverBadHWAddr(t *testing.T) {
 		Enabled:    true,
 	}
 
-	outCh := runAndSend(t, testIfaceAddrV4, c, badPkt)
+	outCh := runAndExchange(t, testIfaceAddrV4, c, badPkt)
 	assertNoResponse(t, outCh)
 }
 
@@ -126,7 +126,7 @@ func TestDHCPServer_ServeEther4_discoverZeroHWAddr(t *testing.T) {
 	}
 	wantOpts := newWantRespOpts4(t, layers.DHCPMsgTypeOffer, testHostnameUnknown4)
 
-	outCh := runAndSend(t, testIfaceAddrV4, c, pkt)
+	outCh := runAndExchange(t, testIfaceAddrV4, c, pkt)
 	assertValidResponse4(t, req, outCh, wantOpts)
 }
 
@@ -143,7 +143,7 @@ func TestDHCPServer_ServeEther4_discoverExpired(t *testing.T) {
 	}
 	wantOpts := newWantRespOpts4(t, layers.DHCPMsgTypeOffer, testHostnameUnknown4)
 
-	outCh := runAndSend(t, testIfaceAddrV4, c, pkt)
+	outCh := runAndExchange(t, testIfaceAddrV4, c, pkt)
 	assertValidResponse4(t, req, outCh, wantOpts)
 }
 
@@ -419,7 +419,7 @@ func TestDHCPServer_ServeEther4_release(t *testing.T) {
 				Enabled:    true,
 			}
 
-			outCh := runAndSend(t, testIfaceAddrV4, c, tc.req)
+			outCh := runAndExchange(t, testIfaceAddrV4, c, tc.req)
 			assertNoResponse(t, outCh)
 		})
 	}
@@ -518,7 +518,7 @@ func TestDHCPServer_ServeEther4_requestSelecting(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			outCh := runAndSend(t, testIfaceAddrV4, c, tc.discover, tc.request)
+			outCh := runAndExchange(t, testIfaceAddrV4, c, tc.discover, tc.request)
 			if tc.wantOpts != nil {
 				assertValidResponse4(t, dhcpv4FromPacket(t, tc.request), outCh, tc.wantOpts)
 			} else {
@@ -548,7 +548,7 @@ func TestDHCPServer_ServeEther4_requestSelectingNoLease(t *testing.T) {
 		Enabled:    true,
 	}
 
-	outCh := runAndSend(t, testIfaceAddrV4, c, request)
+	outCh := runAndExchange(t, testIfaceAddrV4, c, request)
 	assertValidResponse4(t, dhcpv4FromPacket(t, request), outCh, newWantNAKOpts4(t))
 }
 
@@ -652,7 +652,7 @@ func TestDHCPServer_ServeEther4_requestInitReboot(t *testing.T) {
 				Enabled:    true,
 			}
 
-			outCh := runAndSend(t, testIfaceAddrV4, c, tc.req)
+			outCh := runAndExchange(t, testIfaceAddrV4, c, tc.req)
 			if tc.wantOpts != nil {
 				assertValidResponse4(t, dhcpv4FromPacket(t, tc.req), outCh, tc.wantOpts)
 			} else {
@@ -738,7 +738,7 @@ func TestDHCPServer_ServeEther4_requestRenewSuccess(t *testing.T) {
 				Enabled:    true,
 			}
 
-			outCh := runAndSend(t, testIfaceAddrV4, c, tc.req)
+			outCh := runAndExchange(t, testIfaceAddrV4, c, tc.req)
 			assertValidResponse4(t, dhcpv4FromPacket(t, tc.req), outCh, tc.wantOpts)
 		})
 	}
@@ -787,7 +787,7 @@ func TestDHCPServer_ServeEther4_requestRenewFail(t *testing.T) {
 				Enabled:    true,
 			}
 
-			outCh := runAndSend(t, testIfaceAddrV4, c, tc.req)
+			outCh := runAndExchange(t, testIfaceAddrV4, c, tc.req)
 			if tc.wantOpts != nil {
 				assertValidResponse4(t, dhcpv4FromPacket(t, tc.req), outCh, tc.wantOpts)
 			} else {
@@ -857,7 +857,7 @@ func TestDHCPServer_ServeEther4_decline(t *testing.T) {
 				Enabled:    true,
 			}
 
-			outCh := runAndSend(t, testIfaceAddrV4, c, tc.req)
+			outCh := runAndExchange(t, testIfaceAddrV4, c, tc.req)
 			assertNoResponse(t, outCh)
 		})
 	}

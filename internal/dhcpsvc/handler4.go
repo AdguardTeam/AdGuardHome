@@ -160,7 +160,14 @@ func (iface *dhcpInterfaceV4) handleDiscover(
 		return
 	}
 
-	lease, err := iface.common.allocateLease(ctx, mac, mk, hostname4(req), now)
+	hostname := hostname4(req)
+	err := netutil.ValidateHostname(hostname)
+	if err != nil {
+		l.DebugContext(ctx, "requrested hostname", slogutil.KeyError, err)
+		hostname = ""
+	}
+
+	lease, err = iface.common.allocateLease(ctx, mac, mk, hostname, now)
 	if err != nil {
 		l.ErrorContext(ctx, "allocating a lease", slogutil.KeyError, err)
 

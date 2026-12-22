@@ -103,7 +103,7 @@ func TestDHCPServer_ServeEther6_solicit(t *testing.T) {
 				Enabled:    true,
 			}
 
-			outCh := runAndSend(t, testIfaceAddrV6, c, tc.in)
+			outCh := runAndExchange(t, testIfaceAddrV6, c, tc.in)
 			if tc.wantOpts != nil {
 				assertValidResponse6(t, req, outCh, tc.wantOpts)
 			} else {
@@ -174,7 +174,7 @@ func TestDHCPServer_ServeEther6_solicitExhausted(t *testing.T) {
 			Enabled:    true,
 		}
 
-		outCh := runAndSend(t, testIfaceAddrV6, c, in)
+		outCh := runAndExchange(t, testIfaceAddrV6, c, in)
 		assertValidResponse6(t, req, outCh, wantOpts)
 	})
 
@@ -191,7 +191,7 @@ func TestDHCPServer_ServeEther6_solicitExhausted(t *testing.T) {
 			Enabled:    true,
 		}
 
-		outCh := runAndSend(t, testIfaceAddrV6, c, in)
+		outCh := runAndExchange(t, testIfaceAddrV6, c, in)
 		assertValidResponse6(t, req, outCh, wantOpts)
 	})
 }
@@ -305,7 +305,7 @@ func TestDHCPServer_ServeEther6_solicitRapidCommit(t *testing.T) {
 				Enabled:    true,
 			}
 
-			outCh := runAndSend(t, testIfaceAddrV6, c, tc.in)
+			outCh := runAndExchange(t, testIfaceAddrV6, c, tc.in)
 			assertValidResponse6(t, req, outCh, tc.wantOpts)
 		})
 	}
@@ -403,7 +403,7 @@ func TestDHCPServer_ServeEther6_request(t *testing.T) {
 				Enabled:    true,
 			}
 
-			outCh := runAndSend(t, testIfaceAddrV6, c, tc.in)
+			outCh := runAndExchange(t, testIfaceAddrV6, c, tc.in)
 			assertValidResponse6(t, req, outCh, tc.wantOpts)
 		})
 	}
@@ -474,7 +474,7 @@ func TestDHCPServer_ServeEther6_requestWithSolicit(t *testing.T) {
 				Enabled:    true,
 			}
 
-			outCh := runAndSend(t, testIfaceAddrV6, c, tc.solicit, tc.in)
+			outCh := runAndExchange(t, testIfaceAddrV6, c, tc.solicit, tc.in)
 			assertValidResponse6(t, req, outCh, wantOpts)
 		})
 	}
@@ -566,7 +566,7 @@ func TestDHCPServer_ServeEther6_confirm(t *testing.T) {
 				Enabled:    true,
 			}
 
-			outCh := runAndSend(t, testIfaceAddrV6, c, tc.in)
+			outCh := runAndExchange(t, testIfaceAddrV6, c, tc.in)
 			if tc.wantOpts != nil {
 				assertValidResponse6(t, req, outCh, tc.wantOpts)
 			} else {
@@ -660,7 +660,7 @@ func TestDHCPServer_ServeEther6_renew(t *testing.T) {
 				Enabled:    true,
 			}
 
-			outCh := runAndSend(t, testIfaceAddrV6, c, tc.in)
+			outCh := runAndExchange(t, testIfaceAddrV6, c, tc.in)
 			assertValidResponse6(t, req, outCh, tc.wantOpts)
 		})
 	}
@@ -789,7 +789,7 @@ func TestDHCPServer_ServeEther6_rebind(t *testing.T) {
 				Enabled:    true,
 			}
 
-			outCh := runAndSend(t, testIfaceAddrV6, c, tc.in)
+			outCh := runAndExchange(t, testIfaceAddrV6, c, tc.in)
 			assertValidResponse6(t, req, outCh, tc.wantOpts)
 		})
 	}
@@ -839,7 +839,7 @@ func TestDHCPServer_ServeEther6_info(t *testing.T) {
 				Enabled:    true,
 			}
 
-			outCh := runAndSend(t, testIfaceAddrV6, c, tc.in)
+			outCh := runAndExchange(t, testIfaceAddrV6, c, tc.in)
 			assertValidResponse6(t, req, outCh, tc.wantOpts)
 		})
 	}
@@ -949,7 +949,7 @@ func TestDHCPServer_ServeEther6_release(t *testing.T) {
 				Enabled:    true,
 			}
 
-			outCh := runAndSend(t, testIfaceAddrV6, c, tc.in)
+			outCh := runAndExchange(t, testIfaceAddrV6, c, tc.in)
 			assertValidResponse6(t, req, outCh, tc.wantOpts)
 		})
 	}
@@ -1041,7 +1041,7 @@ func TestDHCPServer_ServeEther6_decline(t *testing.T) {
 				Enabled:    true,
 			}
 
-			outCh := runAndSend(t, testIfaceAddrV6, c, tc.in)
+			outCh := runAndExchange(t, testIfaceAddrV6, c, tc.in)
 			assertValidResponse6(t, req, outCh, tc.wantOpts)
 		})
 	}

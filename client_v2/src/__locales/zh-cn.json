@@ -294,7 +294,7 @@
   "dns_rate_limit_allowlist_label": "IP 地址，每行一个",
   "dns_rate_limit_allowlist_placeholder": "IP 地址",
   "dns_rate_limit_allowlist_title": "速率限制白名单",
-  "dns_rate_limit_desc": "设置每个客户端每秒允许的请求数",
+  "dns_rate_limit_desc": "设置每个客户端每秒允许的未加密 DNS over UDP 请求数。",
   "dns_rate_limit_desc_2": "值为 0 表示无限制",
   "dns_rate_limit_no_limit": "无限制",
   "dns_rate_limit_placeholder": "输入限制速率",

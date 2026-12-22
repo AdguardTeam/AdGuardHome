@@ -37,8 +37,8 @@ type getAddrsResponse struct {
 	// interfaces.
 	Version string `json:"version"`
 
-	WebPort int `json:"web_port"`
-	DNSPort int `json:"dns_port"`
+	WebPort uint16 `json:"web_port"`
+	DNSPort uint16 `json:"dns_port"`
 }
 
 // handleInstallGetAddresses is the handler for /install/get_addresses endpoint.
@@ -49,8 +49,8 @@ func (web *webAPI) handleInstallGetAddresses(w http.ResponseWriter, r *http.Requ
 	data := getAddrsResponse{
 		Version: version.Version(),
 
-		WebPort: int(web.conf.defaultWebPort),
-		DNSPort: int(defaultPortDNS),
+		WebPort: web.defaultWebPort,
+		DNSPort: defaultPortDNS,
 	}
 
 	ifaces, err := aghnet.GetValidNetInterfacesForWeb()
@@ -510,9 +510,9 @@ func (web *webAPI) finalizeInstall(
 
 	config.DNS.BindHosts = []netip.Addr{req.DNS.IP}
 	config.DNS.Port = req.DNS.Port
-	config.Filtering.Logger = web.baseLogger.With(slogutil.KeyPrefix, "filtering")
+	// TODO(d.kolyshev):  Restore Filtering.SafeFSPatterns on install rollback.
 	config.Filtering.SafeFSPatterns = []string{
-		filepath.Join(web.conf.workDir, userFilterDataDir, "*"),
+		filepath.Join(web.workDir, userFilterDataDir, "*"),
 	}
 	config.HTTPConfig.Address = netip.AddrPortFrom(req.Web.IP, req.Web.Port)
 
@@ -529,44 +529,34 @@ func (web *webAPI) finalizeInstall(
 	// functions potentially restart the HTTPS server.
 	err = web.startMods(ctx)
 	if err != nil {
+		// TODO(a.garipov):  Here and below, revert the persistent configuration
+		// steps on failure.
 		aghhttp.ErrorAndLog(ctx, l, r, w, http.StatusInternalServerError, "%s", err)
 
 		return
 	}
 
-	err = config.write(
-		ctx,
-		web.logger,
-		web.tlsManager.ExtendedTLSConfig(),
-		web.auth,
-		web.conf.workDir,
-		web.conf.confPath,
-	)
+	etc := web.tlsManager.ExtendedTLSConfig()
+	err = config.write(ctx, web.logger, etc, web.auth, web.workDir, web.confPath)
 	if err != nil {
-		aghhttp.ErrorAndLog(
-			ctx,
-			l,
-			r,
-			w,
-			http.StatusInternalServerError,
-			"Couldn't write config: %s",
-			err,
-		)
+		aghhttp.ErrorAndLog(ctx, l, r, w, http.StatusInternalServerError, "Writing config: %s", err)
 
 		return
 	}
 
-	web.conf.firstRun = false
-	web.conf.BindAddr = netip.AddrPortFrom(req.Web.IP, req.Web.Port)
+	web.isFirstRun.Store(false)
+	web.conf.bindAddr = netip.AddrPortFrom(req.Web.IP, req.Web.Port)
 
 	web.registerControlHandlers()
 
 	aghhttp.OK(ctx, l, w)
 
 	rc := http.NewResponseController(w)
-	err = rc.Flush()
-	if err != nil {
-		l.WarnContext(ctx, "flushing response", slogutil.KeyError, err)
+
+	// Use a separate error value to prevent the deferred helper from
+	// triggering.
+	if flushErr := rc.Flush(); flushErr != nil {
+		l.WarnContext(ctx, "flushing response", slogutil.KeyError, flushErr)
 	}
 
 	if !restartHTTP {
@@ -590,7 +580,7 @@ func (web *webAPI) finalizeInstall(
 // server must be restarted.
 func decodeApplyConfigReq(r io.Reader) (req *applyConfigReq, restartHTTP bool, err error) {
 	req = &applyConfigReq{}
-	err = json.NewDecoder(r).Decode(&req)
+	err = json.NewDecoder(r).Decode(req)
 	if err != nil {
 		return nil, false, fmt.Errorf("parsing request: %w", err)
 	}
@@ -625,7 +615,7 @@ func decodeApplyConfigReq(r io.Reader) (req *applyConfigReq, restartHTTP bool, e
 // startMods initializes the DNS and DoH servers and starts the DNS one after
 // installation.
 func (web *webAPI) startMods(ctx context.Context) (err error) {
-	statsDir, querylogDir, err := checkStatsAndQuerylogDirs(config, web.conf.workDir)
+	statsDir, querylogDir, err := checkStatsAndQuerylogDirs(config, web.workDir)
 	if err != nil {
 		// Don't wrap the error, because it's informative enough as is.
 		return err
@@ -634,9 +624,11 @@ func (web *webAPI) startMods(ctx context.Context) (err error) {
 	err = initDNS(
 		ctx,
 		web.baseLogger,
+		httpClient(web.tlsManager),
 		web.tlsManager,
 		web.confModifier,
 		web.httpReg,
+		web.conf.workDir,
 		statsDir,
 		querylogDir,
 		web.hostsContainer,
@@ -658,6 +650,7 @@ func (web *webAPI) startMods(ctx context.Context) (err error) {
 
 	err = startDNSServer(ctx)
 	if err != nil {
+		web.setDoHServer(nil)
 		closeDNSServer(ctx, web.baseLogger)
 
 		// Don't wrap the error, because it's informative enough as is.
@@ -669,17 +662,15 @@ func (web *webAPI) startMods(ctx context.Context) (err error) {
 
 // registerInstallHandlers registers install handlers.
 func (web *webAPI) registerInstallHandlers() {
-	mux := web.conf.mux
-
-	mux.Handle(
+	web.mux.Handle(
 		http.MethodGet+" "+"/control/install/get_addresses",
 		web.preInstallHandler(http.HandlerFunc(web.handleInstallGetAddresses)),
 	)
-	mux.Handle(
+	web.mux.Handle(
 		"/control/install/check_config",
 		web.preInstallHandler(web.ensure(http.MethodPost, web.handleInstallCheckConfig)),
 	)
-	mux.Handle(
+	web.mux.Handle(
 		"/control/install/configure",
 		web.preInstallHandler(web.ensure(http.MethodPost, web.handleInstallConfigure)),
 	)

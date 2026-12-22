@@ -49,19 +49,32 @@ type unit = struct{}
 
 // webAPIConfig is a configuration structure for webAPI.
 type webAPIConfig struct {
-	// CommandConstructor is used to run external commands.  It must not be nil.
-	CommandConstructor executil.CommandConstructor
-
-	// updater is used for updating AdGuard home.  If disableUpdate is set to
-	// false, it must not be nil.
-	updater *updater.Updater
-
-	// logger is a slog logger used in webAPI. It must not be nil.
-	logger *slog.Logger
+	// auth stores web user information and handles authentication.  It must not
+	// be nil.
+	auth *auth
 
 	// baseLogger is used to create loggers for other entities.  It must not be
 	// nil.
 	baseLogger *slog.Logger
+
+	// hostsContainer is used for DNS initialization on updates.
+	hostsContainer *aghnet.HostsContainer
+
+	// logger is a slog logger used in webAPI. It must not be nil.
+	logger *slog.Logger
+
+	// mux is the default *http.ServeMux, the same as [globalContext.mux].  It
+	// must not be nil.
+	mux *http.ServeMux
+
+	// updater is used for updating AdGuard home.  It must not be nil.
+	updater *updater.Updater
+
+	// clientFS is used to initialize file server.  It must not be nil.
+	clientFS fs.FS
+
+	// cmdCons is used to run external commands.  It must not be nil.
+	cmdCons executil.CommandConstructor
 
 	// confModifier is used to update the global configuration.
 	confModifier agh.ConfigModifier
@@ -73,22 +86,8 @@ type webAPIConfig struct {
 	// encryption.  It must not be nil.
 	tlsManager aghtls.Manager
 
-	// auth stores web user information and handles authentication.  It must not
-	// be nil.
-	auth *auth
-
-	// mux is the default *http.ServeMux, the same as [globalContext.mux].  It
-	// must not be nil.
-	mux *http.ServeMux
-
-	// hostsContainer is used for DNS initialization on updates.
-	hostsContainer *aghnet.HostsContainer
-
-	// clientFS is used to initialize file server.  It must not be nil.
-	clientFS fs.FS
-
-	// BindAddr is the binding address with port for plain HTTP web interface.
-	BindAddr netip.AddrPort
+	// bindAddr is the binding address with port for plain HTTP web interface.
+	bindAddr netip.AddrPort
 
 	// workDir is the base working directory.
 	workDir string
@@ -99,26 +98,23 @@ type webAPIConfig struct {
 	// pidFilePath is a path to a PID file.
 	pidFilePath string
 
-	// ReadTimeout is an option to pass to http.Server for setting an
+	// httpReadTimeout is an option to pass to http.Server for setting an
 	// appropriate field.
-	ReadTimeout time.Duration
+	httpReadTimeout time.Duration
 
-	// ReadHeaderTimeout is an option to pass to http.Server for setting an
+	// httpReadHeaderTimeout is an option to pass to http.Server for setting an
 	// appropriate field.
-	ReadHeaderTimeout time.Duration
+	httpReadHeaderTimeout time.Duration
 
-	// WriteTimeout is an option to pass to http.Server for setting an
+	// httpWriteTimeout is an option to pass to http.Server for setting an
 	// appropriate field.
-	WriteTimeout time.Duration
-
-	// defaultWebPort is the suggested default HTTP port for the install wizard.
-	defaultWebPort uint16
-
-	// firstRun, if true, tells AdGuard Home to register install handlers.
-	firstRun bool
+	httpWriteTimeout time.Duration
 
 	// disableUpdate, if true, tells AdGuard Home to not check for updates.
 	disableUpdate bool
+
+	// isFirstRun, if true, tells AdGuard Home to register install handlers.
+	isFirstRun bool
 
 	// runningAsService flag is set to true when options are passed from the
 	// service runner.
@@ -199,39 +195,35 @@ func (srv *httpsServer) waitForTLSReady() (ok bool) {
 
 // webAPI is the web UI and API server.
 type webAPI struct {
-	conf *webAPIConfig
-
-	// confModifier is used to update the global configuration.
-	confModifier agh.ConfigModifier
-
-	// cmdCons is used to run external commands.
-	cmdCons executil.CommandConstructor
-
-	// httpReg registers HTTP handlers.
-	httpReg aghhttp.Registrar
-
-	// TODO(a.garipov): Refactor all these servers.
-	httpServer *http.Server
-
-	// logger is a slog logger used in webAPI. It must not be nil.
-	logger *slog.Logger
-
-	// baseLogger is used to create loggers for other entities.  It must not be
-	// nil.
-	baseLogger *slog.Logger
-
-	// tlsManager manages the TLS state.  It must not be nil.
-	tlsManager aghtls.Manager
-
-	// auth stores web user information and handles authentication.
-	auth *auth
-
-	// hostsContainer is used for DNS initialization on updates.
+	auth           *auth
+	baseLogger     *slog.Logger
 	hostsContainer *aghnet.HostsContainer
+	logger         *slog.Logger
+	mux            *http.ServeMux
+	updater        *updater.Updater
+
+	// conf is the configuration used to create this webAPI.
+	//
+	// TODO(a.garipov):  Move the HTTP fields somewhere else and remove
+	// completely.
+	conf *webAPIConfig
 
 	// httpsServer is the server that handles HTTPS traffic.  It must not be
 	// nil.
 	httpsServer *httpsServer
+
+	// TODO(a.garipov): Refactor all these servers.
+	httpServer *http.Server
+
+	// isFirstRun defines if current run is the first run.  It is an atomic bool
+	// for a best-effort solution for concurrency issues during the
+	// installation.  It must not be nil.
+	isFirstRun *atomic.Bool
+
+	cmdCons      executil.CommandConstructor
+	confModifier agh.ConfigModifier
+	httpReg      aghhttp.Registrar
+	tlsManager   aghtls.Manager
 
 	// dohSrv is the DNS-over-HTTPS server, the routes of which are served by
 	// the handlers returned by [webAPI.wrapMux] in front of the authentication
@@ -240,11 +232,19 @@ type webAPI struct {
 	// TODO(d.kolyshev): Remove after DoH is served on a separate address.
 	dohSrv atomic.Pointer[doHServer]
 
-	// pidFilePath is used for cleanup.
+	confPath    string
 	pidFilePath string
+	workDir     string
 
 	// startTime is the start time of the web API server in Unix milliseconds.
 	startTime time.Time
+
+	// defaultWebPort is the suggested default HTTP port for the install wizard.
+	defaultWebPort uint16
+
+	disableUpdate    bool
+	runningAsService bool
+	serveHTTP3       bool
 }
 
 // newWebAPI creates a new instance of the web UI and API server.  conf must be
@@ -255,41 +255,36 @@ func newWebAPI(ctx context.Context, conf *webAPIConfig) (w *webAPI) {
 	conf.logger.InfoContext(ctx, "initializing")
 
 	w = &webAPI{
-		conf:           conf,
-		confModifier:   conf.confModifier,
-		cmdCons:        conf.CommandConstructor,
-		httpReg:        conf.httpReg,
-		logger:         conf.logger,
-		baseLogger:     conf.baseLogger,
-		tlsManager:     conf.tlsManager,
 		auth:           conf.auth,
+		baseLogger:     conf.baseLogger,
 		hostsContainer: conf.hostsContainer,
-		pidFilePath:    conf.pidFilePath,
-		startTime:      time.Now(),
+		logger:         conf.logger,
+		mux:            conf.mux,
+		updater:        conf.updater,
+
+		conf:       conf,
+		isFirstRun: &atomic.Bool{},
+
+		cmdCons:      conf.cmdCons,
+		confModifier: conf.confModifier,
+		httpReg:      conf.httpReg,
+		tlsManager:   conf.tlsManager,
+
+		confPath:    conf.confPath,
+		pidFilePath: conf.pidFilePath,
+		workDir:     conf.workDir,
+
+		startTime: time.Now(),
+
+		defaultWebPort: suggestedWebPort(ctx, conf.logger),
+
+		disableUpdate:    conf.disableUpdate,
+		runningAsService: conf.runningAsService,
+		serveHTTP3:       conf.serveHTTP3,
 	}
 
-	clientFS := http.FileServer(http.FS(conf.clientFS))
-
-	mux := conf.mux
-	// if not configured, redirect / to /install.html, otherwise redirect /install.html to /
-	mux.Handle("/", httputil.Wrap(
-		clientFS,
-		httputil.MiddlewareFunc(w.postInstallHandler),
-		httputil.MiddlewareFunc(gziphandler.GzipHandler),
-	))
-
-	// add handlers for /install paths, we only need them when we're not configured yet
-	if conf.firstRun {
-		conf.logger.InfoContext(
-			ctx,
-			"This is the first launch of AdGuard Home, redirecting everything to /install.html",
-		)
-
-		mux.Handle("/install.html", w.preInstallHandler(clientFS))
-		w.registerInstallHandlers()
-	} else {
-		w.registerControlHandlers()
-	}
+	w.isFirstRun.Store(conf.isFirstRun)
+	w.initHandlers(ctx, conf)
 
 	w.httpsServer = &httpsServer{
 		logger:       conf.baseLogger.With(slogutil.KeyPrefix, "https_server"),
@@ -298,6 +293,32 @@ func newWebAPI(ctx context.Context, conf *webAPIConfig) (w *webAPI) {
 	}
 
 	return w
+}
+
+// initHandlers registers the necessary handlers in [web.mux] depending on the
+// configuration.  c must not be nil and must be valid.
+func (web *webAPI) initHandlers(ctx context.Context, c *webAPIConfig) {
+	clientFS := http.FileServer(http.FS(c.clientFS))
+
+	web.mux.Handle("/", httputil.Wrap(
+		clientFS,
+		httputil.MiddlewareFunc(web.postInstallHandler),
+		httputil.MiddlewareFunc(gziphandler.GzipHandler),
+	))
+
+	if !c.isFirstRun {
+		web.registerControlHandlers()
+
+		return
+	}
+
+	web.logger.InfoContext(
+		ctx,
+		"This is the first launch of AdGuard Home, redirecting everything to /install.html",
+	)
+
+	web.mux.Handle("/install.html", web.preInstallHandler(clientFS))
+	web.registerInstallHandlers()
 }
 
 // tlsConfigChanged updates the TLS configuration and restarts the HTTPS server
@@ -370,11 +391,11 @@ func (web *webAPI) start(ctx context.Context) {
 
 		// Create a new instance, because the Web is not usable after Shutdown.
 		web.httpServer = &http.Server{
-			Addr:              web.conf.BindAddr.String(),
+			Addr:              web.conf.bindAddr.String(),
 			Handler:           hdlr,
-			ReadTimeout:       web.conf.ReadTimeout,
-			ReadHeaderTimeout: web.conf.ReadHeaderTimeout,
-			WriteTimeout:      web.conf.WriteTimeout,
+			ReadTimeout:       web.conf.httpReadTimeout,
+			ReadHeaderTimeout: web.conf.httpReadHeaderTimeout,
+			WriteTimeout:      web.conf.httpWriteTimeout,
 			ErrorLog:          slog.NewLogLogger(logger.Handler(), slog.LevelError),
 			Protocols:         protocols,
 		}
@@ -400,7 +421,7 @@ func (web *webAPI) start(ctx context.Context) {
 
 // setDoHServer sets the DoH server, the routes of which are served by the
 // handlers returned by [webAPI.wrapMux], including the ones created before this
-// call.  srv must not be nil.
+// call.
 func (web *webAPI) setDoHServer(srv *doHServer) {
 	web.dohSrv.Store(srv)
 }
@@ -408,7 +429,7 @@ func (web *webAPI) setDoHServer(srv *doHServer) {
 // wrapMux wraps mux with common middlewares.  l must not be nil.
 func (web *webAPI) wrapMux(l *slog.Logger) (h http.Handler) {
 	h = httputil.Wrap(
-		web.conf.mux,
+		web.mux,
 		httputil.MiddlewareFunc(limitRequestBody),
 		httputil.MiddlewareFunc(noCacheHeaders),
 	)
@@ -496,7 +517,7 @@ func (web *webAPI) serveTLS(ctx context.Context) (next bool) {
 		portHTTPS = config.TLS.PortHTTPS
 	}()
 
-	addr := netip.AddrPortFrom(web.conf.BindAddr.Addr(), portHTTPS).String()
+	addr := netip.AddrPortFrom(web.conf.bindAddr.Addr(), portHTTPS).String()
 	logger := web.baseLogger.With(loggerKeyServer, "https")
 
 	hdlr := web.wrapMux(logger)
@@ -505,16 +526,16 @@ func (web *webAPI) serveTLS(ctx context.Context) (next bool) {
 		Addr:              addr,
 		Handler:           hdlr,
 		TLSConfig:         web.tlsManager.TLSConfig(),
-		ReadTimeout:       web.conf.ReadTimeout,
-		ReadHeaderTimeout: web.conf.ReadHeaderTimeout,
-		WriteTimeout:      web.conf.WriteTimeout,
+		ReadTimeout:       web.conf.httpReadTimeout,
+		ReadHeaderTimeout: web.conf.httpReadHeaderTimeout,
+		WriteTimeout:      web.conf.httpWriteTimeout,
 		ErrorLog:          slog.NewLogLogger(logger.Handler(), slog.LevelError),
 	}
 
 	extTLSConf := web.tlsManager.ExtendedTLSConfig()
 	printHTTPSAddresses(ctx, web.logger, extTLSConf)
 
-	if web.conf.serveHTTP3 {
+	if web.serveHTTP3 {
 		go web.mustStartHTTP3(ctx, addr)
 	}
 
@@ -671,7 +692,7 @@ func (web *webAPI) validateTLSSettings(setts *tlsConfigSettingsExt) (err error) 
 		tcpPort(setts.PortDNSCrypt),
 		udpPort(plainDNSPort),
 		udpPort(setts.PortDNSOverQUIC),
-		web.conf.serveHTTP3,
+		web.serveHTTP3,
 	)
 	if err != nil {
 		// Don't wrap the error because it's informative enough as is.
@@ -679,7 +700,7 @@ func (web *webAPI) validateTLSSettings(setts *tlsConfigSettingsExt) (err error) 
 	}
 
 	// Don't wrap the error because it's informative enough as is.
-	return checkPortAvailability(tlsConf, setts.tlsConfigSettings, webAPIAddr, web.conf.serveHTTP3)
+	return checkPortAvailability(tlsConf, setts.tlsConfigSettings, webAPIAddr, web.serveHTTP3)
 }
 
 // bindingCheck represents a single network protocol binding check.
@@ -719,45 +740,35 @@ func checkPortAvailability(
 		return nil
 	}
 
-	const (
-		networkTCP = "tcp"
-		networkUDP = "udp"
-
-		protoHTTPS = "HTTPS"
-		protoDoT   = "DNS-over-TLS"
-		protoDoQ   = "DNS-over-QUIC"
-	)
-
 	needBindingCheck := []bindingCheck{{
-		network:  networkTCP,
-		proto:    protoHTTPS,
+		network:  "tcp",
+		proto:    "HTTPS",
 		currPort: currConf.PortHTTPS,
 		newPort:  newConf.PortHTTPS,
 	}, {
-		network:  networkTCP,
-		proto:    protoDoT,
+		network:  "tcp",
+		proto:    "DNS-over-TLS",
 		currPort: currConf.PortDNSOverTLS,
 		newPort:  newConf.PortDNSOverTLS,
 	}, {
-		network:  networkUDP,
-		proto:    protoDoQ,
+		network:  "udp",
+		proto:    "DNS-over-QUIC",
 		currPort: currConf.PortDNSOverQUIC,
 		newPort:  newConf.PortDNSOverQUIC,
 	}}
 
 	if useHTTP3 {
-		http3Check := bindingCheck{
-			network:  networkUDP,
-			proto:    protoHTTPS,
+		needBindingCheck = append(needBindingCheck, bindingCheck{
+			network:  "udp",
+			proto:    "HTTPS",
 			currPort: currConf.PortHTTPS,
 			newPort:  newConf.PortHTTPS,
-		}
-
-		needBindingCheck = append(needBindingCheck, http3Check)
+		})
 	}
 
-	var errs []error
 	enabledChanged := newConf.Enabled != currConf.Enabled
+
+	var errs []error
 	for _, v := range needBindingCheck {
 		port := v.newPort
 
