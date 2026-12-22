@@ -10,14 +10,14 @@ import { createEffect, onCleanup } from 'solid-js';
 export function useOutsideDismiss(
     isActive: () => boolean,
     dismiss: () => void,
-    ...refs: Array<HTMLElement | undefined>
+    ...refs: Array<() => HTMLElement | undefined>
 ) {
     createEffect(() => {
         if (!isActive()) return;
 
         const onPointerDown = (e: PointerEvent) => {
             const target = e.target as Element;
-            if (refs.some((r) => r?.contains(target))) return;
+            if (refs.some((getRef) => getRef()?.contains(target))) return;
             dismiss();
         };
 

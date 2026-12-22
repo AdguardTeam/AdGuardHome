@@ -275,8 +275,18 @@ describe('Tooltip', () => {
 
             // Tap on the link inside the open content.
             fireEvent.pointerDown(screen.getByText('Link inside'));
+            // The presence machine hides the content in a requestAnimationFrame.
+            await new Promise<void>((r) => {
+                requestAnimationFrame(() => setTimeout(r, 0));
+            });
             // Should stay open.
             expect(contentEl.hasAttribute('hidden')).toBe(false);
+
+            // A tap outside still closes it.
+            fireEvent.pointerDown(document.body);
+            await waitFor(() => {
+                expect(contentEl.hasAttribute('hidden')).toBe(true);
+            });
         });
     });
 });
