@@ -65,6 +65,8 @@ const getEmptyStateMode = (enabled: boolean, interval?: number): EmptyStateMode 
 export const QueryLog = () => {
     const navigate = useNavigate();
     const location = useLocation();
+    const [searchResetToken, setSearchResetToken] = createSignal(0);
+    let localQuery: string | undefined;
 
     const [selectedEntry, setSelectedEntry] = createSignal<NormalizedQueryLogItem | null>(null);
     const [disallowTarget, setDisallowTarget] = createSignal<string | null>(null);
@@ -82,6 +84,14 @@ export const QueryLog = () => {
 
     // Watch location.search for filter changes
     createEffect(() => {
+        // Preserve typing across our own filter changes. Back and sidebar
+        // navigation can restore a different route with the same search.
+        const isLocal = location.search === localQuery;
+        localQuery = undefined;
+        if (!isLocal) {
+            setSearchResetToken((token) => token + 1);
+        }
+
         const searchParams = new URLSearchParams(location.search);
         const search = searchParams.get('search') || DEFAULT_LOGS_FILTER.search;
         const statusParam = searchParams.get('status') || DEFAULT_LOGS_FILTER.status;
@@ -136,24 +146,20 @@ export const QueryLog = () => {
     const isFilterReloading = () =>
         queryLogsState.processingGetLogs && !isInitialLoading() && !isIncrementalLoad();
 
-    const handleSearch = (search: string) => {
+    const applyFilters = (query: string) => {
         setIsIncrementalLoad(false);
-        navigate(getLogsUrlParams(search.trim(), currentStatus(), currentReason()), {
-            replace: true,
-        });
+        localQuery = query;
+        navigate(query, { replace: true });
     };
 
-    const handleStatusFilterChange = (status: string) => {
-        setIsIncrementalLoad(false);
-        navigate(getLogsUrlParams(currentSearch(), status, DEFAULT_LOGS_FILTER.reason), {
-            replace: true,
-        });
-    };
+    const handleSearch = (search: string) =>
+        applyFilters(getLogsUrlParams(search.trim(), currentStatus(), currentReason()));
 
-    const handleReasonFilterChange = (reason: string) => {
-        setIsIncrementalLoad(false);
-        navigate(getLogsUrlParams(currentSearch(), currentStatus(), reason), { replace: true });
-    };
+    const handleStatusFilterChange = (status: string) =>
+        applyFilters(getLogsUrlParams(currentSearch(), status, DEFAULT_LOGS_FILTER.reason));
+
+    const handleReasonFilterChange = (reason: string) =>
+        applyFilters(getLogsUrlParams(currentSearch(), currentStatus(), reason));
 
     const handleRefresh = () => {
         setIsIncrementalLoad(false);
@@ -260,6 +266,7 @@ export const QueryLog = () => {
                     onStatusFilterChange={handleStatusFilterChange}
                     onReasonFilterChange={handleReasonFilterChange}
                     currentSearch={currentSearch()}
+                    searchResetToken={searchResetToken()}
                     currentStatus={currentStatus()}
                     currentReason={currentReason()}
                     isLoading={!!isRequestInFlight()}

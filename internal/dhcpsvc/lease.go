@@ -93,6 +93,8 @@ const EUI48AddrLen = 6
 var blockedHardwareAddr = make(net.HardwareAddr, EUI48AddrLen)
 
 // IsBlocked returns true if the lease is blocked.
+//
+// TODO(e.burkov):  Validate lease for being blocked everywhere it is used.
 func (l *Lease) IsBlocked() (blocked bool) {
 	return bytes.Equal(l.HWAddr, blockedHardwareAddr)
 }

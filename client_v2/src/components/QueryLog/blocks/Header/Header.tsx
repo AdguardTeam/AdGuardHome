@@ -21,6 +21,7 @@ type Props = {
     onStatusFilterChange: (status: string) => void;
     onReasonFilterChange: (reason: string) => void;
     currentSearch: string;
+    searchResetToken?: number;
     currentStatus: string;
     currentReason: string;
     isLoading: boolean;
@@ -123,9 +124,9 @@ export const Header = (props: Props) => {
     // value read during render can still belong to the previous visit.
     createEffect(
         on(
-            () => props.currentSearch,
-            (value) => {
-                if (value === lastSubmitted()) {
+            [() => props.currentSearch, () => props.searchResetToken],
+            ([value, token], previous) => {
+                if (value === lastSubmitted() && token === previous?.[1]) {
                     return;
                 }
                 // A route change takes precedence over an unsubmitted search.

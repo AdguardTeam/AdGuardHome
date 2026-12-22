@@ -10,11 +10,13 @@ vi.mock('panel/common/intl', async () =>
 
 const renderHeader = (initialSearch = '') => {
     const [currentSearch, setCurrentSearch] = createSignal(initialSearch);
+    const [searchResetToken, setSearchResetToken] = createSignal(0);
     const onSearch = vi.fn();
 
     render(() => (
         <Header
             currentSearch={currentSearch()}
+            searchResetToken={searchResetToken()}
             currentStatus="all"
             currentReason="all"
             isLoading={false}
@@ -25,7 +27,7 @@ const renderHeader = (initialSearch = '') => {
         />
     ));
 
-    return { setCurrentSearch, onSearch };
+    return { setCurrentSearch, setSearchResetToken, onSearch };
 };
 
 const searchInput = () => screen.getByTestId('query-log-search-input') as HTMLInputElement;
@@ -100,6 +102,17 @@ describe('QueryLog Header search input', () => {
 
         expect(onSearch).not.toHaveBeenCalled();
         expect(searchInput().value).toBe('new.example');
+    });
+
+    it('cancels pending typing when navigation keeps the same search', () => {
+        const { setSearchResetToken, onSearch } = renderHeader('original.example');
+
+        typeIntoSearch('pending.example');
+        setSearchResetToken(1);
+        vi.advanceTimersByTime(500);
+
+        expect(onSearch).not.toHaveBeenCalled();
+        expect(searchInput().value).toBe('original.example');
     });
 
     it('keeps new typing pending when an earlier submission is echoed back', () => {
