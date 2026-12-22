@@ -696,7 +696,7 @@ friendly:
       `"| %count% query total | %count% queries total"`. Always pass the count
       as the second argument and reuse the existing plural key rather than
       branching into separate `getMessage` calls (see
-      `Dashboard/blocks/Header/Header.tsx`, `Settings/helpers.ts`).
+      `Dashboard/blocks/Header/Header.tsx`, `helpers/statistics.ts`).
 - **Never use dynamic keys.** Always pass a string literal as the `key`
   argument to `getMessage`/`getPlural`. Do not build keys from variables,
   template literals, or concatenation (e.g. `getMessage(\`btn\_\${action}\`)`).
