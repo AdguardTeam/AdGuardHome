@@ -1004,7 +1004,7 @@ const isIpOrCidr = (value: string): boolean => {
  * Compare function for values that are either IP addresses/CIDR ranges or
  * arbitrary strings, such as client names or identifiers.  IP-like values are
  * compared numerically and come before strings; strings are compared
- * case-insensitively.
+ * case-insensitively with embedded numbers in natural order.
  * @param a
  * @param b
  * @returns {number} -1 | 0 | 1
@@ -1023,7 +1023,7 @@ export const sortIpOrString = (a: string, b: string): number => {
         return aIsIp ? -1 : 1;
     }
 
-    return a.toLowerCase().localeCompare(b.toLowerCase());
+    return a.toLowerCase().localeCompare(b.toLowerCase(), undefined, { numeric: true });
 };
 
 /**

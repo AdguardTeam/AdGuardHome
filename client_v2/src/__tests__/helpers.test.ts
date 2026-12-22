@@ -403,6 +403,13 @@ describe('sortIpOrString', () => {
         expect(arr.sort(sortIpOrString)).toStrictEqual(sortedArr);
     });
 
+    test('orders numbers inside non-ip strings naturally', () => {
+        const arr = ['client-10', 'client-2', 'client-1'];
+        const sortedArr = ['client-1', 'client-2', 'client-10'];
+
+        expect(arr.sort(sortIpOrString)).toStrictEqual(sortedArr);
+    });
+
     test('sorts a mix of ip addresses and names without warnings', () => {
         const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
         const arr = ['10.0.0.2', 'server', '10.0.0.1'];
