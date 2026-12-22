@@ -110,6 +110,31 @@ func (l *queryLog) searchMemory(
 	return entries, int(l.buffer.Len())
 }
 
+// searchMemoryAndSeek keeps a flush from moving records between the memory
+// search and the initial file position.  The caller reads and closes the
+// returned reader after releasing the flush lock.
+func (l *queryLog) searchMemoryAndSeek(
+	ctx context.Context,
+	params *searchParams,
+	cache clientCache,
+) (entries []*logEntry, total int, r *qLogReader) {
+	l.fileFlushLock.Lock()
+	defer l.fileFlushLock.Unlock()
+
+	entries, total = l.searchMemory(ctx, params, cache)
+	if limit := params.offset + params.limit; len(entries) >= limit {
+		return entries[:limit], total, nil
+	}
+
+	var err error
+	r, err = l.setQLogReader(ctx, params.olderThan)
+	if err != nil {
+		l.logger.ErrorContext(ctx, "searching files", slogutil.KeyError, err)
+	}
+
+	return entries, total, r
+}
+
 // search searches log entries in memory buffer and log file using specified
 // parameters and returns the list of entries found and the time of the oldest
 // entry.  l.confMu is expected to be locked.
@@ -125,15 +150,16 @@ func (l *queryLog) search(
 
 	cache := clientCache{}
 
-	entries, total := l.searchMemory(ctx, params, cache)
+	entries, total, r := l.searchMemoryAndSeek(ctx, params, cache)
 	l.logger.DebugContext(ctx, "got entries from memory", "count", len(entries))
 
 	// Memory records precede disk records in the result.  Read only as
 	// many matches as are still needed to fill this page.
-	if remaining := params.offset + params.limit - len(entries); remaining > 0 {
+	if r != nil {
+		remaining := params.offset + params.limit - len(entries)
 		var fileEntries []*logEntry
 		var scanned int
-		fileEntries, oldest, scanned = l.searchFiles(ctx, params, cache, remaining)
+		fileEntries, oldest, scanned = l.searchFiles(ctx, r, params, cache, remaining)
 		l.logger.DebugContext(ctx, "got entries from files", "count", len(fileEntries))
 
 		total += scanned
@@ -249,27 +275,19 @@ func (l *queryLog) readEntries(
 	return entries, oldestNano, total
 }
 
-// searchFiles looks up at most limit matches in the log files.  It uses the
-// client cache, if provided.  searchFiles does not scan more than
+// searchFiles reads at most limit matches from r, then closes it.  It uses
+// the client cache, if provided.  searchFiles does not scan more than
 // maxFileScanEntries so callers may need to call it several times to get all
 // the results.  oldest and total are the time of the oldest processed entry
 // and the total number of processed entries, including discarded ones,
 // correspondingly.
 func (l *queryLog) searchFiles(
 	ctx context.Context,
+	r *qLogReader,
 	params *searchParams,
 	cache clientCache,
 	limit int,
 ) (entries []*logEntry, oldest time.Time, total int) {
-	r, err := l.setQLogReader(ctx, params.olderThan)
-	if err != nil {
-		l.logger.ErrorContext(ctx, "searching files", slogutil.KeyError, err)
-	}
-
-	if r == nil {
-		return entries, oldest, 0
-	}
-
 	defer func() {
 		if closeErr := r.Close(); closeErr != nil {
 			l.logger.ErrorContext(ctx, "closing files", slogutil.KeyError, closeErr)
