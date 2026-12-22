@@ -73,29 +73,10 @@ func BenchmarkServer_Blocklist(b *testing.B) {
 			s.conf.UpstreamConfig.Upstreams = []upstream.Upstream{ups}
 			startDeferStop(b, s)
 
-			h := s.Wrap(s)
-			ctx := slogutil.ContextWithLogger(b.Context(), testLogger)
-			req := new(dns.Msg).SetQuestion(tc.name, dns.TypeA)
-			run := func() {
-				dctx := &proxy.DNSContext{Proto: proxy.ProtoUDP, Req: req, Addr: testClientAddrPort}
-				err := h.ServeDNS(ctx, nil, dctx)
-				if err != nil || dctx.Res == nil || len(dctx.Res.Answer) != 1 {
-					b.Fatalf("unexpected response %v, error %v", dctx.Res, err)
-				}
-
-				a, ok := dctx.Res.Answer[0].(*dns.A)
-				if !ok || a.A.IsUnspecified() != tc.blocked {
-					b.Fatalf("unexpected answer %v", dctx.Res.Answer)
-				}
-			}
-
 			// Prime the cache and check the initial upstream count.
+			run := newBlocklistQuery(b, s, tc.name, tc.blocked)
 			run()
-			if tc.blocked {
-				require.Zero(b, calls.Load())
-			} else {
-				require.Equal(b, int64(1), calls.Load())
-			}
+			requireBlocklistCalls(b, calls.Load(), 1, tc.blocked)
 
 			calls.Store(0)
 			b.ReportAllocs()
@@ -103,12 +84,39 @@ func BenchmarkServer_Blocklist(b *testing.B) {
 				run()
 			}
 
-			if tc.cached || tc.blocked {
-				require.Zero(b, calls.Load())
-			} else {
-				require.Equal(b, int64(b.N), calls.Load())
-			}
+			requireBlocklistCalls(b, calls.Load(), b.N, tc.cached || tc.blocked)
 			b.ReportMetric(float64(calls.Load())/float64(b.N), "upstreams/op")
 		})
+	}
+}
+
+// newBlocklistQuery returns a single A query with its response checks.
+func newBlocklistQuery(b *testing.B, s *Server, name string, blocked bool) (run func()) {
+	h := s.Wrap(s)
+	ctx := slogutil.ContextWithLogger(b.Context(), testLogger)
+	req := new(dns.Msg).SetQuestion(name, dns.TypeA)
+
+	return func() {
+		dctx := &proxy.DNSContext{Proto: proxy.ProtoUDP, Req: req, Addr: testClientAddrPort}
+		err := h.ServeDNS(ctx, nil, dctx)
+		if err != nil || dctx.Res == nil || len(dctx.Res.Answer) != 1 {
+			b.Fatalf("unexpected response %v, error %v", dctx.Res, err)
+		}
+
+		a, ok := dctx.Res.Answer[0].(*dns.A)
+		if !ok || a.A.IsUnspecified() != blocked {
+			b.Fatalf("unexpected answer %v", dctx.Res.Answer)
+		}
+	}
+}
+
+// requireBlocklistCalls checks that only non-local queries reached the upstream.
+func requireBlocklistCalls(b *testing.B, calls int64, queries int, local bool) {
+	b.Helper()
+
+	if local {
+		require.Zero(b, calls)
+	} else {
+		require.Equal(b, int64(queries), calls)
 	}
 }
