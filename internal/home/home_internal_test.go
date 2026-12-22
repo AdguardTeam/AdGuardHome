@@ -36,7 +36,10 @@ func newTestWeb(
 	conf = cmp.Or(conf, &webConfig{})
 
 	web, err := newWeb(ctx, &webConfig{
-		clientBuildFS:  conf.clientBuildFS,
+		clientBuildFS: conf.clientBuildFS,
+		// TODO(a.garipov):  This can currently be nil despite the contract of
+		// the structure.  Use an empty implementation once updater becomes an
+		// interface.
 		updater:        conf.updater,
 		opts:           conf.opts,
 		baseLogger:     testLogger,
