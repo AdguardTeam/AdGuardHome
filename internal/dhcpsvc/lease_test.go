@@ -12,6 +12,10 @@ import (
 func TestLease_Validate(t *testing.T) {
 	t.Parallel()
 
+	const testBadHostname = "invalid host"
+
+	badHWAddr := net.HardwareAddr{1, 2, 3, 4, 5}
+
 	leaseStaticWithExpiry := *testLease4Static
 	leaseStaticWithExpiry.Expiry = testExpiryDynamicLease
 
@@ -37,21 +41,21 @@ func TestLease_Validate(t *testing.T) {
 		lease: &dhcpsvc.Lease{
 			IP:       testIPv4Static,
 			Hostname: testLease4HostnameStatic,
-			HWAddr:   net.HardwareAddr{1, 2, 3, 4, 5},
+			HWAddr:   badHWAddr,
 			IsStatic: true,
 		},
-		wantErrMsg: `HWAddr: bad mac address "01:02:03:04:05": bad mac address length 5, ` +
-			"allowed: [6 8 20]",
+		wantErrMsg: `HWAddr: bad mac address "` + badHWAddr.String() +
+			`": bad mac address length 5, allowed: [6 8 20]`,
 	}, {
 		name: "bad_hostname",
 		lease: &dhcpsvc.Lease{
 			IP:       testIPv4Static,
-			Hostname: "invalid host",
+			Hostname: testBadHostname,
 			HWAddr:   testHWStatic,
 			IsStatic: true,
 		},
-		wantErrMsg: `Hostname: bad hostname "invalid host": ` +
-			`bad top-level domain name label "invalid host": ` +
+		wantErrMsg: `Hostname: bad hostname "` + testBadHostname + `": ` +
+			`bad top-level domain name label "` + testBadHostname + `": ` +
 			`bad top-level domain name label rune ' '`,
 	}, {
 		name:       "valid_static",
@@ -66,12 +70,13 @@ func TestLease_Validate(t *testing.T) {
 		lease: &dhcpsvc.Lease{
 			IP:       testIPv4Dynamic,
 			Expiry:   testExpiryDynamicLease,
-			Hostname: "invalid host",
+			Hostname: testBadHostname,
 			HWAddr:   testHWDynamic,
 			IsStatic: false,
 		},
-		wantErrMsg: `Hostname: bad hostname "invalid host": bad top-level domain name label ` +
-			`"invalid host": bad top-level domain name label rune ' '`,
+		wantErrMsg: `Hostname: bad hostname "` + testBadHostname +
+			`": bad top-level domain name label "` + testBadHostname +
+			`": bad top-level domain name label rune ' '`,
 	}}
 
 	for _, tc := range testCases {

@@ -37,6 +37,18 @@ const testIAID = 1
 // TODO(e.burkov):  Generate unique IDs when they will be actually used.
 var testTransactionID = []byte{0x01, 0x02, 0x03}
 
+// newTestConfig6 returns enabled valid test configuration for the DHCPv6 server
+// using db, with the test interfaces configuration.
+func newTestConfig6(tb testing.TB, db dhcpsvc.Database) (conf *dhcpsvc.Config) {
+	tb.Helper()
+
+	return &dhcpsvc.Config{
+		Database:   db,
+		Interfaces: testIPv6InterfacesConf,
+		Enabled:    true,
+	}
+}
+
 func TestDHCPServer_ServeEther6_solicit(t *testing.T) {
 	t.Parallel()
 
@@ -96,12 +108,7 @@ func TestDHCPServer_ServeEther6_solicit(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			c := &dhcpsvc.Config{
-				Database:   newTestDatabase(t),
-				Interfaces: testIPv6InterfacesConf,
-				Logger:     testLogger,
-				Enabled:    true,
-			}
+			c := newTestConfig6(t, newTestDatabase(t))
 
 			outCh := runAndExchange(t, testIfaceAddrV6, c, tc.in)
 			if tc.wantOpts != nil {
@@ -117,9 +124,9 @@ func TestDHCPServer_ServeEther6_solicitExhausted(t *testing.T) {
 	t.Parallel()
 
 	var (
-		exhaustedRangeStart   = netip.MustParseAddr("2001:db8::fe")
-		exhaustedRangeEnd     = netip.MustParseAddr("2001:db8::ff")
-		exhaustedSubnetPrefix = netip.MustParsePrefix("2001:db8::/64")
+		exhaustedRangeStart   = testIPv6Conf.RangeEnd.Prev()
+		exhaustedRangeEnd     = testIPv6Conf.RangeEnd
+		exhaustedSubnetPrefix = testIPv6Conf.SubnetPrefix
 	)
 
 	ifacesConf := map[string]*dhcpsvc.InterfaceConfig{
@@ -136,21 +143,23 @@ func TestDHCPServer_ServeEther6_solicitExhausted(t *testing.T) {
 		},
 	}
 
+	initialLeases := []*dhcpsvc.Lease{{
+		IP:       exhaustedRangeStart,
+		HWAddr:   testHWDynamic,
+		Expiry:   time.Time{},
+		Hostname: aghnet.GenerateHostname(exhaustedRangeStart),
+		IsStatic: true,
+	}, {
+		IP:       exhaustedRangeEnd,
+		HWAddr:   testHWAnother,
+		Expiry:   time.Time{},
+		Hostname: aghnet.GenerateHostname(exhaustedRangeEnd),
+		IsStatic: true,
+	}}
+
 	db := newTestDatabase(t)
 	db.onLoad = func(_ context.Context) (leases []*dhcpsvc.Lease, err error) {
-		return []*dhcpsvc.Lease{{
-			IP:       exhaustedRangeStart,
-			HWAddr:   testHWDynamic,
-			Expiry:   time.Time{},
-			Hostname: aghnet.GenerateHostname(exhaustedRangeStart),
-			IsStatic: true,
-		}, {
-			IP:       exhaustedRangeEnd,
-			HWAddr:   testHWAnother,
-			Expiry:   time.Time{},
-			Hostname: aghnet.GenerateHostname(exhaustedRangeEnd),
-			IsStatic: true,
-		}}, nil
+		return initialLeases, nil
 	}
 
 	wantOpts := newWantDHCPv6Opts(
@@ -167,12 +176,8 @@ func TestDHCPServer_ServeEther6_solicitExhausted(t *testing.T) {
 		in := newDHCPv6Solicit(t, testHWUnknown, testIPv6Unknown, false)
 		req := testutil.RequireTypeAssert[*layers.DHCPv6](t, in.Layer(layers.LayerTypeDHCPv6))
 
-		c := &dhcpsvc.Config{
-			Database:   db,
-			Interfaces: ifacesConf,
-			Logger:     testLogger,
-			Enabled:    true,
-		}
+		c := newTestConfig6(t, db)
+		c.Interfaces = ifacesConf
 
 		outCh := runAndExchange(t, testIfaceAddrV6, c, in)
 		assertValidResponse6(t, req, outCh, wantOpts)
@@ -184,12 +189,8 @@ func TestDHCPServer_ServeEther6_solicitExhausted(t *testing.T) {
 		in := newDHCPv6Solicit(t, testHWUnknown, testIPv6Unknown, true)
 		req := testutil.RequireTypeAssert[*layers.DHCPv6](t, in.Layer(layers.LayerTypeDHCPv6))
 
-		c := &dhcpsvc.Config{
-			Database:   db,
-			Interfaces: ifacesConf,
-			Logger:     testLogger,
-			Enabled:    true,
-		}
+		c := newTestConfig6(t, db)
+		c.Interfaces = ifacesConf
 
 		outCh := runAndExchange(t, testIfaceAddrV6, c, in)
 		assertValidResponse6(t, req, outCh, wantOpts)
@@ -199,67 +200,31 @@ func TestDHCPServer_ServeEther6_solicitExhausted(t *testing.T) {
 func TestDHCPServer_ServeEther6_solicitRapidCommit(t *testing.T) {
 	t.Parallel()
 
-	rapidCommitOpt := layers.NewDHCPv6Option(layers.DHCPv6OptRapidCommit, []byte{})
-
 	testCases := []struct {
 		in       gopacket.Packet
 		want     *dhcpsvc.Lease
 		name     string
 		wantOpts layers.DHCPv6Options
 	}{{
-		in: newDHCPv6Solicit(t, testHWUnknown, testIPv6Unknown, true),
-		want: &dhcpsvc.Lease{
-			IP:       testIPv6Conf.RangeStart,
-			Expiry:   testExpiryDynamicLease,
-			Hostname: aghnet.GenerateHostname(testIPv6Conf.RangeStart),
-			HWAddr:   testHWUnknown,
-			IsStatic: false,
-		},
-		name: "new",
-		wantOpts: newWantDHCPv6Opts(
-			t,
-			testHWUnknown,
-			newDefaultOptIANA(t, testIPv6Conf.RangeStart),
-			defaultOptPref,
-			defaultOptSolMaxRT,
-			rapidCommitOpt,
-		),
+		in:       newDHCPv6Solicit(t, testHWUnknown, testIPv6Unknown, true),
+		want:     testLease6Unknown,
+		name:     "new",
+		wantOpts: newWantDHCPv6RapidCommitOpts(t, testHWUnknown, newDefaultOptIANA(t, testIPv6Conf.RangeStart)),
 	}, {
-		in:   newDHCPv6Solicit(t, testHWStatic, testIPv6Static, true),
-		want: testLease6Static,
-		name: "existing",
-		wantOpts: newWantDHCPv6Opts(
-			t,
-			testHWStatic,
-			newDefaultOptIANA(t, testIPv6Static),
-			defaultOptPref,
-			defaultOptSolMaxRT,
-			rapidCommitOpt,
-		),
+		in:       newDHCPv6Solicit(t, testHWStatic, testIPv6Static, true),
+		want:     testLease6Static,
+		name:     "existing",
+		wantOpts: newWantDHCPv6RapidCommitOpts(t, testHWStatic, newDefaultOptIANA(t, testIPv6Static)),
 	}, {
-		in:   newDHCPv6Solicit(t, testHWDynamic, testIPv6Dynamic, true),
-		want: testLease6Dynamic,
-		name: "existing_dynamic",
-		wantOpts: newWantDHCPv6Opts(
-			t,
-			testHWDynamic,
-			newDefaultOptIANA(t, testIPv6Dynamic),
-			defaultOptPref,
-			defaultOptSolMaxRT,
-			rapidCommitOpt,
-		),
+		in:       newDHCPv6Solicit(t, testHWDynamic, testIPv6Dynamic, true),
+		want:     testLease6Dynamic,
+		name:     "existing_dynamic",
+		wantOpts: newWantDHCPv6RapidCommitOpts(t, testHWDynamic, newDefaultOptIANA(t, testIPv6Dynamic)),
 	}, {
-		in:   newDHCPv6Solicit(t, testHWRenewing, testIPv6Renewing, true),
-		want: testLease6Renewed,
-		name: "existing_dynamic_extends_expiry",
-		wantOpts: newWantDHCPv6Opts(
-			t,
-			testHWRenewing,
-			newDefaultOptIANA(t, testIPv6Renewing),
-			defaultOptPref,
-			defaultOptSolMaxRT,
-			rapidCommitOpt,
-		),
+		in:       newDHCPv6Solicit(t, testHWRenewing, testIPv6Renewing, true),
+		want:     testLease6Renewed,
+		name:     "existing_dynamic_extends_expiry",
+		wantOpts: newWantDHCPv6RapidCommitOpts(t, testHWRenewing, newDefaultOptIANA(t, testIPv6Renewing)),
 	}, {
 		in: newDHCPv6Solicit(t, testHWExpired, testIPv6Expired, true),
 		want: &dhcpsvc.Lease{
@@ -269,15 +234,8 @@ func TestDHCPServer_ServeEther6_solicitRapidCommit(t *testing.T) {
 			HWAddr:   testHWExpired,
 			IsStatic: false,
 		},
-		name: "existing_expired",
-		wantOpts: newWantDHCPv6Opts(
-			t,
-			testHWExpired,
-			newDefaultOptIANA(t, testIPv6Expired),
-			defaultOptPref,
-			defaultOptSolMaxRT,
-			rapidCommitOpt,
-		),
+		name:     "existing_expired",
+		wantOpts: newWantDHCPv6RapidCommitOpts(t, testHWExpired, newDefaultOptIANA(t, testIPv6Expired)),
 	}}
 
 	for _, tc := range testCases {
@@ -286,24 +244,8 @@ func TestDHCPServer_ServeEther6_solicitRapidCommit(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			db := newTestDatabase(t)
-
-			onStore := func(ctx context.Context, leases []*dhcpsvc.Lease) (err error) {
-				assert.Contains(t, leases, tc.want)
-
-				return nil
-			}
-
-			if tc.want != nil {
-				db.onStore = onStore
-			}
-
-			c := &dhcpsvc.Config{
-				Database:   db,
-				Interfaces: testIPv6InterfacesConf,
-				Logger:     testLogger,
-				Enabled:    true,
-			}
+			db := newTestDatabaseWithRequire(t, require.Contains, tc.want)
+			c := newTestConfig6(t, db)
 
 			outCh := runAndExchange(t, testIfaceAddrV6, c, tc.in)
 			assertValidResponse6(t, req, outCh, tc.wantOpts)
@@ -322,14 +264,8 @@ func TestDHCPServer_ServeEther6_request(t *testing.T) {
 		name     string
 		wantOpts layers.DHCPv6Options
 	}{{
-		in: newDHCPv6Request(t, testHWUnknown, testIPv6Unknown),
-		want: &dhcpsvc.Lease{
-			IP:       testIPv6Conf.RangeStart,
-			Expiry:   testExpiryDynamicLease,
-			Hostname: aghnet.GenerateHostname(testIPv6Conf.RangeStart),
-			HWAddr:   testHWUnknown,
-			IsStatic: false,
-		},
+		in:   newDHCPv6Request(t, testHWUnknown, testIPv6Unknown),
+		want: testLease6Unknown,
 		name: "success",
 		wantOpts: newWantDHCPv6Opts(
 			t,
@@ -384,24 +320,8 @@ func TestDHCPServer_ServeEther6_request(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			db := newTestDatabase(t)
-
-			onStore := func(ctx context.Context, leases []*dhcpsvc.Lease) (err error) {
-				assert.Contains(t, leases, tc.want)
-
-				return nil
-			}
-
-			if tc.want != nil {
-				db.onStore = onStore
-			}
-
-			c := &dhcpsvc.Config{
-				Database:   db,
-				Interfaces: testIPv6InterfacesConf,
-				Logger:     testLogger,
-				Enabled:    true,
-			}
+			db := newTestDatabaseWithRequire(t, require.Contains, tc.want)
+			c := newTestConfig6(t, db)
 
 			outCh := runAndExchange(t, testIfaceAddrV6, c, tc.in)
 			assertValidResponse6(t, req, outCh, tc.wantOpts)
@@ -420,33 +340,23 @@ func TestDHCPServer_ServeEther6_requestWithSolicit(t *testing.T) {
 		defaultOptSolMaxRT,
 	)
 
+	in := newDHCPv6Request(t, testHWUnknown, testIPv6Unknown)
+
 	testCases := []struct {
 		in      gopacket.Packet
 		solicit gopacket.Packet
 		want    *dhcpsvc.Lease
 		name    string
 	}{{
-		in:      newDHCPv6Request(t, testHWUnknown, testIPv6Unknown),
+		in:      in,
 		solicit: newDHCPv6Solicit(t, testHWUnknown, testIPv6Unknown, false),
-		want: &dhcpsvc.Lease{
-			IP:       testIPv6Conf.RangeStart,
-			Expiry:   testExpiryDynamicLease,
-			Hostname: aghnet.GenerateHostname(testIPv6Conf.RangeStart),
-			HWAddr:   testHWUnknown,
-			IsStatic: false,
-		},
-		name: "preceding_solicit",
+		want:    testLease6Unknown,
+		name:    "preceding_solicit",
 	}, {
-		in:      newDHCPv6Request(t, testHWUnknown, testIPv6Unknown),
+		in:      in,
 		solicit: newDHCPv6Solicit(t, testHWUnknown, testIPv6Unknown, true),
-		want: &dhcpsvc.Lease{
-			IP:       testIPv6Conf.RangeStart,
-			Expiry:   testExpiryDynamicLease,
-			Hostname: aghnet.GenerateHostname(testIPv6Conf.RangeStart),
-			HWAddr:   testHWUnknown,
-			IsStatic: false,
-		},
-		name: "preceding_solicit_rapid_commit",
+		want:    testLease6Unknown,
+		name:    "preceding_solicit_rapid_commit",
 	}}
 
 	for _, tc := range testCases {
@@ -455,24 +365,8 @@ func TestDHCPServer_ServeEther6_requestWithSolicit(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			db := newTestDatabase(t)
-
-			onStore := func(ctx context.Context, leases []*dhcpsvc.Lease) (err error) {
-				assert.Contains(t, leases, tc.want)
-
-				return nil
-			}
-
-			if tc.want != nil {
-				db.onStore = onStore
-			}
-
-			c := &dhcpsvc.Config{
-				Database:   db,
-				Interfaces: testIPv6InterfacesConf,
-				Logger:     testLogger,
-				Enabled:    true,
-			}
+			db := newTestDatabaseWithRequire(t, require.Contains, tc.want)
+			c := newTestConfig6(t, db)
 
 			outCh := runAndExchange(t, testIfaceAddrV6, c, tc.solicit, tc.in)
 			assertValidResponse6(t, req, outCh, wantOpts)
@@ -559,12 +453,7 @@ func TestDHCPServer_ServeEther6_confirm(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			c := &dhcpsvc.Config{
-				Database:   newTestDatabase(t),
-				Interfaces: testIPv6InterfacesConf,
-				Logger:     testLogger,
-				Enabled:    true,
-			}
+			c := newTestConfig6(t, newTestDatabase(t))
 
 			outCh := runAndExchange(t, testIfaceAddrV6, c, tc.in)
 			if tc.wantOpts != nil {
@@ -638,27 +527,11 @@ func TestDHCPServer_ServeEther6_renew(t *testing.T) {
 	for _, tc := range testCases {
 		req := testutil.RequireTypeAssert[*layers.DHCPv6](t, tc.in.Layer(layers.LayerTypeDHCPv6))
 
-		db := newTestDatabase(t)
-
-		onStore := func(ctx context.Context, leases []*dhcpsvc.Lease) (err error) {
-			assert.Contains(t, leases, tc.want)
-
-			return nil
-		}
-
-		if tc.want != nil {
-			db.onStore = onStore
-		}
-
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			c := &dhcpsvc.Config{
-				Database:   db,
-				Interfaces: testIPv6InterfacesConf,
-				Logger:     testLogger,
-				Enabled:    true,
-			}
+			db := newTestDatabaseWithRequire(t, require.Contains, tc.want)
+			c := newTestConfig6(t, db)
 
 			outCh := runAndExchange(t, testIfaceAddrV6, c, tc.in)
 			assertValidResponse6(t, req, outCh, tc.wantOpts)
@@ -675,13 +548,10 @@ func TestDHCPServer_ServeEther6_renewStoreError(t *testing.T) {
 	}
 
 	ndMgr, inCh, outCh, _ := newTestNetworkDeviceManager(t, testIfaceAddrV6)
-	srv := startTestDHCPServer(t, &dhcpsvc.Config{
-		Database:             db,
-		Interfaces:           testIPv6InterfacesConf,
-		NetworkDeviceManager: ndMgr,
-		Logger:               testLogger,
-		Enabled:              true,
-	})
+	conf := newTestConfig6(t, db)
+	conf.NetworkDeviceManager = ndMgr
+
+	srv := startTestDHCPServer(t, conf)
 
 	pkt := newDHCPv6Renew(t, testHWRenewing, testIPv6Renewing)
 	req := testutil.RequireTypeAssert[*layers.DHCPv6](t, pkt.Layer(layers.LayerTypeDHCPv6))
@@ -767,27 +637,11 @@ func TestDHCPServer_ServeEther6_rebind(t *testing.T) {
 	for _, tc := range testCases {
 		req := testutil.RequireTypeAssert[*layers.DHCPv6](t, tc.in.Layer(layers.LayerTypeDHCPv6))
 
-		db := newTestDatabase(t)
-
-		onStore := func(ctx context.Context, leases []*dhcpsvc.Lease) (err error) {
-			assert.Contains(t, leases, tc.want)
-
-			return nil
-		}
-
-		if tc.want != nil {
-			db.onStore = onStore
-		}
-
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			c := &dhcpsvc.Config{
-				Database:   db,
-				Interfaces: testIPv6InterfacesConf,
-				Logger:     testLogger,
-				Enabled:    true,
-			}
+			db := newTestDatabaseWithRequire(t, require.Contains, tc.want)
+			c := newTestConfig6(t, db)
 
 			outCh := runAndExchange(t, testIfaceAddrV6, c, tc.in)
 			assertValidResponse6(t, req, outCh, tc.wantOpts)
@@ -798,6 +652,11 @@ func TestDHCPServer_ServeEther6_rebind(t *testing.T) {
 func TestDHCPServer_ServeEther6_info(t *testing.T) {
 	t.Parallel()
 
+	wantClientOpts := newWantDHCPv6Opts(t, testHWUnknown)
+	wantServerOnlyOpts := layers.DHCPv6Options{
+		newOptServerDUID(t, testIfaceHWAddr),
+	}
+
 	testCases := []struct {
 		in       gopacket.Packet
 		name     string
@@ -805,39 +664,29 @@ func TestDHCPServer_ServeEther6_info(t *testing.T) {
 	}{{
 		in:       newDHCPv6Info(t, testHWUnknown, true, true),
 		name:     "cli_and_srv",
-		wantOpts: newWantDHCPv6Opts(t, testHWUnknown),
+		wantOpts: wantClientOpts,
 	}, {
-		in:   newDHCPv6Info(t, testHWUnknown, false, true),
-		name: "srv_only",
-		wantOpts: layers.DHCPv6Options{
-			newOptServerDUID(t, testIfaceHWAddr),
-		},
+		in:       newDHCPv6Info(t, testHWUnknown, false, true),
+		name:     "srv_only",
+		wantOpts: wantServerOnlyOpts,
 	}, {
 		in:       newDHCPv6Info(t, testHWUnknown, true, false),
 		name:     "cli_only",
-		wantOpts: newWantDHCPv6Opts(t, testHWUnknown),
+		wantOpts: wantClientOpts,
 	}, {
-		in:   newDHCPv6Info(t, testHWUnknown, false, false),
-		name: "no_opts",
-		wantOpts: layers.DHCPv6Options{
-			newOptServerDUID(t, testIfaceHWAddr),
-		},
+		in:       newDHCPv6Info(t, testHWUnknown, false, false),
+		name:     "no_opts",
+		wantOpts: wantServerOnlyOpts,
 	}}
 
 	for _, tc := range testCases {
 		req := testutil.RequireTypeAssert[*layers.DHCPv6](t, tc.in.Layer(layers.LayerTypeDHCPv6))
 
-		db := newTestDatabase(t)
-
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			c := &dhcpsvc.Config{
-				Database:   db,
-				Interfaces: testIPv6InterfacesConf,
-				Logger:     testLogger,
-				Enabled:    true,
-			}
+			db := newTestDatabase(t)
+			c := newTestConfig6(t, db)
 
 			outCh := runAndExchange(t, testIfaceAddrV6, c, tc.in)
 			assertValidResponse6(t, req, outCh, tc.wantOpts)
@@ -927,27 +776,11 @@ func TestDHCPServer_ServeEther6_release(t *testing.T) {
 	for _, tc := range testCases {
 		req := testutil.RequireTypeAssert[*layers.DHCPv6](t, tc.in.Layer(layers.LayerTypeDHCPv6))
 
-		db := newTestDatabase(t)
-
-		onStore := func(ctx context.Context, leases []*dhcpsvc.Lease) (err error) {
-			assert.NotContains(t, leases, tc.want)
-
-			return nil
-		}
-
-		if tc.want != nil {
-			db.onStore = onStore
-		}
-
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			c := &dhcpsvc.Config{
-				Database:   db,
-				Interfaces: testIPv6InterfacesConf,
-				Logger:     testLogger,
-				Enabled:    true,
-			}
+			db := newTestDatabaseWithRequire(t, require.NotContains, tc.want)
+			c := newTestConfig6(t, db)
 
 			outCh := runAndExchange(t, testIfaceAddrV6, c, tc.in)
 			assertValidResponse6(t, req, outCh, tc.wantOpts)
@@ -964,14 +797,8 @@ func TestDHCPServer_ServeEther6_decline(t *testing.T) {
 		name     string
 		wantOpts layers.DHCPv6Options
 	}{{
-		in: newDHCPv6Decline(t, testHWDynamic, testIPv6Dynamic),
-		want: &dhcpsvc.Lease{
-			IP:       testIPv6Dynamic,
-			Expiry:   testExpiryDynamicLease,
-			Hostname: "",
-			HWAddr:   dhcpsvc.BlockedHardwareAddr,
-			IsStatic: false,
-		},
+		in:   newDHCPv6Decline(t, testHWDynamic, testIPv6Dynamic),
+		want: newBlockedLease(testIPv6Dynamic),
 		name: "success",
 		wantOpts: newWantDHCPv6Opts(
 			t,
@@ -1019,27 +846,11 @@ func TestDHCPServer_ServeEther6_decline(t *testing.T) {
 	for _, tc := range testCases {
 		req := testutil.RequireTypeAssert[*layers.DHCPv6](t, tc.in.Layer(layers.LayerTypeDHCPv6))
 
-		db := newTestDatabase(t)
-
-		onStore := func(ctx context.Context, leases []*dhcpsvc.Lease) (err error) {
-			assert.Contains(t, leases, tc.want)
-
-			return nil
-		}
-
-		if tc.want != nil {
-			db.onStore = onStore
-		}
-
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			c := &dhcpsvc.Config{
-				Database:   db,
-				Interfaces: testIPv6InterfacesConf,
-				Logger:     testLogger,
-				Enabled:    true,
-			}
+			db := newTestDatabaseWithRequire(t, require.Contains, tc.want)
+			c := newTestConfig6(t, db)
 
 			outCh := runAndExchange(t, testIfaceAddrV6, c, tc.in)
 			assertValidResponse6(t, req, outCh, tc.wantOpts)
@@ -1143,8 +954,7 @@ func newDHCPv6Solicit(
 	}
 
 	if rapidCommit {
-		o := layers.NewDHCPv6Option(layers.DHCPv6OptRapidCommit, nil)
-		dhcp.Options = append(dhcp.Options, o)
+		dhcp.Options = append(dhcp.Options, defaultOptRapidCommit)
 	}
 
 	return newTestPacket(tb, layers.LinkTypeEthernet, eth, ip, udp, dhcp)
@@ -1396,10 +1206,10 @@ func newEthernetLayer(
 	tb.Helper()
 
 	if src == nil {
-		src = net.HardwareAddr{0x00, 0x00, 0x00, 0x00, 0x00, 0x00}
+		src = testHWZero
 	}
 	if dst == nil {
-		dst = net.HardwareAddr{0xff, 0xff, 0xff, 0xff, 0xff, 0xff}
+		dst = testHWBroadcast
 	}
 
 	return &layers.Ethernet{

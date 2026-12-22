@@ -24,6 +24,9 @@ import (
 // tests.
 const testEchoID = 0x1234
 
+// testZonelessLLAddr is a link-local IPv6 address without a zone used in tests.
+var testZonelessLLAddr = netip.MustParseAddr("fe80::100")
+
 // ipToUDPAddr returns a [*net.UDPAddr] for ip, like a datagram ICMP socket would.
 func ipToUDPAddr(tb testing.TB, ip netip.Addr) (addr *net.UDPAddr) {
 	tb.Helper()
@@ -54,8 +57,7 @@ func TestICMPAddressChecker_IsAvailable(t *testing.T) {
 	echo4 := newEchoMsg(t, ipv4.ICMPTypeEchoReply, testEchoID, dhcpsvc.EchoSequenceNumber)
 	echo6 := newEchoMsg(t, ipv6.ICMPTypeEchoReply, testEchoID, dhcpsvc.EchoSequenceNumber)
 
-	zonelessLLAddr := netip.MustParseAddr("fe80::100")
-	llAddr := zonelessLLAddr.WithZone("iface0")
+	llAddr := testZonelessLLAddr.WithZone(testIfaceName)
 
 	testCases := []struct {
 		peer net.Addr
@@ -83,7 +85,7 @@ func TestICMPAddressChecker_IsAvailable(t *testing.T) {
 		// still matching here.
 		name: "v6_zone_ipaddr",
 		ip:   llAddr,
-		peer: &net.IPAddr{IP: zonelessLLAddr.AsSlice()},
+		peer: &net.IPAddr{IP: testZonelessLLAddr.AsSlice()},
 		data: echo6,
 	}, {
 		// A datagram socket reports the peer's zone when it's known.
@@ -193,14 +195,12 @@ func TestICMPAddressChecker_IsAvailable_unrelated(t *testing.T) {
 func TestICMPAddressChecker_IsAvailable_otherPeer(t *testing.T) {
 	t.Parallel()
 
-	otherAddr4 := netip.MustParseAddr("192.168.1.3")
-
 	testCases := []struct {
 		peer net.Addr
 		name string
 	}{{
 		name: "other_addr",
-		peer: ipToUDPAddr(t, otherAddr4),
+		peer: ipToUDPAddr(t, testIPv4Static),
 	}, {
 		name: "unknown_type",
 		peer: &net.UnixAddr{Name: t.TempDir(), Net: "unix"},
@@ -244,7 +244,7 @@ func TestICMPAddressChecker_IsAvailable_otherPeer(t *testing.T) {
 func TestICMPAddressChecker_IsAvailable_connError(t *testing.T) {
 	t.Parallel()
 
-	checkedAddr := net.UDPAddrFromAddrPort(netip.AddrPortFrom(testIPv4Dynamic, 0))
+	checkedAddr := ipToUDPAddr(t, testIPv4Dynamic)
 
 	basePC := newTestPacketConn(t)
 

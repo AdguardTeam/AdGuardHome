@@ -22,6 +22,9 @@ var defaultOptSolMaxRT = layers.NewDHCPv6Option(
 	binary.BigEndian.AppendUint32(nil, uint32(dhcpsvc.DefaultSolMaxRT.Seconds())),
 )
 
+// defaultOptRapidCommit is a DHCPv6 Rapid Commit (14) option with no data.
+var defaultOptRapidCommit = layers.NewDHCPv6Option(layers.DHCPv6OptRapidCommit, []byte{})
+
 // newOptStatusCode creates a top-level DHCPv6 Status Code option.
 func newOptStatusCode(tb testing.TB, status layers.DHCPv6StatusCode) (opt layers.DHCPv6Option) {
 	tb.Helper()
@@ -163,4 +166,19 @@ func newWantDHCPv6Opts(
 	want = append(want, opts...)
 
 	return want
+}
+
+// newWantDHCPv6RapidCommitOpts returns the expected DHCPv6 response options
+// for a rapid-commit exchange with mac, using opts for the IA_NA and the
+// default server options.
+func newWantDHCPv6RapidCommitOpts(
+	tb testing.TB,
+	mac net.HardwareAddr,
+	opts ...layers.DHCPv6Option,
+) (want layers.DHCPv6Options) {
+	tb.Helper()
+
+	opts = append(opts, defaultOptPref, defaultOptSolMaxRT, defaultOptRapidCommit)
+
+	return newWantDHCPv6Opts(tb, mac, opts...)
 }

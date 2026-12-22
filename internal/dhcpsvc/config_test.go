@@ -22,8 +22,59 @@ var testConfigEnabled = &dhcpsvc.Config{
 	Enabled:              true,
 }
 
-// TODO(e.burkov):  Move string IP address representations into constants and
-// use in the tests below.
+const (
+	// testMaskContinuityV4Str is the string representation of a non-contiguous
+	// IPv4 subnet mask used in tests.
+	testMaskContinuityV4Str = "255.0.255.0"
+
+	// testZeroMaskV4Str is the string representation of the zero IPv4 subnet
+	// mask used in tests.
+	testZeroMaskV4Str = "0.0.0.0"
+)
+
+// IPv4 subnet masks used by the configuration tests.
+var (
+	// testMaskContinuityV4 is a non-contiguous IPv4 subnet mask.
+	testMaskContinuityV4 = netip.MustParseAddr(testMaskContinuityV4Str)
+
+	// testZeroMaskV4 is the zero IPv4 subnet mask.
+	testZeroMaskV4 = netip.MustParseAddr(testZeroMaskV4Str)
+
+	// testSlash30MaskV4 is the subnet mask of a /30 IPv4 subnet.
+	testSlash30MaskV4 = netip.AddrFrom4([4]byte{255, 255, 255, 252})
+
+	// testSlash29MaskV4 is the subnet mask of a /29 IPv4 subnet.
+	testSlash29MaskV4 = netip.AddrFrom4([4]byte{255, 255, 255, 248})
+)
+
+// IPv6 addresses and prefixes used by the configuration tests.
+var (
+	// testIPv6EthernetBlockStart is the start of a range containing the IANA
+	// Ethernet Block reserved interface identifier.
+	testIPv6EthernetBlockStart = netip.MustParseAddr("2001:db8::200:5eff:fdff:ffff")
+
+	// testIPv6EthernetBlockEnd is the end of a range containing the IANA
+	// Ethernet Block reserved interface identifier.
+	testIPv6EthernetBlockEnd = netip.MustParseAddr("2001:db8::200:5eff:fe00:1")
+
+	// testIPv6SubnetAnycastStart is the start of a range containing a reserved
+	// subnet anycast address.
+	testIPv6SubnetAnycastStart = netip.MustParseAddr("2001:db8::fdff:ffff:ffff:ff00")
+
+	// testIPv6SubnetAnycastEnd is the end of a range containing a reserved
+	// subnet anycast address.
+	testIPv6SubnetAnycastEnd = netip.MustParseAddr("2001:db8::fdff:ffff:ffff:ff80")
+
+	// testIPv6CrossPrefix is the prefix of a range crossing the prefix boundary.
+	testIPv6CrossPrefix = netip.MustParsePrefix("2001:db8::/63")
+
+	// testIPv6CrossRangeStart is the start of a range crossing the prefix
+	// boundary.
+	testIPv6CrossRangeStart = netip.MustParseAddr("2001:db8::ffff:ffff:ffff:fff0")
+
+	// testIPv6CrossRangeEnd is the end of a range crossing the prefix boundary.
+	testIPv6CrossRangeEnd = netip.MustParseAddr("2001:db8:0:1::10")
+)
 
 func TestIPv4Config_Validate(t *testing.T) {
 	t.Parallel()
@@ -37,22 +88,22 @@ func TestIPv4Config_Validate(t *testing.T) {
 	confBadLeaseDuration.LeaseDuration = 0
 
 	confBadGatewayIP := *testIPv4Conf
-	confBadGatewayIP.GatewayIP = netip.MustParseAddr(testRangeStartV6Str)
+	confBadGatewayIP.GatewayIP = testIPv6Conf.RangeStart
 
 	confBadRangeStart := *testIPv4Conf
-	confBadRangeStart.RangeStart = netip.MustParseAddr(testRangeStartV6Str)
+	confBadRangeStart.RangeStart = testIPv6Conf.RangeStart
 
 	confBadRangeEnd := *testIPv4Conf
-	confBadRangeEnd.RangeEnd = netip.MustParseAddr(testRangeStartV6Str)
+	confBadRangeEnd.RangeEnd = testIPv6Conf.RangeStart
 
 	confBadSubnetMask := *testIPv4Conf
-	confBadSubnetMask.SubnetMask = netip.MustParseAddr(testRangeStartV6Str)
+	confBadSubnetMask.SubnetMask = testIPv6Conf.RangeStart
 
 	confBadMaskContinuity := *testIPv4Conf
-	confBadMaskContinuity.SubnetMask = netip.MustParseAddr("255.0.255.0")
+	confBadMaskContinuity.SubnetMask = testMaskContinuityV4
 
 	confZeroMask := *testIPv4Conf
-	confZeroMask.SubnetMask = netip.MustParseAddr("0.0.0.0")
+	confZeroMask.SubnetMask = testZeroMaskV4
 
 	confBadOptionLen := *testIPv4Conf
 	confBadOptionLen.Options = layers.DHCPOptions{{
@@ -67,20 +118,22 @@ func TestIPv4Config_Validate(t *testing.T) {
 	}}
 
 	confNetworkInRange := *testIPv4Conf
-	confNetworkInRange.RangeStart = netip.MustParseAddr(testNetworkV4Str)
+	confNetworkInRange.RangeStart = testNetworkV4
 
 	confBroadcastInRange := *testIPv4Conf
-	confBroadcastInRange.RangeEnd = netip.MustParseAddr(testBroadcastV4Str)
+	confBroadcastInRange.RangeEnd = testBroadcastV4
 
 	confSlash30 := *testIPv4Conf
-	confSlash30.SubnetMask = netip.AddrFrom4([4]byte{255, 255, 255, 252})
+	confSlash30.SubnetMask = testSlash30MaskV4
 	confSlash30.RangeStart = confSlash30.GatewayIP.Next()
 	confSlash30.RangeEnd = aghnet.BroadcastFromPref(netip.PrefixFrom(testNetworkV4, 30))
 
 	confSlash29 := *testIPv4Conf
-	confSlash29.SubnetMask = netip.AddrFrom4([4]byte{255, 255, 255, 248})
+	confSlash29.SubnetMask = testSlash29MaskV4
 	confSlash29.RangeStart = confSlash29.GatewayIP.Next()
 	confSlash29.RangeEnd = confSlash29.RangeStart.Next().Next().Next().Next()
+
+	badGatewaySubnet := netip.PrefixFrom(confBadGatewayIP.GatewayIP, 24).Masked()
 
 	testCases := []struct {
 		name       string
@@ -92,7 +145,7 @@ func TestIPv4Config_Validate(t *testing.T) {
 		wantErrMsg: "no value",
 	}, {
 		name:       "disabled",
-		conf:       &dhcpsvc.IPv4Config{Enabled: false},
+		conf:       disabledIPv4Conf,
 		wantErrMsg: "",
 	}, {
 		name:       "no_clock",
@@ -106,7 +159,7 @@ func TestIPv4Config_Validate(t *testing.T) {
 		name: "bad_gateway_ip",
 		conf: &confBadGatewayIP,
 		wantErrMsg: "gateway ip: " + testRangeStartV6Str + ": must be a valid ipv4" + "\n" +
-			"range start " + testRangeStartV4Str + " is not within 2001:d00::/24",
+			"range start " + testRangeStartV4Str + " is not within " + badGatewaySubnet.String(),
 	}, {
 		name:       "bad_subnet_mask",
 		conf:       &confBadSubnetMask,
@@ -128,7 +181,7 @@ func TestIPv4Config_Validate(t *testing.T) {
 	}, {
 		name:       "bad_subnet_mask_contiguity",
 		conf:       &confBadMaskContinuity,
-		wantErrMsg: "subnet mask: 255.0.255.0: must be a valid ipv4 cidr mask",
+		wantErrMsg: "subnet mask: " + testMaskContinuityV4Str + ": must be a valid ipv4 cidr mask",
 	}, {
 		name:       "zero_subnet_mask",
 		conf:       &confZeroMask,
@@ -154,9 +207,11 @@ func TestIPv4Config_Validate(t *testing.T) {
 		wantErrMsg: "broadcast address " + testBroadcastV4Str + " in the ip range " +
 			testRangeStartV4Str + "-" + testBroadcastV4Str,
 	}, {
-		name:       "slash_30_broadcast_in_range",
-		conf:       &confSlash30,
-		wantErrMsg: "broadcast address 192.0.2.3 in the ip range 192.0.2.2-192.0.2.3",
+		name: "slash_30_broadcast_in_range",
+		conf: &confSlash30,
+		wantErrMsg: "broadcast address " + confSlash30.RangeEnd.String() +
+			" in the ip range " + confSlash30.RangeStart.String() + "-" +
+			confSlash30.RangeEnd.String(),
 	}, {
 		name:       "slash_29_valid",
 		conf:       &confSlash29,
@@ -179,16 +234,16 @@ func TestIPv6Config_Validate(t *testing.T) {
 	confNoClock.Clock = nil
 
 	confBadRangeEnd := *testIPv6Conf
-	confBadRangeEnd.RangeEnd = netip.MustParseAddr("2001:db8::1")
+	confBadRangeEnd.RangeEnd = testIfaceAddrV6
 
 	confBadRangeEndFamily := *testIPv6Conf
 	confBadRangeEndFamily.RangeEnd = testIPv4Conf.GatewayIP
 
 	confBadPrefix := *testIPv6Conf
-	confBadPrefix.SubnetPrefix = netip.MustParsePrefix("2001:db9::/64")
+	confBadPrefix.SubnetPrefix = testAnotherSubnetV6
 
 	confBadPrefixFamily := *testIPv6Conf
-	confBadPrefixFamily.SubnetPrefix = netip.MustParsePrefix("192.168.0.0/24")
+	confBadPrefixFamily.SubnetPrefix = testSubnetV4
 
 	confBadOptionLength := *testIPv6Conf
 	confBadOptionLength.Options = layers.DHCPv6Options{{
@@ -210,23 +265,23 @@ func TestIPv6Config_Validate(t *testing.T) {
 	confBadLeaseDuration.LeaseDuration = 0
 
 	confRangeEndOutside := *testIPv6Conf
-	confRangeEndOutside.RangeEnd = netip.MustParseAddr("2001:db8:0:1::ff")
+	confRangeEndOutside.RangeEnd = testIPv6OtherSubnet
 
 	confAnycastInRange := *testIPv6Conf
-	confAnycastInRange.RangeStart = netip.MustParseAddr("2001:db8::")
+	confAnycastInRange.RangeStart = testIPv6Anycast
 
 	confEthernetBlockInRange := *testIPv6Conf
-	confEthernetBlockInRange.RangeStart = netip.MustParseAddr("2001:db8::200:5eff:fdff:ffff")
-	confEthernetBlockInRange.RangeEnd = netip.MustParseAddr("2001:db8::200:5eff:fe00:1")
+	confEthernetBlockInRange.RangeStart = testIPv6EthernetBlockStart
+	confEthernetBlockInRange.RangeEnd = testIPv6EthernetBlockEnd
 
 	confSubnetAnycastInRange := *testIPv6Conf
-	confSubnetAnycastInRange.RangeStart = netip.MustParseAddr("2001:db8::fdff:ffff:ffff:ff00")
-	confSubnetAnycastInRange.RangeEnd = netip.MustParseAddr("2001:db8::fdff:ffff:ffff:ff80")
+	confSubnetAnycastInRange.RangeStart = testIPv6SubnetAnycastStart
+	confSubnetAnycastInRange.RangeEnd = testIPv6SubnetAnycastEnd
 
 	confCrossPrefix := *testIPv6Conf
-	confCrossPrefix.SubnetPrefix = netip.MustParsePrefix("2001:db8::/63")
-	confCrossPrefix.RangeStart = netip.MustParseAddr("2001:db8::ffff:ffff:ffff:fff0")
-	confCrossPrefix.RangeEnd = netip.MustParseAddr("2001:db8:0:1::10")
+	confCrossPrefix.SubnetPrefix = testIPv6CrossPrefix
+	confCrossPrefix.RangeStart = testIPv6CrossRangeStart
+	confCrossPrefix.RangeEnd = testIPv6CrossRangeEnd
 
 	testCases := []struct {
 		name       string
@@ -238,7 +293,7 @@ func TestIPv6Config_Validate(t *testing.T) {
 		wantErrMsg: "no value",
 	}, {
 		name:       "disabled",
-		conf:       &dhcpsvc.IPv6Config{Enabled: false},
+		conf:       disabledIPv6Conf,
 		wantErrMsg: "",
 	}, {
 		name:       "no_clock",
@@ -255,7 +310,7 @@ func TestIPv6Config_Validate(t *testing.T) {
 	}, {
 		name: "bad_range_end",
 		conf: &confBadRangeEnd,
-		wantErrMsg: "range end: 2001:db8::1: must be greater than range start " +
+		wantErrMsg: "range end: " + testIfaceAddrV6Str + ": must be greater than range start " +
 			testRangeStartV6Str,
 	}, {
 		name:       "bad_range_end_family",
@@ -272,12 +327,13 @@ func TestIPv6Config_Validate(t *testing.T) {
 	}, {
 		name: "bad_prefix",
 		conf: &confBadPrefix,
-		wantErrMsg: "range start " + testRangeStartV6Str + " is not within 2001:db9::/64\n" +
-			"range end 2001:db8::ff is not within 2001:db9::/64",
+		wantErrMsg: "range start " + testRangeStartV6Str + " is not within " +
+			testAnotherSubnetV6Str + "\n" +
+			"range end " + testRangeEndV6Str + " is not within " + testAnotherSubnetV6Str,
 	}, {
 		name:       "bad_prefix_family",
 		conf:       &confBadPrefixFamily,
-		wantErrMsg: "subnet prefix: 192.168.0.0/24: must be a valid ipv6 prefix",
+		wantErrMsg: "subnet prefix: " + testSubnetV4Str + ": must be a valid ipv6 prefix",
 	}, {
 		name:       "bad_option_length",
 		conf:       &confBadOptionLength,
@@ -285,28 +341,32 @@ func TestIPv6Config_Validate(t *testing.T) {
 	}, {
 		name: "range_end_outside",
 		conf: &confRangeEndOutside,
-		wantErrMsg: "range end 2001:db8:0:1::ff is not within 2001:db8::/64\n" +
+		wantErrMsg: "range end " + confRangeEndOutside.RangeEnd.String() +
+			" is not within " + testSubnetV6Str + "\n" +
 			"ip range: range length must be within 4294967295",
 	}, {
 		name: "anycast_in_range",
 		conf: &confAnycastInRange,
-		wantErrMsg: "ip range: 2001:db8::-2001:db8::ff contains reserved " +
-			"address 2001:db8::",
+		wantErrMsg: "ip range: " + testIPv6Anycast.String() + "-" + testRangeEndV6Str +
+			" contains reserved address " + testIPv6Anycast.String(),
 	}, {
 		name: "ethernet_block_in_range",
 		conf: &confEthernetBlockInRange,
-		wantErrMsg: "ip range: 2001:db8::200:5eff:fdff:ffff-2001:db8::200:5eff:fe00:1 " +
-			"contains reserved address 2001:db8::200:5eff:fe00:0",
+		wantErrMsg: "ip range: " + confEthernetBlockInRange.RangeStart.String() + "-" +
+			confEthernetBlockInRange.RangeEnd.String() + " contains reserved address " +
+			confEthernetBlockInRange.RangeEnd.Prev().String(),
 	}, {
 		name: "subnet_anycast_in_range",
 		conf: &confSubnetAnycastInRange,
-		wantErrMsg: "ip range: 2001:db8::fdff:ffff:ffff:ff00-2001:db8::fdff:ffff:ffff:ff80 " +
-			"contains reserved address 2001:db8::fdff:ffff:ffff:ff80",
+		wantErrMsg: "ip range: " + confSubnetAnycastInRange.RangeStart.String() + "-" +
+			confSubnetAnycastInRange.RangeEnd.String() + " contains reserved address " +
+			confSubnetAnycastInRange.RangeEnd.String(),
 	}, {
 		name: "cross_prefix",
 		conf: &confCrossPrefix,
-		wantErrMsg: "ip range: 2001:db8::ffff:ffff:ffff:fff0-2001:db8:0:1::10 " +
-			"contains reserved address 2001:db8:0:1::",
+		wantErrMsg: "ip range: " + confCrossPrefix.RangeStart.String() + "-" +
+			confCrossPrefix.RangeEnd.String() + " contains reserved address " +
+			netip.PrefixFrom(confCrossPrefix.RangeEnd, 64).Masked().Addr().String(),
 	}, {
 		name:       "valid",
 		conf:       testIPv6Conf,
@@ -372,7 +432,7 @@ func TestConfig_Validate(t *testing.T) {
 	}, {
 		name: "nil_interface_configs",
 		conf: &confBothNil,
-		wantErrMsg: `conf.Interfaces: "iface0": ipv4: no value` + "\n" +
+		wantErrMsg: `conf.Interfaces: "` + testIfaceName + `": ipv4: no value` + "\n" +
 			`ipv6: no value` + "\n" + `conf.Interfaces: no enabled interfaces`,
 	}, {
 		name: "empty_name",
@@ -428,11 +488,11 @@ func TestConfigValidate_ipv4(t *testing.T) {
 	ifaceConfOverlap4.RangeEnd = testIPv4Conf.RangeEnd.Next()
 
 	confOverlapping4.Interfaces = map[string]*dhcpsvc.InterfaceConfig{
-		"iface0": {
+		testIfaceName: {
 			IPv4: testIPv4Conf,
 			IPv6: disabledIPv6Conf,
 		},
-		"iface1": {
+		testAnotherIfaceName: {
 			IPv4: &ifaceConfOverlap4,
 			IPv6: disabledIPv6Conf,
 		},
@@ -449,12 +509,13 @@ func TestConfigValidate_ipv4(t *testing.T) {
 	}, {
 		name: "nil",
 		conf: &confNil,
-		wantErrMsg: `conf.Interfaces: "iface0": ipv4: no value` + "\n" +
+		wantErrMsg: `conf.Interfaces: "` + testIfaceName + `": ipv4: no value` + "\n" +
 			`conf.Interfaces: no enabled interfaces`,
 	}, {
-		name:       "overlapping",
-		conf:       &confOverlapping4,
-		wantErrMsg: `conf.Interfaces: "iface1": ipv4 range overlaps with "iface0"`,
+		name: "overlapping",
+		conf: &confOverlapping4,
+		wantErrMsg: `conf.Interfaces: "` + testAnotherIfaceName +
+			`": ipv4 range overlaps with "` + testIfaceName + `"`,
 	}}
 
 	for _, tc := range testCases {
@@ -486,15 +547,15 @@ func TestConfigValidate_ipv6(t *testing.T) {
 	}
 
 	ifaceConfOverlap6 := *testIPv6Conf
-	ifaceConfOverlap6.RangeStart = netip.MustParseAddr("2001:db8::80")
+	ifaceConfOverlap6.RangeStart = testIPv6Expired
 
 	confOverlapping6 := *testConfigEnabled
 	confOverlapping6.Interfaces = map[string]*dhcpsvc.InterfaceConfig{
-		"iface0": {
+		testIfaceName: {
 			IPv4: disabledIPv4Conf,
 			IPv6: testIPv6Conf,
 		},
-		"iface1": {
+		testAnotherIfaceName: {
 			IPv4: disabledIPv4Conf,
 			IPv6: &ifaceConfOverlap6,
 		},
@@ -511,12 +572,13 @@ func TestConfigValidate_ipv6(t *testing.T) {
 	}, {
 		name: "nil",
 		conf: &confNilV6,
-		wantErrMsg: `conf.Interfaces: "iface0": ipv6: no value` + "\n" +
+		wantErrMsg: `conf.Interfaces: "` + testIfaceName + `": ipv6: no value` + "\n" +
 			`conf.Interfaces: no enabled interfaces`,
 	}, {
-		name:       "overlapping",
-		conf:       &confOverlapping6,
-		wantErrMsg: `conf.Interfaces: "iface1": ipv6 range overlaps with "iface0"`,
+		name: "overlapping",
+		conf: &confOverlapping6,
+		wantErrMsg: `conf.Interfaces: "` + testAnotherIfaceName +
+			`": ipv6 range overlaps with "` + testIfaceName + `"`,
 	}}
 
 	for _, tc := range testCases {
