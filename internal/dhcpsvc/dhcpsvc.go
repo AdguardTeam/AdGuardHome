@@ -55,7 +55,7 @@ type Interface interface {
 	//
 	// TODO(e.burkov):  Consider implementing iterating methods with appropriate
 	// signatures instead of cloning the whole list.
-	Leases() (ls []*Lease)
+	Leases(ctx context.Context) (ls []*Lease)
 
 	// AddLease adds a new DHCP lease.  l must be valid according to
 	// [Lease.Validate].  It returns an error if l already exists.
@@ -81,38 +81,45 @@ type Empty struct{}
 // type check
 var _ service.Interface = Empty{}
 
-// Start implements the [Service] interface for Empty.
+// Start implements the [Service] interface for Empty.  It always return nil.
 func (Empty) Start(_ context.Context) (err error) { return nil }
 
-// Shutdown implements the [Service] interface for Empty.
+// Shutdown implements the [Service] interface for Empty.  It always return nil.
 func (Empty) Shutdown(_ context.Context) (err error) { return nil }
 
 // type check
 var _ Interface = Empty{}
 
-// Enabled implements the [Interface] interface for Empty.
+// Enabled implements the [Interface] interface for Empty.  It always return
+// false.
 func (Empty) Enabled() (ok bool) { return false }
 
-// HostByIP implements the [Interface] interface for Empty.
+// HostByIP implements the [Interface] interface for Empty.  It always return
+// empty string.
 func (Empty) HostByIP(_ context.Context, _ netip.Addr) (host string) { return "" }
 
-// MACByIP implements the [Interface] interface for Empty.
+// MACByIP implements the [Interface] interface for Empty.  It always return
+// nil.
 func (Empty) MACByIP(_ context.Context, _ netip.Addr) (mac net.HardwareAddr) { return nil }
 
-// IPByHost implements the [Interface] interface for Empty.
+// IPByHost implements the [Interface] interface for Empty.  It always return a
+// zero address.
 func (Empty) IPByHost(_ context.Context, _ string) (ip netip.Addr) { return netip.Addr{} }
 
-// Leases implements the [Interface] interface for Empty.
-func (Empty) Leases() (leases []*Lease) { return nil }
+// Leases implements the [Interface] interface for Empty.  It always return nil.
+func (Empty) Leases(_ context.Context) (leases []*Lease) { return nil }
 
-// AddLease implements the [Interface] interface for Empty.
+// AddLease implements the [Interface] interface for Empty.  It always return
+// nil.
 func (Empty) AddLease(_ context.Context, _ *Lease) (err error) { return nil }
 
-// UpdateStaticLease implements the [Interface] interface for Empty.
+// UpdateStaticLease implements the [Interface] interface for Empty.  It always
+// return nil.
 func (Empty) UpdateStaticLease(_ context.Context, _ *Lease) (err error) { return nil }
 
-// RemoveLease implements the [Interface] interface for Empty.
+// RemoveLease implements the [Interface] interface for Empty.  It always return
+// nil.
 func (Empty) RemoveLease(_ context.Context, _ *Lease) (err error) { return nil }
 
-// Reset implements the [Interface] interface for Empty.
+// Reset implements the [Interface] interface for Empty.  It always return nil.
 func (Empty) Reset(_ context.Context) (err error) { return nil }

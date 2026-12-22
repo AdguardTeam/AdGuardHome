@@ -140,7 +140,7 @@ func TestQueryLog_flushLogBuffer_automatic(t *testing.T) {
 }
 
 func TestQueryLog_flushLogBuffer_partial(t *testing.T) {
-	for _, mode := range []string{"line_boundary", "mid_line", "replaced"} {
+	for _, mode := range []string{"line_boundary", "prefix", "mid_line", "replaced"} {
 		t.Run(mode, func(t *testing.T) {
 			ctx := t.Context()
 			l := newFlushLog(t, 2)
@@ -154,7 +154,10 @@ func TestQueryLog_flushLogBuffer_partial(t *testing.T) {
 			require.NoError(t, enc.Encode(batch.entries[0]))
 			n := buf.Len()
 			require.NoError(t, enc.Encode(batch.entries[1]))
-			if mode != "line_boundary" {
+			switch mode {
+			case "prefix":
+				n += 2
+			case "mid_line", "replaced":
 				n = buf.Len() - 3
 			}
 
@@ -164,16 +167,29 @@ func TestQueryLog_flushLogBuffer_partial(t *testing.T) {
 			batch.recordProgress(written)
 			require.Len(t, batch.entries, 1)
 			want := []string{"first.example", "second.example"}
-			if mode == "replaced" {
+			switch mode {
+			case "replaced":
 				require.NoError(t, os.Rename(l.logFile, l.logFile+".old"))
 				want = want[1:]
-			} else if mode == "mid_line" {
+			case "mid_line":
 				require.NoError(t, l.rotate(ctx))
 				assert.NoFileExists(t, l.logFile+".1")
 				entries, _ := l.search(ctx, &searchParams{limit: 5})
 				require.Len(t, entries, 2)
 				assert.Equal(t, "second.example", entries[0].QHost)
 				assert.Equal(t, "first.example", entries[1].QHost)
+			}
+
+			if mode != "replaced" {
+				// The pending cursor must not hide the last complete line.
+				params := &searchParams{limit: 1, maxFileScanEntries: 1}
+				page, cursor := l.search(ctx, params)
+				require.Len(t, page, 1)
+				assert.Equal(t, "second.example", page[0].QHost)
+				params.olderThan = cursor
+				page, _ = l.search(ctx, params)
+				require.Len(t, page, 1)
+				assert.Equal(t, "first.example", page[0].QHost)
 			}
 
 			require.NoError(t, l.flushLogBuffer(ctx))

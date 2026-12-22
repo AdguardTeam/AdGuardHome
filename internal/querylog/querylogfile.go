@@ -113,29 +113,44 @@ func (l *queryLog) writeBatch(ctx context.Context, batch *logBatch) (err error) 
 	return nil
 }
 
+// checkPartial resets the write offset if the file no longer ends with
+// the acknowledged prefix of the first pending entry.
+func (b *logBatch) checkPartial(f *os.File, data []byte) (err error) {
+	if b.partial == 0 {
+		return nil
+	}
+
+	info, err := f.Stat()
+	if err != nil {
+		return err
+	}
+
+	offset := info.Size() - int64(b.partial)
+	if offset < 0 || b.partial >= len(data) {
+		b.partial = 0
+
+		return nil
+	}
+
+	tail := make([]byte, b.partial)
+	_, err = f.ReadAt(tail, offset)
+	if err != nil {
+		return err
+	}
+
+	if !bytes.Equal(tail, data[:b.partial]) {
+		b.partial = 0
+	}
+
+	return nil
+}
+
 // appendTo resumes a short write only if the file still ends with the
 // incomplete JSON line.  A replacement file needs the whole entry.
 func (b *logBatch) appendTo(f *os.File, data []byte) (n int, err error) {
-	if b.partial > 0 {
-		info, statErr := f.Stat()
-		if statErr != nil {
-			return 0, statErr
-		}
-
-		offset := info.Size() - int64(b.partial)
-		if offset < 0 || b.partial >= len(data) {
-			b.partial = 0
-		} else {
-			tail := make([]byte, b.partial)
-			_, err = f.ReadAt(tail, offset)
-			if err != nil {
-				return 0, err
-			}
-
-			if !bytes.Equal(tail, data[:b.partial]) {
-				b.partial = 0
-			}
-		}
+	err = b.checkPartial(f, data)
+	if err != nil {
+		return 0, err
 	}
 
 	n, err = f.Write(data[b.partial:])

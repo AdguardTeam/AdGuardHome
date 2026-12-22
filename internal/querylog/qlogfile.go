@@ -194,6 +194,21 @@ func (q *qLogFile) seekTSStep(
 		return false, err
 	}
 
+	// Ignore an unterminated final line, just as readNextLine does.  Its
+	// timestamp may already be present even though the entry is pending.
+	if lineIdx+int64(len(line)) == st.fileSize {
+		if lineIdx == 0 {
+			return false, io.EOF
+		} else if lineIdx == st.start {
+			return false, errTSTooLate
+		}
+
+		st.end = lineIdx
+		st.probe = st.start + (st.end-st.start)/2
+
+		return false, nil
+	}
+
 	// Get the timestamp from the query log record.
 	ts := readQLogTimestamp(ctx, l, line)
 	if ts == 0 {
@@ -352,15 +367,8 @@ func (q *qLogFile) readNextLine(position int64) (string, int64, error) {
 		}
 	}
 
-	// Look for the end of the prev line, this is where we'll read from.
-	startLine := int64(0)
-	for i := relativePos - 1; i >= 0; i-- {
-		if q.buffer[i] == '\n' {
-			startLine = i + 1
-			break
-		}
-	}
-
+	// The first line in the buffer starts at zero if no newline precedes it.
+	startLine := int64(bytes.LastIndexByte(q.buffer[:relativePos], '\n') + 1)
 	line := string(q.buffer[startLine:relativePos])
 	lineIdx := q.bufferStart + startLine
 

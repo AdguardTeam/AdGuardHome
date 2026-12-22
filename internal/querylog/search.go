@@ -171,23 +171,6 @@ func (l *queryLog) finalizeSearchResults(
 	return entries, oldest
 }
 
-// seekRecord changes the current position to the next record older than the
-// provided parameter.
-func (r *qLogReader) seekRecord(ctx context.Context, olderThan time.Time) (err error) {
-	if olderThan.IsZero() {
-		return r.SeekStart()
-	}
-
-	err = r.seekTS(ctx, olderThan.UnixNano())
-	if err == nil {
-		// Read to the next record, because we only need the one that goes
-		// after it.
-		_, err = r.ReadNext()
-	}
-
-	return err
-}
-
 // setQLogReader creates a reader with the specified files and sets the
 // position to the next record older than the provided parameter.
 func (l *queryLog) setQLogReader(
