@@ -66,19 +66,65 @@ func TestDHCPServer_ServeEther4_discover(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			ndMgr, inCh, outCh := newTestNetworkDeviceManager(t, testIfaceAddrV4)
-			startTestDHCPServer(t, &dhcpsvc.Config{
-				Database:             newTestDatabase(t),
-				Interfaces:           testIPv4InterfacesConf,
-				NetworkDeviceManager: ndMgr,
-				Enabled:              true,
-			})
+			c := &dhcpsvc.Config{
+				Database:   newTestDatabase(t),
+				Interfaces: testIPv4InterfacesConf,
+				Enabled:    true,
+			}
 
-			testutil.RequireSend(t, inCh, tc.in, testTimeout)
-
+			outCh := runAndExchange(t, testIfaceAddrV4, c, tc.in)
 			assertValidResponse4(t, req, outCh, tc.wantOpts)
 		})
 	}
+}
+
+func TestDHCPServer_ServeEther4_discoverBadHWAddr(t *testing.T) {
+	t.Parallel()
+
+	var badPkt gopacket.Packet
+	require.True(t, t.Run("new_bad_pkt", func(t *testing.T) {
+		eth := newEthernetLayer(t, testHWUnknown, testIfaceHWAddr, layers.EthernetTypeIPv4)
+		ip, udp := newIPv4UDPLayer(t, netip.AddrPort{}, netip.AddrPort{})
+
+		dhcp := &layers.DHCPv4{
+			Operation:    layers.DHCPOpRequest,
+			HardwareType: layers.LinkTypeEthernet,
+			HardwareLen:  dhcpsvc.EUI48AddrLen,
+			Xid:          testXid,
+			ClientHWAddr: []byte{0},
+			Options: layers.DHCPOptions{
+				newOptMessageType(t, layers.DHCPMsgTypeDiscover),
+			},
+		}
+
+		badPkt = newTestPacket(t, layers.LinkTypeEthernet, eth, ip, udp, dhcp)
+	}))
+
+	c := &dhcpsvc.Config{
+		Database:   newTestDatabase(t),
+		Interfaces: testIPv4InterfacesConf,
+		Enabled:    true,
+	}
+
+	outCh := runAndExchange(t, testIfaceAddrV4, c, badPkt)
+	assertNoResponse(t, outCh)
+}
+
+// TODO(e.burkov):  Consider invalidating this case.
+func TestDHCPServer_ServeEther4_discoverZeroHWAddr(t *testing.T) {
+	t.Parallel()
+
+	pkt := newDHCPDISCOVER(t, net.HardwareAddr{0x00, 0x00, 0x00, 0x00, 0x00, 0x00})
+	req := testutil.RequireTypeAssert[*layers.DHCPv4](t, pkt.Layer(layers.LayerTypeDHCPv4))
+
+	c := &dhcpsvc.Config{
+		Database:   newTestDatabase(t),
+		Interfaces: testIPv4InterfacesConf,
+		Enabled:    true,
+	}
+
+	outCh := runAndExchange(t, testIfaceAddrV4, c, pkt)
+	assertValidResponse4(t, req, outCh, newWantRespOpts4(t, layers.DHCPMsgTypeOffer, ""))
 }
 
 func TestDHCPServer_ServeEther4_discoverExpired(t *testing.T) {
@@ -87,18 +133,61 @@ func TestDHCPServer_ServeEther4_discoverExpired(t *testing.T) {
 	pkt := newDHCPDISCOVER(t, testHWUnknown)
 	req := testutil.RequireTypeAssert[*layers.DHCPv4](t, pkt.Layer(layers.LayerTypeDHCPv4))
 
-	ndMgr, inCh, outCh := newTestNetworkDeviceManager(t, testIfaceAddrV4)
+	c := &dhcpsvc.Config{
+		Database:   newTestDatabase(t),
+		Interfaces: testIPv4InterfacesConf,
+		Enabled:    true,
+	}
 
-	startTestDHCPServer(t, &dhcpsvc.Config{
-		Database:             newTestDatabase(t),
+	outCh := runAndExchange(t, testIfaceAddrV4, c, pkt)
+	assertValidResponse4(t, req, outCh, newWantRespOpts4(t, layers.DHCPMsgTypeOffer, ""))
+}
+
+func TestDHCPServer_ServeEther4_discoverReset(t *testing.T) {
+	t.Parallel()
+
+	initialLease := &dhcpsvc.Lease{
+		IP:       testIPv4Conf.RangeStart,
+		Expiry:   testExpiryDynamicLease,
+		Hostname: testLease4HostnameDynamic,
+		HWAddr:   testHWDynamic,
+	}
+
+	db := newTestDatabase(t)
+	db.onLoad = func(_ context.Context) (leases []*dhcpsvc.Lease, err error) {
+		return []*dhcpsvc.Lease{initialLease}, nil
+	}
+	db.onStore = func(_ context.Context, _ []*dhcpsvc.Lease) (err error) { return nil }
+
+	ndMgr, inCh, outCh, _ := newTestNetworkDeviceManager(t, testIfaceAddrV4)
+
+	srv := startTestDHCPServer(t, &dhcpsvc.Config{
+		Database:             db,
 		Interfaces:           testIPv4InterfacesConf,
 		NetworkDeviceManager: ndMgr,
 		Enabled:              true,
 	})
 
+	ctx := testutil.ContextWithTimeout(t, testTimeout)
+	require.NoError(t, srv.Reset(ctx))
+
+	pkt := newDHCPDISCOVER(t, testHWUnknown)
+	req := testutil.RequireTypeAssert[*layers.DHCPv4](t, pkt.Layer(layers.LayerTypeDHCPv4))
+
 	testutil.RequireSend(t, inCh, pkt, testTimeout)
 
-	assertValidResponse4(t, req, outCh, newWantRespOpts4(t, layers.DHCPMsgTypeOffer, ""))
+	resp := assertValidResponse4(
+		t,
+		req,
+		outCh,
+		newWantRespOpts4(t, layers.DHCPMsgTypeOffer, ""),
+	)
+	require.NotNil(t, resp)
+
+	offered, ok := netip.AddrFromSlice(resp.YourClientIP)
+	require.True(t, ok)
+
+	assert.Equal(t, initialLease.IP, offered)
 }
 
 // TODO(e.burkov):  Assert the received addresses.
@@ -144,7 +233,7 @@ func TestDHCPServer_ServeEther4_discoverUnavailable(t *testing.T) {
 		return nil
 	}
 
-	ndMgr, inCh, outCh := newTestNetworkDeviceManager(t, testIfaceAddrV4)
+	ndMgr, inCh, outCh, _ := newTestNetworkDeviceManager(t, testIfaceAddrV4)
 	startTestDHCPServer(t, &dhcpsvc.Config{
 		AddressChecker:       chk,
 		Database:             db,
@@ -238,15 +327,14 @@ func TestDHCPServer_ServeEther4_release(t *testing.T) {
 				db.onStore = onStore
 			}
 
-			ndMgr, inCh, _ := newTestNetworkDeviceManager(t, testIfaceAddrV4)
-			startTestDHCPServer(t, &dhcpsvc.Config{
-				Database:             db,
-				Interfaces:           testIPv4InterfacesConf,
-				NetworkDeviceManager: ndMgr,
-				Enabled:              true,
-			})
+			c := &dhcpsvc.Config{
+				Database:   db,
+				Interfaces: testIPv4InterfacesConf,
+				Enabled:    true,
+			}
 
-			testutil.RequireSend(t, inCh, tc.req, testTimeout)
+			outCh := runAndExchange(t, testIfaceAddrV4, c, tc.req)
+			assertNoResponse(t, outCh)
 		})
 	}
 }
@@ -322,42 +410,33 @@ func TestDHCPServer_ServeEther4_requestSelecting(t *testing.T) {
 	}}
 
 	for _, tc := range testCases {
+		db := newTestDatabase(t)
+
+		onStore := func(ctx context.Context, leases []*dhcpsvc.Lease) (err error) {
+			assert.Contains(t, leases, tc.want)
+
+			return nil
+		}
+
+		if tc.want != nil {
+			db.onStore = onStore
+		}
+
+		c := &dhcpsvc.Config{
+			Database:   db,
+			Interfaces: testIPv4InterfacesConf,
+			Enabled:    true,
+		}
+
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			db := newTestDatabase(t)
-
-			onStore := func(ctx context.Context, leases []*dhcpsvc.Lease) (err error) {
-				assert.Contains(t, leases, tc.want)
-
-				return nil
+			outCh := runAndExchange(t, testIfaceAddrV4, c, tc.discover, tc.request)
+			if tc.wantOpts != nil {
+				assertValidResponse4(t, dhcpv4FromPacket(t, tc.request), outCh, tc.wantOpts)
+			} else {
+				assertNoResponse(t, outCh)
 			}
-
-			if tc.want != nil {
-				db.onStore = onStore
-			}
-
-			ndMgr, dev, inCh, outCh := newTestNetworkDeviceAndManager(t, testIfaceAddrV4)
-			startTestDHCPServer(t, &dhcpsvc.Config{
-				Database:             db,
-				Interfaces:           testIPv4InterfacesConf,
-				Logger:               testLogger,
-				NetworkDeviceManager: ndMgr,
-				Enabled:              true,
-			})
-
-			testutil.RequireSend(t, inCh, tc.discover, testTimeout)
-
-			_, ok := testutil.RequireReceive(t, outCh, testTimeout)
-			require.True(t, ok)
-
-			if tc.wantOpts == nil {
-				dev.onWritePacketData = unexpectedWritePacketData
-			}
-
-			testutil.RequireSend(t, inCh, tc.request, testTimeout)
-
-			assertValidResponse4(t, dhcpv4FromPacket(t, tc.request), outCh, tc.wantOpts)
 		})
 	}
 }
@@ -376,17 +455,13 @@ func TestDHCPServer_ServeEther4_requestSelectingNoLease(t *testing.T) {
 
 	db := newTestDatabase(t)
 
-	ndMgr, inCh, outCh := newTestNetworkDeviceManager(t, testIfaceAddrV4)
-	startTestDHCPServer(t, &dhcpsvc.Config{
-		Database:             db,
-		Interfaces:           testIPv4InterfacesConf,
-		Logger:               testLogger,
-		NetworkDeviceManager: ndMgr,
-		Enabled:              true,
-	})
+	c := &dhcpsvc.Config{
+		Database:   db,
+		Interfaces: testIPv4InterfacesConf,
+		Enabled:    true,
+	}
 
-	testutil.RequireSend(t, inCh, request, testTimeout)
-
+	outCh := runAndExchange(t, testIfaceAddrV4, c, request)
 	assertValidResponse4(t, dhcpv4FromPacket(t, request), outCh, newWantNAKOpts4(t))
 }
 
@@ -484,21 +559,18 @@ func TestDHCPServer_ServeEther4_requestInitReboot(t *testing.T) {
 				db.onStore = onStore
 			}
 
-			ndMgr, dev, inCh, outCh := newTestNetworkDeviceAndManager(t, testIfaceAddrV4)
-			if tc.wantOpts == nil {
-				dev.onWritePacketData = unexpectedWritePacketData
+			c := &dhcpsvc.Config{
+				Database:   db,
+				Interfaces: testIPv4InterfacesConf,
+				Enabled:    true,
 			}
 
-			startTestDHCPServer(t, &dhcpsvc.Config{
-				Database:             db,
-				Interfaces:           testIPv4InterfacesConf,
-				NetworkDeviceManager: ndMgr,
-				Enabled:              true,
-			})
-
-			testutil.RequireSend(t, inCh, tc.req, testTimeout)
-
-			assertValidResponse4(t, dhcpv4FromPacket(t, tc.req), outCh, tc.wantOpts)
+			outCh := runAndExchange(t, testIfaceAddrV4, c, tc.req)
+			if tc.wantOpts != nil {
+				assertValidResponse4(t, dhcpv4FromPacket(t, tc.req), outCh, tc.wantOpts)
+			} else {
+				assertNoResponse(t, outCh)
+			}
 		})
 	}
 }
@@ -573,16 +645,13 @@ func TestDHCPServer_ServeEther4_requestRenewSuccess(t *testing.T) {
 				db.onStore = onStore
 			}
 
-			ndMgr, inCh, outCh := newTestNetworkDeviceManager(t, testIfaceAddrV4)
-			startTestDHCPServer(t, &dhcpsvc.Config{
-				Database:             db,
-				Interfaces:           testIPv4InterfacesConf,
-				NetworkDeviceManager: ndMgr,
-				Enabled:              true,
-			})
+			c := &dhcpsvc.Config{
+				Database:   db,
+				Interfaces: testIPv4InterfacesConf,
+				Enabled:    true,
+			}
 
-			testutil.RequireSend(t, inCh, tc.req, testTimeout)
-
+			outCh := runAndExchange(t, testIfaceAddrV4, c, tc.req)
 			assertValidResponse4(t, dhcpv4FromPacket(t, tc.req), outCh, tc.wantOpts)
 		})
 	}
@@ -625,21 +694,18 @@ func TestDHCPServer_ServeEther4_requestRenewFail(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			ndMgr, dev, inCh, outCh := newTestNetworkDeviceAndManager(t, testIfaceAddrV4)
-			if tc.wantOpts == nil {
-				dev.onWritePacketData = unexpectedWritePacketData
+			c := &dhcpsvc.Config{
+				Database:   newTestDatabase(t),
+				Interfaces: testIPv4InterfacesConf,
+				Enabled:    true,
 			}
 
-			startTestDHCPServer(t, &dhcpsvc.Config{
-				Database:             newTestDatabase(t),
-				Interfaces:           testIPv4InterfacesConf,
-				NetworkDeviceManager: ndMgr,
-				Enabled:              true,
-			})
-
-			testutil.RequireSend(t, inCh, tc.req, testTimeout)
-
-			assertValidResponse4(t, dhcpv4FromPacket(t, tc.req), outCh, tc.wantOpts)
+			outCh := runAndExchange(t, testIfaceAddrV4, c, tc.req)
+			if tc.wantOpts != nil {
+				assertValidResponse4(t, dhcpv4FromPacket(t, tc.req), outCh, tc.wantOpts)
+			} else {
+				assertNoResponse(t, outCh)
+			}
 		})
 	}
 }
@@ -698,15 +764,14 @@ func TestDHCPServer_ServeEther4_decline(t *testing.T) {
 				db.onStore = onStore
 			}
 
-			ndMgr, inCh, _ := newTestNetworkDeviceManager(t, testIfaceAddrV4)
-			startTestDHCPServer(t, &dhcpsvc.Config{
-				Database:             db,
-				Interfaces:           testIPv4InterfacesConf,
-				NetworkDeviceManager: ndMgr,
-				Enabled:              true,
-			})
+			c := &dhcpsvc.Config{
+				Database:   db,
+				Interfaces: testIPv4InterfacesConf,
+				Enabled:    true,
+			}
 
-			testutil.RequireSend(t, inCh, tc.req, testTimeout)
+			outCh := runAndExchange(t, testIfaceAddrV4, c, tc.req)
+			assertNoResponse(t, outCh)
 		})
 	}
 }
@@ -723,7 +788,7 @@ func TestDHCPServer_ServeEther4_declineReleasesHostname(t *testing.T) {
 		return nil
 	}
 
-	ndMgr, inCh, _ := newTestNetworkDeviceManager(t, testIfaceAddrV4)
+	ndMgr, inCh, _, _ := newTestNetworkDeviceManager(t, testIfaceAddrV4)
 	srv := startTestDHCPServer(t, &dhcpsvc.Config{
 		Database:             db,
 		Interfaces:           testIPv4InterfacesConf,
@@ -826,7 +891,7 @@ func newDHCPREQUEST(tb testing.TB, conf *dhcpRequestConfig) (pkt gopacket.Packet
 func newDHCPDISCOVER(tb testing.TB, clientHWAddr net.HardwareAddr) (pkt gopacket.Packet) {
 	tb.Helper()
 
-	eth := newEthernetLayer(tb, clientHWAddr, nil, layers.EthernetTypeIPv4)
+	eth := newEthernetLayer(tb, clientHWAddr, testIfaceHWAddr, layers.EthernetTypeIPv4)
 
 	ip, udp := newIPv4UDPLayer(tb, netip.AddrPort{}, netip.AddrPort{})
 
@@ -994,26 +1059,22 @@ func requireEthernet(
 }
 
 // assertValidResponse4 asserts that recvCh eventually gets the response with
-// wantOpts for request.  It does nothing if wantOpts is nil, which should be
-// used in case no response is expected.  request and recvCh must not be nil.
+// wantOpts for request and returns the DHCPv4 layer of the response.  request,
+// recvCh, and wantOpts must not be nil.
 func assertValidResponse4(
 	tb testing.TB,
 	request *layers.DHCPv4,
 	recvCh <-chan []byte,
 	wantOpts layers.DHCPOptions,
-) {
+) (resp *layers.DHCPv4) {
 	tb.Helper()
-
-	if wantOpts == nil {
-		return
-	}
 
 	respData, ok := testutil.RequireReceive(tb, recvCh, testTimeout)
 	require.True(tb, ok)
 
 	ip := &layers.IPv4{}
 	udp := &layers.UDP{}
-	resp := &layers.DHCPv4{}
+	resp = &layers.DHCPv4{}
 	types := requireEthernet(tb, respData, &layers.Ethernet{}, ip, udp, resp)
 	require.Equal(tb, fullLayersStack4, types)
 
@@ -1027,6 +1088,8 @@ func assertValidResponse4(
 	assert.Equal(tb, request.Xid, resp.Xid, "xid")
 	assert.Equal(tb, request.ClientHWAddr, resp.ClientHWAddr, "client hardware address")
 	assert.Equal(tb, wantOpts, resp.Options, "options")
+
+	return resp
 }
 
 // assertValidDHCPv4 asserts that the response is valid for the given request
