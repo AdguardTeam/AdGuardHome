@@ -294,7 +294,7 @@
   "dns_rate_limit_allowlist_label": "IP 주소, 한 줄에 하나씩",
   "dns_rate_limit_allowlist_placeholder": "IP 주소",
   "dns_rate_limit_allowlist_title": "속도 제한 허용 목록",
-  "dns_rate_limit_desc": "클라이언트당 허용되는 초당 요청 수를 설정합니다.",
+  "dns_rate_limit_desc": "UDP를 통한 평문 DNS에서 클라이언트당 허용되는 초당 요청 수를 설정합니다.",
   "dns_rate_limit_desc_2": "값이 0이면 제한이 없습니다.",
   "dns_rate_limit_no_limit": "제한 없음",
   "dns_rate_limit_placeholder": "한도 제한 입력하기",
