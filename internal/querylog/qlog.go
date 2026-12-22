@@ -36,12 +36,16 @@ type queryLog struct {
 
 	findClient func(ids []string) (c *Client, err error)
 
-	// buffer contains recent log entries.  The entries in this buffer must not
-	// be modified.
-	buffer logBuffer
+	// retryAt limits automatic flushes after a failure.  Shutdown always
+	// attempts a final flush.
+	retryAt time.Time
 
 	// logFile is the path to the log file.
 	logFile string
+
+	// buffer contains recent log entries.  The entries in this buffer must not
+	// be modified.
+	buffer logBuffer
 
 	// bufferLock protects buffer, retryAt, and flushPending.
 	bufferLock sync.RWMutex
@@ -49,9 +53,6 @@ type queryLog struct {
 	// fileFlushLock synchronizes a file-flushing goroutine and main thread.
 	fileFlushLock sync.Mutex
 
-	// retryAt limits automatic flushes after a failure.  Shutdown always
-	// attempts a final flush.
-	retryAt      time.Time
 	flushPending bool
 }
 
