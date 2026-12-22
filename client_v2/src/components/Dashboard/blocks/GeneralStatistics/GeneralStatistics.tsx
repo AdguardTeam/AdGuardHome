@@ -8,9 +8,11 @@ import { EmptyState } from '../EmptyState';
 import s from './GeneralStatistics.module.pcss';
 import { StatRow } from '../StatRow';
 import { RoutePath } from 'panel/components/Routes/Paths';
-import { QUERY_LOG_REASON_FILTER, QUERY_LOG_STATUS_FILTER } from 'panel/helpers/constants';
+import { DAY, QUERY_LOG_REASON_FILTER, QUERY_LOG_STATUS_FILTER } from 'panel/helpers/constants';
+import { formatIntervalText } from 'panel/components/Settings/helpers';
 
 type Props = {
+    period?: number;
     numDnsQueries: number;
     numBlockedFiltering: number;
     numReplacedSafebrowsing: number;
@@ -31,6 +33,16 @@ export const GeneralStatistics = (props: Props) => {
 
     const hasStats = () => props.numDnsQueries > 0;
 
+    const dnsQueriesTooltip = () => {
+        const period = props.period ?? DAY;
+        if (period === DAY) {
+            return intl.getMessage('dns_queries_tooltip');
+        }
+        return intl.getMessage('dns_queries_tooltip_period', {
+            period: formatIntervalText(period),
+        });
+    };
+
     return (
         <div class={s.card}>
             <div class={s.cardHeader}>
@@ -46,7 +58,7 @@ export const GeneralStatistics = (props: Props) => {
                         value={props.numDnsQueries}
                         icon="connections"
                         rowTheme="dnsQueries"
-                        tooltip={intl.getMessage('dns_queries_tooltip')}
+                        tooltip={dnsQueriesTooltip()}
                         isTotal
                         linkTo={RoutePath.QueryLog}
                     />

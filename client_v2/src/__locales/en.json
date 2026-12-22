@@ -284,6 +284,7 @@
   "dns_private_reverse_servers_resolvers": "Default DNS resolvers: %value_1% and %value_2%",
   "dns_queries": "DNS queries",
   "dns_queries_tooltip": "The number of DNS queries processed for the last 24 hours",
+  "dns_queries_tooltip_period": "The number of DNS queries processed for the last %period%",
   "dns_query": "DNS queries",
   "dns_rate_limit": "Rate limit",
   "dns_rate_limit_allowlist": "Rate-limiting allowlist",

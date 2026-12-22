@@ -3,9 +3,9 @@ import { HashRouter, Route } from '@solidjs/router';
 import { describe, it, expect, beforeEach } from 'vitest';
 
 import { GeneralStatistics } from 'panel/components/Dashboard/blocks/GeneralStatistics';
-import { QUERY_LOG_REASON_FILTER, QUERY_LOG_STATUS_FILTER } from 'panel/helpers/constants';
+import { DAY, QUERY_LOG_REASON_FILTER, QUERY_LOG_STATUS_FILTER } from 'panel/helpers/constants';
 import { formatNumber } from 'panel/helpers/helpers';
-import { copy } from 'panel/__tests__/helpers/copy';
+import { copy, copyPlural } from 'panel/__tests__/helpers/copy';
 import { mockMatchMedia } from 'panel/__tests__/helpers/matchMedia';
 
 /**
@@ -34,10 +34,10 @@ const ROWS = [
     },
 ];
 
-const renderCard = () =>
+const renderCard = (props: { period?: number } = {}) =>
     render(() => (
         <HashRouter>
-            <Route path="/" component={() => <GeneralStatistics {...STATS} />} />
+            <Route path="/" component={() => <GeneralStatistics {...STATS} {...props} />} />
         </HashRouter>
     ));
 
@@ -100,6 +100,24 @@ describe('Dashboard general statistics row tooltips', () => {
         renderCard();
 
         await hover(rowTrigger(row.label), row.description);
+    });
+
+    it('describes the selected stats period in the DNS queries tooltip', async () => {
+        renderCard({ period: DAY * 7 });
+
+        await hover(
+            rowTrigger(copy('dns_queries')),
+            copy('dns_queries_tooltip_period', { period: copyPlural('settings_days', 7) }),
+        );
+    });
+
+    it('describes a 365-day stats period in the DNS queries tooltip', async () => {
+        renderCard({ period: DAY * 365 });
+
+        await hover(
+            rowTrigger(copy('dns_queries')),
+            copy('dns_queries_tooltip_period', { period: copyPlural('settings_days', 365) }),
+        );
     });
 
     it('renders a single tooltip per row', () => {
