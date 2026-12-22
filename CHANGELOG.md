@@ -28,6 +28,11 @@ See also the [v1.0.4 GitHub milestone][ms-v1.0.4].
 
 NOTE: Add new changes BELOW THIS COMMENT.
 -->
+
+### Fixed
+
+- Touch tooltips in the new web interface closing when tapping on their content.
+
 <!--
 NOTE: Add new changes ABOVE THIS COMMENT.
 -->
