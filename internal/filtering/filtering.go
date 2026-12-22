@@ -22,6 +22,7 @@ import (
 	"github.com/AdguardTeam/AdGuardHome/internal/agh"
 	"github.com/AdguardTeam/AdGuardHome/internal/aghhttp"
 	"github.com/AdguardTeam/AdGuardHome/internal/aghos"
+	"github.com/AdguardTeam/AdGuardHome/internal/configmgr"
 	"github.com/AdguardTeam/AdGuardHome/internal/filtering/rulelist"
 	"github.com/AdguardTeam/golibs/container"
 	"github.com/AdguardTeam/golibs/errors"
@@ -73,101 +74,112 @@ type Resolver interface {
 	LookupIP(ctx context.Context, network, host string) (ips []net.IP, err error)
 }
 
-// Config allows you to configure DNS filtering with New() or just change variables directly.
+// Config represents DNS filtering configuration.
 type Config struct {
 	// logger is used to log the operations of DNS filtering.  It must not be
 	// nil.
-	Logger *slog.Logger `yaml:"-"`
+	Logger *slog.Logger
 
 	// BlockingIPv4 is the IP address to be returned for a blocked A request.
-	BlockingIPv4 netip.Addr `yaml:"blocking_ipv4"`
+	BlockingIPv4 netip.Addr
 
 	// BlockingIPv6 is the IP address to be returned for a blocked AAAA request.
-	BlockingIPv6 netip.Addr `yaml:"blocking_ipv6"`
+	BlockingIPv6 netip.Addr
 
 	// SafeBrowsingChecker is the safe browsing hash-prefix checker.
-	SafeBrowsingChecker Checker `yaml:"-"`
+	SafeBrowsingChecker Checker
 
-	// ParentControl is the parental control hash-prefix checker.
-	ParentalControlChecker Checker `yaml:"-"`
+	// ParentalControlChecker is the parental control hash-prefix checker.
+	ParentalControlChecker Checker
 
-	SafeSearch SafeSearch `yaml:"-"`
+	// SafeSearch is the safe search service for search engines hosts rewrites.
+	SafeSearch SafeSearch
 
 	// ApplyClientFiltering retrieves persistent client information using the
 	// ClientID or client IP address, and applies it to the filtering settings.
 	// It must not be nil.
-	ApplyClientFiltering func(clientID string, cliAddr netip.Addr, setts *Settings) `yaml:"-"`
+	ApplyClientFiltering func(clientID string, cliAddr netip.Addr, setts *Settings)
 
-	// BlockedServices is the configuration of blocked services.
-	// Per-client settings can override this configuration.
-	BlockedServices *BlockedServices `yaml:"blocked_services"`
+	// BlockedServices is the configuration of blocked services.  Per-client
+	// settings can override this configuration.
+	BlockedServices *BlockedServices
 
 	// EtcHosts is a container of IP-hostname pairs taken from the operating
 	// system configuration files (e.g. /etc/hosts).  If nil, no matching for
 	// hostnames from hosts files is performed, e.g. in rDNS and rewrites.
 	//
 	// TODO(e.burkov):  Move it to dnsforward entirely.
-	EtcHosts hostsfile.Storage `yaml:"-"`
+	EtcHosts hostsfile.Storage
 
 	// ConfModifier is used to update the global configuration.  It must not be
 	// nil.
-	ConfModifier agh.ConfigModifier `yaml:"-"`
+	ConfModifier agh.ConfigModifier
 
 	// HTTPReg registers HTTP handlers.  It must not be nil.
-	HTTPReg aghhttp.Registrar `yaml:"-"`
+	HTTPReg aghhttp.Registrar
 
 	// HTTPClient is the client to use for updating the remote filters.
-	HTTPClient *http.Client `yaml:"-"`
+	HTTPClient *http.Client
 
 	// filtersMu protects filter lists.
 	filtersMu *sync.RWMutex
 
 	// ProtectionDisabledUntil is the timestamp until when the protection is
 	// disabled.
-	ProtectionDisabledUntil *time.Time `yaml:"protection_disabled_until"`
+	ProtectionDisabledUntil *time.Time
 
+	// SafeSearchConf is the safe search configuration.
+	//
 	// TODO(d.kolyshev):  Make it a pointer.
-	SafeSearchConf SafeSearchConfig `yaml:"safe_search"`
+	SafeSearchConf SafeSearchConfig
 
 	// DataDir is used to store filters' contents.
-	DataDir string `yaml:"-"`
+	DataDir string
 
 	// BlockingMode defines the way how blocked responses are constructed.
-	BlockingMode BlockingMode `yaml:"blocking_mode"`
+	BlockingMode BlockingMode
 
 	// ParentalBlockHost is the IP (or domain name) which is used to respond to
 	// DNS requests blocked by parental control.
-	ParentalBlockHost string `yaml:"parental_block_host"`
+	ParentalBlockHost string
 
 	// SafeBrowsingBlockHost is the IP (or domain name) which is used to respond
 	// to DNS requests blocked by safe-browsing.
-	SafeBrowsingBlockHost string `yaml:"safebrowsing_block_host"`
+	SafeBrowsingBlockHost string
 
 	// Rewrites is a list of legacy DNS rewrite records.
-	Rewrites []*LegacyRewrite `yaml:"rewrites"`
+	Rewrites []*LegacyRewrite
 
 	// Filters are the blocking filter lists.
-	Filters []FilterYAML `yaml:"-"`
+	Filters []FilterYAML
 
 	// WhitelistFilters are the allowing filter lists.
-	WhitelistFilters []FilterYAML `yaml:"-"`
+	WhitelistFilters []FilterYAML
 
 	// UserRules is the global list of custom rules.
-	UserRules []string `yaml:"-"`
+	UserRules []string
 
 	// SafeFSPatterns are the patterns for matching which local filtering-rule
 	// files can be added.
-	SafeFSPatterns []string `yaml:"safe_fs_patterns"`
+	SafeFSPatterns []string
 
 	// MaxHTTPSize defines the maximum size of the HTTP body.  The value must
 	// not be equal to zero.
-	MaxHTTPSize datasize.ByteSize `yaml:"max_http_size"`
+	MaxHTTPSize datasize.ByteSize
 
-	SafeBrowsingCacheSize uint `yaml:"safebrowsing_cache_size"` // (in bytes)
-	SafeSearchCacheSize   uint `yaml:"safesearch_cache_size"`   // (in bytes)
-	ParentalCacheSize     uint `yaml:"parental_cache_size"`     // (in bytes)
+	// ParentalCacheSize is the size of the parental control cache.
+	ParentalCacheSize datasize.ByteSize
+
+	// SafeBrowsingCacheSize is the size of the safe browsing cache.
+	SafeBrowsingCacheSize datasize.ByteSize
+
+	// SafeSearchCacheSize is the size of the safe search cache.
+	SafeSearchCacheSize datasize.ByteSize
+
+	// CacheTime is the TTL of a cache element, in minutes.
+	//
 	// TODO(a.garipov): Use timeutil.Duration
-	CacheTime uint `yaml:"cache_time"` // Element's TTL (in minutes)
+	CacheTime uint
 
 	// enabled is used to be returned within Settings.
 	//
@@ -180,47 +192,38 @@ type Config struct {
 
 	// FiltersUpdateIntervalHours is the time period to update filters
 	// (in hours).
-	FiltersUpdateIntervalHours uint32 `yaml:"filters_update_interval"`
+	FiltersUpdateIntervalHours uint32
 
 	// BlockedResponseTTL is the time-to-live value for blocked responses.  If
 	// 0, then default value is used (3600).
-	BlockedResponseTTL uint32 `yaml:"blocked_response_ttl"`
+	BlockedResponseTTL uint32
 
 	// FilteringEnabled indicates whether or not use filter lists.
-	FilteringEnabled bool `yaml:"filtering_enabled"`
+	FilteringEnabled bool
 
-	// RewritesEnabled indicates whether legacy rewrites are applied.
-	RewritesEnabled bool `yaml:"rewrites_enabled"`
-
-	ParentalEnabled     bool `yaml:"parental_enabled"`
-	SafeBrowsingEnabled bool `yaml:"safebrowsing_enabled"`
+	// ParentalEnabled indicates whether parental control is enabled.
+	ParentalEnabled bool
 
 	// ProtectionEnabled defines whether or not use any of filtering features.
-	ProtectionEnabled bool `yaml:"protection_enabled"`
+	ProtectionEnabled bool
+
+	// RewritesEnabled indicates whether legacy rewrites are applied.
+	RewritesEnabled bool
+
+	// SafeBrowsingEnabled indicates whether safe browsing is enabled.
+	SafeBrowsingEnabled bool
 }
 
-// BlockingMode is an enum of all allowed blocking modes.
-type BlockingMode string
+// BlockingMode is an alias for [configmgr.BlockingMode].
+type BlockingMode = configmgr.BlockingMode
 
 // Allowed blocking modes.
 const (
-	// BlockingModeCustomIP means respond with a custom IP address.
-	BlockingModeCustomIP BlockingMode = "custom_ip"
-
-	// BlockingModeDefault is the same as BlockingModeNullIP for
-	// Adblock-style rules, but responds with the IP address specified in
-	// the rule when blocked by an `/etc/hosts`-style rule.
-	BlockingModeDefault BlockingMode = "default"
-
-	// BlockingModeNullIP means respond with a zero IP address: "0.0.0.0"
-	// for A requests and "::" for AAAA ones.
-	BlockingModeNullIP BlockingMode = "null_ip"
-
-	// BlockingModeNXDOMAIN means respond with the NXDOMAIN code.
-	BlockingModeNXDOMAIN BlockingMode = "nxdomain"
-
-	// BlockingModeREFUSED means respond with the REFUSED code.
-	BlockingModeREFUSED BlockingMode = "refused"
+	BlockingModeCustomIP = configmgr.BlockingModeCustomIP
+	BlockingModeDefault  = configmgr.BlockingModeDefault
+	BlockingModeNullIP   = configmgr.BlockingModeNullIP
+	BlockingModeNXDOMAIN = configmgr.BlockingModeNXDOMAIN
+	BlockingModeREFUSED  = configmgr.BlockingModeREFUSED
 )
 
 // LookupStats store stats collected during safebrowsing or parental checks
@@ -352,22 +355,73 @@ func (d *DNSFilter) Settings() (s *Settings) {
 	}
 }
 
-// WriteDiskConfig - write configuration
-func (d *DNSFilter) WriteDiskConfig(c *Config) {
-	func() {
-		d.confMu.Lock()
-		defer d.confMu.Unlock()
+// WriteDiskConfig writes filtering configuration to the given confs.  fltConf,
+// filters, whitelistFilters, and userRules must not be nil.
+func (d *DNSFilter) WriteDiskConfig(
+	fltConf *configmgr.FilteringConfig,
+	filters *[]FilterYAML,
+	whitelistFilters *[]FilterYAML,
+	userRules *[]string,
+) {
+	d.writeFilteringConfig(fltConf)
+	d.writeFilterConfigs(filters, whitelistFilters, userRules)
+}
 
-		*c = *d.conf
-		c.Rewrites = cloneRewrites(c.Rewrites)
-	}()
+// writeFilteringConfig copies filtering configuration to the given conf. conf
+// must not be nil.
+//
+// TODO(d.kolyshev):  Protect FilteringEnabled and FiltersUpdateIntervalHours
+// with filtersMu, since handleFilteringConfig modifies them under that mutex.
+func (d *DNSFilter) writeFilteringConfig(conf *configmgr.FilteringConfig) {
+	d.confMu.Lock()
+	defer d.confMu.Unlock()
 
+	c := d.conf
+
+	conf.BlockingIPv4 = c.BlockingIPv4
+	conf.BlockingIPv6 = c.BlockingIPv6
+	conf.BlockedServices = c.BlockedServices.toConfig()
+	conf.ProtectionDisabledUntil = c.ProtectionDisabledUntil
+
+	ssConf := c.SafeSearchConf
+	conf.SafeSearchConf = &configmgr.SafeSearch{
+		Enabled:    ssConf.Enabled,
+		Bing:       ssConf.Bing,
+		DuckDuckGo: ssConf.DuckDuckGo,
+		Ecosia:     ssConf.Ecosia,
+		Google:     ssConf.Google,
+		Pixabay:    ssConf.Pixabay,
+		Yandex:     ssConf.Yandex,
+		YouTube:    ssConf.YouTube,
+	}
+
+	conf.BlockingMode = string(c.BlockingMode)
+	conf.ParentalBlockHost = c.ParentalBlockHost
+	conf.SafeBrowsingBlockHost = c.SafeBrowsingBlockHost
+	conf.Rewrites = cloneRewrites(c.Rewrites)
+	conf.SafeFSPatterns = slices.Clone(c.SafeFSPatterns)
+	conf.MaxHTTPSize = c.MaxHTTPSize
+	conf.CacheTime = c.CacheTime
+	conf.ParentalCacheSize = uint(c.ParentalCacheSize)
+	conf.SafeBrowsingCacheSize = uint(c.SafeBrowsingCacheSize)
+	conf.SafeSearchCacheSize = uint(c.SafeSearchCacheSize)
+	conf.BlockedResponseTTL = c.BlockedResponseTTL
+	conf.FiltersUpdateIntervalHours = c.FiltersUpdateIntervalHours
+	conf.FilteringEnabled = c.FilteringEnabled
+	conf.ParentalEnabled = c.ParentalEnabled
+	conf.ProtectionEnabled = c.ProtectionEnabled
+	conf.RewritesEnabled = c.RewritesEnabled
+	conf.SafeBrowsingEnabled = c.SafeBrowsingEnabled
+}
+
+// writeFilterConfigs copies filters configurations to the given slices.
+func (d *DNSFilter) writeFilterConfigs(filters, whitelistFilters *[]FilterYAML, userRules *[]string) {
 	d.conf.filtersMu.RLock()
 	defer d.conf.filtersMu.RUnlock()
 
-	c.Filters = slices.Clone(d.conf.Filters)
-	c.WhitelistFilters = slices.Clone(d.conf.WhitelistFilters)
-	c.UserRules = slices.Clone(d.conf.UserRules)
+	*filters = slices.Clone(d.conf.Filters)
+	*whitelistFilters = slices.Clone(d.conf.WhitelistFilters)
+	*userRules = slices.Clone(d.conf.UserRules)
 }
 
 // setFilters sets new filters, synchronously or asynchronously.  When filters
@@ -426,13 +480,21 @@ var _ service.Shutdowner = (*DNSFilter)(nil)
 // progress, Shutdown waits for it to finish.  The result of an in-progress
 // periodic storage update is discarded.
 func (d *DNSFilter) Shutdown(ctx context.Context) (err error) {
+	if d.done != nil {
+		// Send without blocking, since the channel may already contain a token
+		// from a previous Shutdown or may have no receiver after updatesLoop
+		// has exited.
+		select {
+		case d.done <- struct{}{}:
+			// Go on.
+		default:
+			d.logger.DebugContext(ctx, "filter updates are already stopping")
+		}
+	}
+
 	func() {
 		d.engineLock.Lock()
 		defer d.engineLock.Unlock()
-
-		if d.done != nil {
-			d.done <- struct{}{}
-		}
 
 		d.reset(ctx)
 	}()
@@ -1197,8 +1259,8 @@ func (d *DNSFilter) filtersUpdateIvl() (ivl time.Duration) {
 	return time.Duration(d.conf.FiltersUpdateIntervalHours) * time.Hour
 }
 
-// startStorageUpdateWorker starts a background worker that periodically updates
-// the rule-list storage from the filter lists.
+// startStorageUpdateWorker populates the rule-list storage from the filter
+// lists and starts a background worker that periodically updates the storage.
 func (d *DNSFilter) startStorageUpdateWorker(ctx context.Context) {
 	ivl := d.filtersUpdateIvl()
 
@@ -1225,6 +1287,9 @@ func (d *DNSFilter) startStorageUpdateWorker(ctx context.Context) {
 		slog.LevelError,
 		"refreshing storage",
 	)
+
+	// TODO(d.kolyshev):  Update the worker schedule when the filter-update
+	// interval changes at runtime.
 	d.storageWorker = service.NewRefreshWorker(&service.RefreshWorkerConfig{
 		Clock: timeutil.SystemClock{},
 		ErrorHandler: service.ErrorHandlerFunc(func(ctx context.Context, err error) {
@@ -1294,6 +1359,8 @@ func (d *DNSFilter) updatesLoop(ctx context.Context) {
 
 // periodicallyRefreshFilters checks for filters updates and returns time
 // interval for the next update.
+//
+// TODO(d.kolyshev):  Read FiltersUpdateIntervalHours under filtersMu.
 func (d *DNSFilter) periodicallyRefreshFilters(ivl time.Duration) (nextIvl time.Duration) {
 	const maxInterval = time.Hour
 

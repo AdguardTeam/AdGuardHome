@@ -35,11 +35,11 @@ type Storage interface {
 	IsLoadedFromCache(ctx context.Context) (ok bool)
 }
 
-// type check
-var _ Storage = EmptyStorage{}
-
 // EmptyStorage is a no-op implementation of the [Storage] interface.
 type EmptyStorage struct{}
+
+// type check
+var _ Storage = EmptyStorage{}
 
 // Refresh implements the [Storage] interface for EmptyStorage.  It always
 // returns nil.
