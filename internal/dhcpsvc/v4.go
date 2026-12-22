@@ -71,6 +71,10 @@ type IPv4Config struct {
 	// LeaseDuration is the TTL of a DHCP lease.  It should be positive.
 	LeaseDuration time.Duration
 
+	// ReadTimeout is the maximum duration to wait for incoming packets on the
+	// network device.  It should be positive.
+	ReadTimeout time.Duration
+
 	// Enabled is the state of the DHCPv4 service, whether it is enabled or not
 	// on the specific interface.
 	Enabled bool
@@ -89,8 +93,9 @@ func (c *IPv4Config) Validate() (err error) {
 	}
 
 	errs := []error{
-		validate.NotNilInterface("clock", c.Clock),
-		validate.Positive("lease duration", c.LeaseDuration),
+		validate.NotNilInterface("Clock", c.Clock),
+		validate.Positive("LeaseDuration", c.LeaseDuration),
+		validate.Positive("ReadTimeout", c.ReadTimeout),
 	}
 
 	errs = c.validateSubnet(errs)
@@ -233,6 +238,7 @@ func (srv *DHCPServer) newDHCPInterfaceV4(
 			name:           name,
 			addrSpace:      addrSpace,
 			leaseTTL:       conf.LeaseDuration,
+			readTimeout:    conf.ReadTimeout,
 			clock:          conf.Clock,
 		},
 		gateway: conf.GatewayIP,

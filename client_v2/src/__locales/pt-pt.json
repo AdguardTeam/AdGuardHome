@@ -294,7 +294,7 @@
   "dns_rate_limit_allowlist_label": "Endereço IP, um por linha",
   "dns_rate_limit_allowlist_placeholder": "Endereços de IP",
   "dns_rate_limit_allowlist_title": "Lista de permissões de limitação de taxa",
-  "dns_rate_limit_desc": "Define o número de solicitações por segundo permitidas por cliente",
+  "dns_rate_limit_desc": "Define o número de pedidos por segundo permitidos por cliente para DNS simples sobre UDP",
   "dns_rate_limit_desc_2": "Um valor de 0 significa que não há limite",
   "dns_rate_limit_no_limit": "Sem limite",
   "dns_rate_limit_placeholder": "Insira o limite de velocidade",

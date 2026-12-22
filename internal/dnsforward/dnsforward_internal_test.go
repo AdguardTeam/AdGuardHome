@@ -621,7 +621,7 @@ func TestSafeSearch(t *testing.T) {
 	safeSearch, err := safesearch.NewDefault(ctx, &safesearch.DefaultConfig{
 		Logger:         testLogger,
 		ServicesConfig: safeSearchConf,
-		CacheSize:      filterConf.SafeSearchCacheSize,
+		CacheSize:      uint(filterConf.SafeSearchCacheSize),
 		CacheTTL:       time.Minute * time.Duration(filterConf.CacheTime),
 	})
 	require.NoError(t, err)
