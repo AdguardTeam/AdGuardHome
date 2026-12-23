@@ -289,14 +289,19 @@ func (s *DefaultStorage) IsLoadedFromCache(_ context.Context) (ok bool) {
 	return s.loadedFromCache
 }
 
-// refreshFilters refreshes the given filters and returns the refresh errors.
-// Filters that fail to refresh are still added to their engines by the caller
-// so that the next refresh retries them.  s.lifecycleMu must be locked.
+// refreshFilters refreshes the enabled filters among the given ones and returns
+// the refresh errors.  Filters that fail to refresh are still added to their
+// engines by the caller so that the next refresh retries them.  s.lifecycleMu
+// must be locked.
 func (s *DefaultStorage) refreshFilters(
 	ctx context.Context,
 	filters []*Filter,
 ) (errs []error) {
 	for _, f := range filters {
+		if !f.enabled {
+			continue
+		}
+
 		_, err := f.Refresh(ctx, s.parseBuf, s.httpCli, s.cacheDir, s.maxSize)
 		if err != nil {
 			errs = append(errs, fmt.Errorf("refreshing filter %s: %w", f.uid, err))
@@ -307,8 +312,8 @@ func (s *DefaultStorage) refreshFilters(
 }
 
 // AddFilters implements the [Storage] interface for *DefaultStorage.  Only the
-// new filters are refreshed.  Filters that fail to refresh are still added to
-// the engines so that the next refresh retries them.
+// new enabled filters are refreshed.  Filters that fail to refresh are still
+// added to the engines so that the next refresh retries them.
 func (s *DefaultStorage) AddFilters(
 	ctx context.Context,
 	blockFilters []*Filter,

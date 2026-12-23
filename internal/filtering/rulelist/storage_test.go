@@ -2,6 +2,8 @@ package rulelist_test
 
 import (
 	"net/http"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/AdguardTeam/AdGuardHome/internal/filtering/rulelist"
@@ -209,4 +211,37 @@ func TestDefaultStorage_Closed(t *testing.T) {
 	require.ErrorIs(t, strg.AddFilters(ctx, nil, nil), rulelist.ErrClosed)
 	require.ErrorIs(t, strg.RemoveFilters(ctx, nil), rulelist.ErrClosed)
 	require.ErrorIs(t, strg.SetCustomRules(nil), rulelist.ErrClosed)
+}
+
+func TestDefaultStorage_AddFilters_Disabled(t *testing.T) {
+	t.Parallel()
+
+	cacheDir := t.TempDir()
+
+	fileURL, _ := newFilterLocations(t, cacheDir, testRuleTextBlocked, "")
+	uid := rulelist.NewUID()
+	flt, err := rulelist.NewFilter(&rulelist.FilterConfig{
+		URL:         fileURL,
+		Name:        "Disabled",
+		UID:         uid,
+		URLFilterID: newURLFilterID(),
+		Enabled:     false,
+	})
+	require.NoError(t, err)
+
+	strg, err := rulelist.NewDefaultStorage(&rulelist.DefaultStorageConfig{
+		Logger:              testLogger,
+		HTTPClient:          &http.Client{Timeout: testTimeout},
+		CacheDir:            cacheDir,
+		MaxRuleListTextSize: maxRuleListTextSize,
+	})
+	require.NoError(t, err)
+	testutil.CleanupAndRequireSuccess(t, strg.Close)
+
+	ctx := testutil.ContextWithTimeout(t, testTimeout)
+	require.NoError(t, strg.AddFilters(ctx, []*rulelist.Filter{flt}, nil))
+
+	// A disabled filter must not be refreshed, so no cache file is created.
+	_, err = os.Stat(filepath.Join(cacheDir, uid.String()+".txt"))
+	require.ErrorIs(t, err, os.ErrNotExist)
 }
