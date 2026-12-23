@@ -41,6 +41,10 @@ func TestJSONDatabase_Load(t *testing.T) {
 		name: "bad_format",
 		wantErrMsg: "loading db: decoding db: json: cannot unmarshal array " +
 			"into Go value of type dhcpsvc.jsonLeasesData",
+	}, {
+		name:       "partially_bad",
+		wantErrMsg: "",
+		want:       []*dhcpsvc.Lease{testLease4Static, testLease4Dynamic},
 	}}
 
 	for _, tc := range testCases {
@@ -56,6 +60,10 @@ func TestJSONDatabase_Load(t *testing.T) {
 
 			leases, err := db.Load(ctx)
 			testutil.AssertErrorMsg(t, tc.wantErrMsg, err)
+
+			if tc.wantErrMsg != "" {
+				assert.Nil(t, leases)
+			}
 
 			// Use unordered comparison since the order of leases is undefined.
 			assert.ElementsMatch(t, tc.want, leases)

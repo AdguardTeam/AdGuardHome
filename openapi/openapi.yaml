@@ -1148,7 +1148,9 @@
           'description': >
             The specified password does not meet the strength requirements.
         '500':
-          'description': 'Cannot start the DNS server'
+          'description': >
+            An internal error while starting the DNS server, writing the
+            configuration file, etc.
   '/login':
     'post':
       'tags':
