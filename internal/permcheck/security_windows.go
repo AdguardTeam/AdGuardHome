@@ -47,7 +47,21 @@ type aceFunc = func(
 
 // rangeACEs ranges over the access control entries in the discretionary access
 // control list of the specified security descriptor and calls f for each one.
+// If dacl is nil, f is called once with an entry that allows full control to
+// everyone, since that is what a null list means.
 func rangeACEs(dacl *windows.ACL, f aceFunc) (err error) {
+	if dacl == nil {
+		var everyone *windows.SID
+		everyone, err = windows.CreateWellKnownSid(windows.WinWorldSid)
+		if err != nil {
+			return fmt.Errorf("creating everyone sid: %w", err)
+		}
+
+		f(windows.ACE_HEADER{AceType: windows.ACCESS_ALLOWED_ACE_TYPE}, fullControlMask, everyone)
+
+		return nil
+	}
+
 	var errs []error
 	for i := range uint32(dacl.AceCount) {
 		var ace *windows.ACCESS_ALLOWED_ACE
