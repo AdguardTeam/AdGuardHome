@@ -43,7 +43,10 @@ func TestNew_databaseLoadError(t *testing.T) {
 func TestDHCPServer_AddLease(t *testing.T) {
 	t.Parallel()
 
-	outOfRangeAddr := testIPv4Conf.RangeEnd.Next()
+	var (
+		addrNetwork   = netip.MustParseAddr("192.0.2.0")
+		addrBroadcast = netip.MustParseAddr("192.0.2.255")
+	)
 
 	testCases := []struct {
 		name       string
@@ -53,10 +56,42 @@ func TestDHCPServer_AddLease(t *testing.T) {
 		name: "outside_range",
 		want: &dhcpsvc.Lease{
 			Hostname: testLease4HostnameUnknown,
-			IP:       outOfRangeAddr,
+			IP:       testIPv4OutOfRange,
 			HWAddr:   testHWUnknown,
+			IsStatic: false,
 		},
-		wantErrMsg: "adding lease: no interface for ip " + outOfRangeAddr.String() + ": out of range",
+		wantErrMsg: "adding lease: no interface for ip " +
+			testIPv4OutOfRange.String() + ": out of range",
+	}, {
+		name: "static_gateway",
+		want: &dhcpsvc.Lease{
+			Hostname: testLease4HostnameUnknown,
+			IP:       testIPv4Conf.GatewayIP,
+			HWAddr:   testHWUnknown,
+			IsStatic: true,
+		},
+		wantErrMsg: `adding lease: lease IP "` +
+			testIPv4Conf.GatewayIP.String() + `" can't be the interface gateway`,
+	}, {
+		name: "static_network",
+		want: &dhcpsvc.Lease{
+			Hostname: testLease4HostnameUnknown,
+			IP:       addrNetwork,
+			HWAddr:   testHWUnknown,
+			IsStatic: true,
+		},
+		wantErrMsg: `adding lease: lease IP "` +
+			addrNetwork.String() + `" can't be the network address`,
+	}, {
+		name: "static_broadcast",
+		want: &dhcpsvc.Lease{
+			Hostname: testLease4HostnameUnknown,
+			IP:       addrBroadcast,
+			HWAddr:   testHWUnknown,
+			IsStatic: true,
+		},
+		wantErrMsg: `adding lease: lease IP "` +
+			addrBroadcast.String() + `" can't be the broadcast address`,
 	}, {
 		name: "duplicate_ip",
 		want: &dhcpsvc.Lease{
@@ -99,6 +134,15 @@ func TestDHCPServer_AddLease(t *testing.T) {
 			Hostname: testLease4HostnameUnknown,
 			IP:       testIPv4Unknown,
 			HWAddr:   testHWUnknown,
+		},
+		wantErrMsg: "",
+	}, {
+		name: "valid_static_outside_range",
+		want: &dhcpsvc.Lease{
+			Hostname: testLease4HostnameUnknown,
+			IP:       testIPv4OutOfRange,
+			HWAddr:   testHWUnknown,
+			IsStatic: true,
 		},
 		wantErrMsg: "",
 	}, {
@@ -183,8 +227,41 @@ func TestDHCPServer_index(t *testing.T) {
 	})
 }
 
+func TestDHCPServer_indexBlocked(t *testing.T) {
+	t.Parallel()
+
+	blocked := &dhcpsvc.Lease{
+		IP:       testIPv4Dynamic,
+		Expiry:   testExpiryDynamicLease,
+		Hostname: "",
+		HWAddr:   dhcpsvc.BlockedHardwareAddr,
+		IsStatic: false,
+	}
+
+	db := newTestDatabase(t)
+	db.onLoad = func(_ context.Context) (leases []*dhcpsvc.Lease, err error) {
+		return []*dhcpsvc.Lease{blocked}, nil
+	}
+
+	srv := newTestDHCPServer(t, &dhcpsvc.Config{
+		Database:   db,
+		Interfaces: testIPv4InterfacesConf,
+		Enabled:    true,
+	})
+
+	ctx := testutil.ContextWithTimeout(t, testTimeout)
+
+	assert.Nil(t, srv.MACByIP(ctx, blocked.IP))
+	assert.Empty(t, srv.HostByIP(ctx, blocked.IP))
+}
+
 func TestDHCPServer_UpdateStaticLease(t *testing.T) {
 	t.Parallel()
+
+	var (
+		addrNetwork   = netip.MustParseAddr("192.0.2.0")
+		addrBroadcast = netip.MustParseAddr("192.0.2.255")
+	)
 
 	testCases := []struct {
 		name       string
@@ -193,14 +270,47 @@ func TestDHCPServer_UpdateStaticLease(t *testing.T) {
 	}{{
 		name: "outside_range",
 		lease: &dhcpsvc.Lease{
-			IP:       testIPv4Conf.RangeEnd.Next(),
+			IP:       testIPv4OutOfRange,
+			Expiry:   time.Time{},
+			Hostname: testLease4HostnameStatic,
+			HWAddr:   testHWStatic,
+			IsStatic: false,
+		},
+		wantErrMsg: "updating static lease: no interface for ip " +
+			testIPv4OutOfRange.String() + ": out of range",
+	}, {
+		name: "gateway",
+		lease: &dhcpsvc.Lease{
+			IP:       testIPv4Conf.GatewayIP,
 			Expiry:   time.Time{},
 			Hostname: testLease4HostnameStatic,
 			HWAddr:   testHWStatic,
 			IsStatic: true,
 		},
-		wantErrMsg: "updating static lease: no interface for ip " +
-			testIPv4Conf.RangeEnd.Next().String() + ": out of range",
+		wantErrMsg: "updating static lease: lease IP \"" +
+			testIPv4Conf.GatewayIP.String() + "\" can't be the interface gateway",
+	}, {
+		name: "network",
+		lease: &dhcpsvc.Lease{
+			IP:       addrNetwork,
+			Expiry:   time.Time{},
+			Hostname: testLease4HostnameStatic,
+			HWAddr:   testHWStatic,
+			IsStatic: true,
+		},
+		wantErrMsg: "updating static lease: lease IP \"" +
+			addrNetwork.String() + "\" can't be the network address",
+	}, {
+		name: "broadcast",
+		lease: &dhcpsvc.Lease{
+			IP:       addrBroadcast,
+			Expiry:   time.Time{},
+			Hostname: testLease4HostnameStatic,
+			HWAddr:   testHWStatic,
+			IsStatic: true,
+		},
+		wantErrMsg: "updating static lease: lease IP \"" +
+			addrBroadcast.String() + "\" can't be the broadcast address",
 	}, {
 		name: "not_found",
 		lease: &dhcpsvc.Lease{
@@ -255,6 +365,16 @@ func TestDHCPServer_UpdateStaticLease(t *testing.T) {
 		},
 		wantErrMsg: "",
 	}, {
+		name: "valid_outside_range",
+		lease: &dhcpsvc.Lease{
+			IP:       testIPv4OutOfRange,
+			Expiry:   time.Time{},
+			Hostname: testLease4HostnameStatic,
+			HWAddr:   testHWStatic,
+			IsStatic: true,
+		},
+		wantErrMsg: "",
+	}, {
 		name: "valid_v6",
 		lease: &dhcpsvc.Lease{
 			IP:       testIPv6Unknown,
@@ -290,6 +410,45 @@ func TestDHCPServer_UpdateStaticLease(t *testing.T) {
 			testutil.AssertErrorMsg(t, tc.wantErrMsg, srv.UpdateStaticLease(ctx, tc.lease))
 		})
 	}
+}
+
+func TestDHCPServer_UpdateStaticLease_rename(t *testing.T) {
+	t.Parallel()
+
+	db := newTestDatabase(t)
+	db.onStore = func(_ context.Context, _ []*dhcpsvc.Lease) (err error) { return nil }
+
+	srv := newTestDHCPServer(t, &dhcpsvc.Config{
+		Database: db,
+		Enabled:  true,
+	})
+
+	const (
+		nameFirst  = "rename1"
+		nameSecond = "rename2"
+	)
+
+	require.True(t, t.Run("rename_first", func(t *testing.T) {
+		ctx := testutil.ContextWithTimeout(t, testTimeout)
+
+		l := testLease4Static.Clone()
+		l.Hostname = nameFirst
+		require.NoError(t, srv.UpdateStaticLease(ctx, l))
+
+		assert.Zero(t, srv.IPByHost(ctx, testLease4HostnameStatic))
+		assert.Equal(t, l.IP, srv.IPByHost(ctx, nameFirst))
+	}))
+
+	require.True(t, t.Run("rename_second", func(t *testing.T) {
+		ctx := testutil.ContextWithTimeout(t, testTimeout)
+
+		l := testLease4Static.Clone()
+		l.Hostname = nameSecond
+		require.NoError(t, srv.UpdateStaticLease(ctx, l))
+
+		assert.Zero(t, srv.IPByHost(ctx, nameFirst))
+		assert.Equal(t, l.IP, srv.IPByHost(ctx, nameSecond))
+	}))
 }
 
 func TestDHCPServer_RemoveLease(t *testing.T) {
@@ -424,7 +583,7 @@ func TestDHCPServer_emptyHostname(t *testing.T) {
 	require.NoError(t, srv.AddLease(ctx, l1))
 	require.NoError(t, srv.AddLease(ctx, l2))
 
-	leases := srv.Leases()
+	leases := srv.Leases(ctx)
 	require.Contains(t, leases, l1)
 	require.Contains(t, leases, l2)
 
@@ -432,7 +591,7 @@ func TestDHCPServer_emptyHostname(t *testing.T) {
 
 	require.NoError(t, srv.RemoveLease(ctx, l1))
 
-	leases = srv.Leases()
+	leases = srv.Leases(ctx)
 	assert.NotContains(t, leases, l1)
 	assert.Contains(t, leases, l2)
 }
@@ -452,12 +611,12 @@ func TestDHCPServer_Reset(t *testing.T) {
 		Enabled:  true,
 	})
 
-	require.ElementsMatch(t, srv.Leases(), testLeases)
-
 	ctx := testutil.ContextWithTimeout(t, testTimeout)
+	require.ElementsMatch(t, srv.Leases(ctx), testLeasesActive)
+
 	require.NoError(t, srv.Reset(ctx))
 
-	assert.Empty(t, srv.Leases())
+	assert.Empty(t, srv.Leases(ctx))
 }
 
 func TestServer_Leases(t *testing.T) {
@@ -468,5 +627,25 @@ func TestServer_Leases(t *testing.T) {
 		Enabled:  true,
 	})
 
-	assert.ElementsMatch(t, testLeases, srv.Leases())
+	ctx := testutil.ContextWithTimeout(t, testTimeout)
+	assert.ElementsMatch(t, testLeasesActive, srv.Leases(ctx))
+}
+
+func TestServer_Leases_expired(t *testing.T) {
+	t.Parallel()
+
+	db := newTestDatabase(t)
+	db.onLoad = func(_ context.Context) (leases []*dhcpsvc.Lease, err error) {
+		return []*dhcpsvc.Lease{testLease4Expired, testLease6Expired}, nil
+	}
+
+	srv := newTestDHCPServer(t, &dhcpsvc.Config{
+		Database: db,
+		Enabled:  true,
+	})
+
+	ctx := testutil.ContextWithTimeout(t, testTimeout)
+	leases := srv.Leases(ctx)
+	assert.NotNil(t, leases)
+	assert.Empty(t, leases)
 }

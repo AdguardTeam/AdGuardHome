@@ -35,11 +35,11 @@ type DHCPServer struct {
 	// addrChecker is used to check the availability of IP addresses.
 	addrChecker AddressChecker
 
-	// devices are the network devices opened in [DHCPServer.Start], mapped to
-	// their names.  Those are closed in [DHCPServer.Shutdown].
+	// opened are context cancel functions for the network devices opened in
+	// [DHCPServer.Start].  Those are canceled in [DHCPServer.Shutdown].
 	//
 	// TODO(e.burkov):  Consider storing those within interfaces.
-	devices container.KeyValues[string, NetworkDevice]
+	opened container.KeyValues[string, context.CancelFunc]
 
 	// localTLD is the top-level domain name to use for resolving DHCP clients'
 	// hostnames.
@@ -67,13 +67,12 @@ type DHCPServer struct {
 //
 // TODO(e.burkov):  Use.
 func New(ctx context.Context, conf *Config) (srv *DHCPServer, err error) {
-	l := conf.Logger
 	// TODO(e.burkov):  Consider using [Empty] and get rid of the boolean.
 	if !conf.Enabled {
-		l.DebugContext(ctx, "disabled")
-
 		return srv, nil
 	}
+
+	l := conf.Logger
 
 	enabled := &atomic.Bool{}
 	enabled.Store(conf.Enabled)
@@ -116,15 +115,11 @@ func (srv *DHCPServer) newInterfaces(
 
 	for _, name := range slices.Sorted(maps.Keys(ifaces)) {
 		iface := ifaces[name]
-		ifaceLogger := baseLogger.With(keyInterface, name)
+		v4Logger := baseLogger.With(keyInterface, name, keyFamily, netutil.AddrFamilyIPv4)
+		v6Logger := baseLogger.With(keyInterface, name, keyFamily, netutil.AddrFamilyIPv6)
 
 		var iface4 *dhcpInterfaceV4
-		iface4, err = srv.newDHCPInterfaceV4(
-			ctx,
-			ifaceLogger.With(keyFamily, netutil.AddrFamilyIPv4),
-			name,
-			iface.IPv4,
-		)
+		iface4, err = srv.newDHCPInterfaceV4(ctx, v4Logger, name, iface.IPv4)
 		if err != nil {
 			return nil, nil, fmt.Errorf("ipv4: %w", err)
 		}
@@ -134,12 +129,7 @@ func (srv *DHCPServer) newInterfaces(
 		}
 
 		var iface6 *dhcpInterfaceV6
-		iface6, err = srv.newDHCPInterfaceV6(
-			ctx,
-			ifaceLogger.With(keyFamily, netutil.AddrFamilyIPv6),
-			name,
-			iface.IPv6,
-		)
+		iface6, err = srv.newDHCPInterfaceV6(ctx, v6Logger, name, iface.IPv6)
 		if err != nil {
 			return nil, nil, fmt.Errorf("ipv6: %w", err)
 		}
@@ -163,69 +153,101 @@ func (srv *DHCPServer) Start(ctx context.Context) (err error) {
 	// dual-stack support when possible.
 
 	var errs []error
+
 	for _, iface := range srv.interfaces4 {
-		netDevName := iface.common.name
-
-		var netDev NetworkDevice
-		netDev, err = srv.deviceManager.Open(ctx, &NetworkDeviceConfig{
-			Name: netDevName,
-		})
+		err = srv.startDevice4(ctx, iface)
 		if err != nil {
-			errs = append(errs, fmt.Errorf("opening ipv4 device %q: %w", netDevName, err))
-
-			continue
+			errs = append(errs, err)
 		}
-
-		srv.devices = append(srv.devices, container.KeyValue[string, NetworkDevice]{
-			Key:   netDevName,
-			Value: netDev,
-		})
-
-		srv.serveWG.Go(func() { srv.serveEther4(context.WithoutCancel(ctx), iface, netDev) })
 	}
 
 	for _, iface := range srv.interfaces6 {
-		netDevName := iface.common.name
-
-		var netDev NetworkDevice
-		netDev, err = srv.deviceManager.Open(ctx, &NetworkDeviceConfig{
-			Name: netDevName,
-		})
+		err = srv.startDevice6(ctx, iface)
 		if err != nil {
-			errs = append(errs, fmt.Errorf("opening ipv6 device %q: %w", netDevName, err))
-
-			continue
+			errs = append(errs, err)
 		}
-
-		srv.devices = append(srv.devices, container.KeyValue[string, NetworkDevice]{
-			Key:   netDevName,
-			Value: netDev,
-		})
-
-		srv.serveWG.Go(func() { srv.serveEther6(context.WithoutCancel(ctx), iface, netDev) })
 	}
+
+	// TODO(e.burkov):  On error, consider closing all started devices.
 
 	return errors.Join(errs...)
 }
 
-// Shutdown implements the [Interface] interface for *DHCPServer.
-func (srv *DHCPServer) Shutdown(ctx context.Context) (err error) {
-	srv.logger.DebugContext(ctx, "shutting down dhcp server")
+// startDevice4 opens the network device for the given interface and starts
+// serving it in a separate goroutine.  iface must not be nil.
+func (srv *DHCPServer) startDevice4(ctx context.Context, iface *dhcpInterfaceV4) (err error) {
+	netDevName := iface.common.name
 
-	var errs []error
-	for _, kv := range srv.devices {
-		netDevName, netDev := kv.Key, kv.Value
-
-		err = netDev.Close()
-		if err != nil {
-			errs = append(errs, fmt.Errorf("closing device %q: %w", netDevName, err))
-		}
+	var netDev NetworkDevice
+	netDev, err = srv.deviceManager.Open(ctx, &NetworkDeviceConfig{
+		Name:        netDevName,
+		ReadTimeout: iface.common.readTimeout,
+	})
+	if err != nil {
+		return fmt.Errorf("opening ipv4 device %q: %w", netDevName, err)
 	}
 
-	// TODO(e.burkov):  Respect the context cancellation.
-	srv.serveWG.Wait()
+	ctx, cancel := context.WithCancel(context.WithoutCancel(ctx))
 
-	return errors.Join(errs...)
+	srv.opened = append(srv.opened, container.KeyValue[string, context.CancelFunc]{
+		Key:   netDevName,
+		Value: cancel,
+	})
+
+	srv.serveWG.Go(func() { srv.serveEther4(ctx, iface, netDev) })
+
+	return nil
+}
+
+// startDevice6 opens the network device for the given interface and starts
+// serving it in a separate goroutine.  iface must not be nil.
+func (srv *DHCPServer) startDevice6(ctx context.Context, iface *dhcpInterfaceV6) (err error) {
+	netDevName := iface.common.name
+
+	var netDev NetworkDevice
+	netDev, err = srv.deviceManager.Open(ctx, &NetworkDeviceConfig{
+		Name:        netDevName,
+		ReadTimeout: iface.common.readTimeout,
+	})
+	if err != nil {
+		return fmt.Errorf("opening ipv6 device %q: %w", netDevName, err)
+	}
+
+	ctx, cancel := context.WithCancel(context.WithoutCancel(ctx))
+
+	srv.opened = append(srv.opened, container.KeyValue[string, context.CancelFunc]{
+		Key:   netDevName,
+		Value: cancel,
+	})
+
+	srv.serveWG.Go(func() { srv.serveEther6(ctx, iface, netDev) })
+
+	return nil
+}
+
+// Shutdown implements the [Interface] interface for *DHCPServer.
+func (srv *DHCPServer) Shutdown(ctx context.Context) (err error) {
+	l := srv.logger
+	l.DebugContext(ctx, "shutting down dhcp server")
+
+	closeCh := make(chan struct{})
+	go func() {
+		srv.serveWG.Wait()
+		close(closeCh)
+	}()
+
+	for _, dev := range srv.opened {
+		dev.Value()
+	}
+
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-closeCh:
+		l.DebugContext(ctx, "dhcp server shut down")
+
+		return nil
+	}
 }
 
 // Enabled implements the [Interface] interface for *DHCPServer.
@@ -234,20 +256,24 @@ func (srv *DHCPServer) Enabled() (ok bool) {
 }
 
 // Leases implements the [Interface] interface for *DHCPServer.
-func (srv *DHCPServer) Leases() (leases []*Lease) {
-	leases = srv.cloneLeases()
+func (srv *DHCPServer) Leases(ctx context.Context) (leases []*Lease) {
+	leases = srv.cloneLeases(ctx)
 
 	slices.SortStableFunc(leases, compareLeases)
 
 	return leases
 }
 
-func (srv *DHCPServer) cloneLeases() (leases []*Lease) {
+// cloneLeases returns a copy of all valid, non-blocked leases.  It's safe for
+// concurrent use.
+func (srv *DHCPServer) cloneLeases(ctx context.Context) (leases []*Lease) {
 	srv.leasesMu.RLock()
 	defer srv.leasesMu.RUnlock()
 
+	leases = make([]*Lease, 0, len(srv.leases.byAddr))
+
 	for l := range srv.leases.rangeLeases {
-		if l.IsBlocked() {
+		if l.IsBlocked() || !srv.isValidLease(ctx, l) {
 			continue
 		}
 
@@ -262,10 +288,13 @@ func (srv *DHCPServer) HostByIP(ctx context.Context, ip netip.Addr) (host string
 	srv.leasesMu.RLock()
 	defer srv.leasesMu.RUnlock()
 
-	if l, ok := srv.leases.leaseByAddr(ip); ok {
-		if srv.isValidLease(ctx, l) {
-			return l.Hostname
-		}
+	l, ok := srv.leases.leaseByAddr(ip)
+	if !ok || l.IsBlocked() {
+		return ""
+	}
+
+	if srv.isValidLease(ctx, l) {
+		return l.Hostname
 	}
 
 	return ""
@@ -276,10 +305,13 @@ func (srv *DHCPServer) MACByIP(ctx context.Context, ip netip.Addr) (mac net.Hard
 	srv.leasesMu.RLock()
 	defer srv.leasesMu.RUnlock()
 
-	if l, ok := srv.leases.leaseByAddr(ip); ok {
-		if srv.isValidLease(ctx, l) {
-			return l.HWAddr
-		}
+	l, ok := srv.leases.leaseByAddr(ip)
+	if !ok || l.IsBlocked() {
+		return nil
+	}
+
+	if srv.isValidLease(ctx, l) {
+		return l.HWAddr
 	}
 
 	return nil
@@ -290,16 +322,20 @@ func (srv *DHCPServer) IPByHost(ctx context.Context, host string) (ip netip.Addr
 	srv.leasesMu.RLock()
 	defer srv.leasesMu.RUnlock()
 
-	if l, ok := srv.leases.leaseByName(host); ok {
-		if srv.isValidLease(ctx, l) {
-			return l.IP
-		}
+	l, ok := srv.leases.leaseByName(host)
+	if !ok || l.IsBlocked() {
+		return netip.Addr{}
+	}
+
+	if srv.isValidLease(ctx, l) {
+		return l.IP
 	}
 
 	return netip.Addr{}
 }
 
-// Reset implements the [Interface] interface for *DHCPServer.
+// Reset implements the [Interface] interface for *DHCPServer.  It frees every
+// address in every range.
 func (srv *DHCPServer) Reset(ctx context.Context) (err error) {
 	defer func() { err = errors.Annotate(err, "resetting leases: %w") }()
 
@@ -327,8 +363,7 @@ func (srv *DHCPServer) Reset(ctx context.Context) (err error) {
 func (srv *DHCPServer) AddLease(ctx context.Context, l *Lease) (err error) {
 	defer func() { err = errors.Annotate(err, "adding lease: %w") }()
 
-	addr := l.IP
-	iface, err := ifaceForAddr(addr, srv.interfaces4, srv.interfaces6)
+	iface, err := ifaceForLease(l, srv.interfaces4, srv.interfaces6)
 	if err != nil {
 		// Don't wrap the error since it's already informative enough as is.
 		return err
@@ -365,8 +400,7 @@ func (srv *DHCPServer) AddLease(ctx context.Context, l *Lease) (err error) {
 func (srv *DHCPServer) UpdateStaticLease(ctx context.Context, l *Lease) (err error) {
 	defer func() { err = errors.Annotate(err, "updating static lease: %w") }()
 
-	addr := l.IP
-	iface, err := ifaceForAddr(addr, srv.interfaces4, srv.interfaces6)
+	iface, err := ifaceForLease(l, srv.interfaces4, srv.interfaces6)
 	if err != nil {
 		// Don't wrap the error since it's already informative enough as is.
 		return err
@@ -396,8 +430,7 @@ func (srv *DHCPServer) UpdateStaticLease(ctx context.Context, l *Lease) (err err
 func (srv *DHCPServer) RemoveLease(ctx context.Context, l *Lease) (err error) {
 	defer func() { err = errors.Annotate(err, "removing lease: %w") }()
 
-	addr := l.IP
-	iface, err := ifaceForAddr(addr, srv.interfaces4, srv.interfaces6)
+	iface, err := ifaceForAddr(l.IP, srv.interfaces4, srv.interfaces6)
 	if err != nil {
 		// Don't wrap the error since it's already informative enough as is.
 		return err
@@ -489,17 +522,47 @@ func ifaceForAddr(
 	ifaces4 dhcpInterfacesV4,
 	ifaces6 dhcpInterfacesV6,
 ) (iface *netInterface, err error) {
-	var ok bool
 	if addr.Is4() {
-		iface, ok = ifaces4.find(addr)
+		dhcpIface, ok := ifaces4.findByAddr(addr)
+		if ok {
+			return dhcpIface.common, nil
+		}
 	} else {
-		iface, ok = ifaces6.find(addr)
-	}
-	if !ok {
-		return nil, fmt.Errorf("no interface for ip %s: %w", addr, errors.ErrOutOfRange)
+		dhcpIface, ok := ifaces6.findByAddr(addr)
+		if ok {
+			return dhcpIface.common, nil
+		}
 	}
 
-	return iface, nil
+	return nil, fmt.Errorf("no interface for ip %s: %w", addr, errors.ErrOutOfRange)
+}
+
+// ifaceForLease returns the handled network interface for the given lease, or
+// an error if no such interface exists.  Static leases are looked up by subnet,
+// since they may lie outside the dynamic range.  l must not be nil.
+func ifaceForLease(
+	l *Lease,
+	ifaces4 dhcpInterfacesV4,
+	ifaces6 dhcpInterfacesV6,
+) (iface *netInterface, err error) {
+	if !l.IsStatic {
+		return ifaceForAddr(l.IP, ifaces4, ifaces6)
+	}
+
+	if l.IP.Is4() {
+		dhcpIface, ok := ifaces4.findBySubnet(l.IP)
+		if ok {
+			return dhcpIface.common, dhcpIface.validateStaticAddr(l.IP)
+		}
+	} else {
+		dhcpIface, ok := ifaces6.findBySubnet(l.IP)
+		if ok {
+			// TODO(e.burkov):  Implement validation for IPv6 static addresses.
+			return dhcpIface.common, nil
+		}
+	}
+
+	return nil, fmt.Errorf("no interface for ip %s: %w", l.IP, errors.ErrOutOfRange)
 }
 
 // respond constructs a response packet with eth, udp, ip and resp layers, and

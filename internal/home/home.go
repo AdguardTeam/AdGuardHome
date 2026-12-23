@@ -43,6 +43,7 @@ import (
 	"github.com/AdguardTeam/golibs/hostsfile"
 	"github.com/AdguardTeam/golibs/logutil/slogutil"
 	"github.com/AdguardTeam/golibs/netutil"
+	"github.com/AdguardTeam/golibs/netutil/arp"
 	"github.com/AdguardTeam/golibs/netutil/urlutil"
 	"github.com/AdguardTeam/golibs/osutil"
 	"github.com/AdguardTeam/golibs/osutil/executil"
@@ -418,7 +419,15 @@ func initContextClients(
 
 	var arpDB arpdb.Interface
 	if config.Clients.Sources.ARP {
-		arpDB = arpdb.New(logger.With(slogutil.KeyPrefix, "arpdb"))
+		l := logger.With(slogutil.KeyPrefix, "arpdb")
+		s := arp.NewSystem(ctx, &arp.SystemConfig{
+			Logger: l,
+		})
+
+		arpDB = arpdb.NewDefault(&arpdb.DefaultConfig{
+			Logger: l,
+			ARP:    s,
+		})
 	}
 
 	return globalContext.clients.Init(
@@ -482,18 +491,50 @@ var safeBrowsingResolvers = upstream.StaticResolver{
 	netip.MustParseAddr("2a10:50c0::bad2:ff"),
 }
 
+// setDefaultBlockHosts replaces empty safe browsing and parental control block
+// hosts with their defaults.  It protects against invalid configuration,
+// see #6181.  l and conf must not be nil.
+//
+// TODO(a.garipov): Validate against an empty host instead of setting it to
+// default.
+func setDefaultBlockHosts(ctx context.Context, l *slog.Logger, conf *configmgr.FilteringConfig) {
+	if conf.SafeBrowsingBlockHost == "" {
+		host := defaultSafeBrowsingBlockHost
+		l.WarnContext(
+			ctx,
+			"empty blocking host; set default",
+			"service", "safe_browsing",
+			"host", host,
+		)
+
+		conf.SafeBrowsingBlockHost = host
+	}
+
+	if conf.ParentalBlockHost == "" {
+		host := defaultParentalBlockHost
+		l.WarnContext(
+			ctx,
+			"empty blocking host; set default",
+			"service", "parental_control",
+			"host", host,
+		)
+
+		conf.ParentalBlockHost = host
+	}
+}
+
 // setupDNSFilteringConf sets up DNS filtering configuration settings.  All
 // arguments except hc must not be nil.
 func setupDNSFilteringConf(
 	ctx context.Context,
 	baseLogger *slog.Logger,
-	conf *filtering.Config,
-	tlsMgr aghtls.Manager,
+	conf *configmgr.FilteringConfig,
+	httpCli *http.Client,
 	confModifier agh.ConfigModifier,
 	httpReg aghhttp.Registrar,
 	workDir string,
 	hc *aghnet.HostsContainer,
-) (err error) {
+) (fltConf *filtering.Config, err error) {
 	const (
 		dnsTimeout = 3 * time.Second
 
@@ -506,20 +547,28 @@ func setupDNSFilteringConf(
 		pcTXTSuffix           = `pc.dns.adguard.com.`
 	)
 
-	conf.Logger = baseLogger.With(slogutil.KeyPrefix, "filtering")
+	setDefaultBlockHosts(ctx, baseLogger, conf)
+
+	fltConf, err = newFilteringConf(baseLogger, conf)
+	if err != nil {
+		// Don't wrap the error, because it's informative enough as is.
+		return nil, err
+	}
+
+	fltConf.ApplyClientFiltering = globalContext.clients.storage.ApplyClientFiltering
 
 	// TODO(s.chzhen):  Use empty interface.
 	if hc != nil && config.DNS.HostsFileEnabled {
-		conf.EtcHosts = hc
+		fltConf.EtcHosts = hc
 	}
 
-	conf.ConfModifier = confModifier
-	conf.HTTPReg = httpReg
-	conf.DataDir = filepath.Join(workDir, dataDir)
-	conf.Filters = slices.Clone(config.Filters)
-	conf.WhitelistFilters = slices.Clone(config.WhitelistFilters)
-	conf.UserRules = slices.Clone(config.UserRules)
-	conf.HTTPClient = httpClient(tlsMgr)
+	fltConf.ConfModifier = confModifier
+	fltConf.HTTPReg = httpReg
+	fltConf.DataDir = filepath.Join(workDir, dataDir)
+	fltConf.Filters = slices.Clone(config.Filters)
+	fltConf.WhitelistFilters = slices.Clone(config.WhitelistFilters)
+	fltConf.UserRules = slices.Clone(config.UserRules)
+	fltConf.HTTPClient = httpCli
 
 	cacheTime := time.Duration(conf.CacheTime) * time.Minute
 
@@ -531,10 +580,10 @@ func setupDNSFilteringConf(
 
 	sbUps, err := upstream.AddressToUpstream(defaultSafeBrowsingServer, upsOpts)
 	if err != nil {
-		return fmt.Errorf("converting safe browsing server: %w", err)
+		return nil, fmt.Errorf("converting safe browsing server: %w", err)
 	}
 
-	conf.SafeBrowsingChecker = hashprefix.New(&hashprefix.Config{
+	fltConf.SafeBrowsingChecker = hashprefix.New(&hashprefix.Config{
 		Logger:    baseLogger.With(slogutil.KeyPrefix, sbService),
 		Upstream:  sbUps,
 		TXTSuffix: sbTXTSuffix,
@@ -542,28 +591,12 @@ func setupDNSFilteringConf(
 		CacheSize: datasize.ByteSize(conf.SafeBrowsingCacheSize),
 	})
 
-	// Protect against invalid configuration, see #6181.
-	//
-	// TODO(a.garipov): Validate against an empty host instead of setting it to
-	// default.
-	if conf.SafeBrowsingBlockHost == "" {
-		host := defaultSafeBrowsingBlockHost
-		baseLogger.WarnContext(
-			ctx,
-			"empty blocking host; set default",
-			"service", sbService,
-			"host", host,
-		)
-
-		conf.SafeBrowsingBlockHost = host
-	}
-
 	parUps, err := upstream.AddressToUpstream(defaultParentalServer, upsOpts)
 	if err != nil {
-		return fmt.Errorf("converting parental server: %w", err)
+		return nil, fmt.Errorf("converting parental server: %w", err)
 	}
 
-	conf.ParentalControlChecker = hashprefix.New(&hashprefix.Config{
+	fltConf.ParentalControlChecker = hashprefix.New(&hashprefix.Config{
 		Logger:    baseLogger.With(slogutil.KeyPrefix, pcService),
 		Upstream:  parUps,
 		TXTSuffix: pcTXTSuffix,
@@ -571,34 +604,18 @@ func setupDNSFilteringConf(
 		CacheSize: datasize.ByteSize(conf.ParentalCacheSize),
 	})
 
-	// Protect against invalid configuration, see #6181.
-	//
-	// TODO(a.garipov): Validate against an empty host instead of setting it to
-	// default.
-	if conf.ParentalBlockHost == "" {
-		host := defaultParentalBlockHost
-		baseLogger.WarnContext(
-			ctx,
-			"empty blocking host; set default",
-			"service", pcService,
-			"host", host,
-		)
-
-		conf.ParentalBlockHost = host
-	}
-
 	logger := baseLogger.With(slogutil.KeyPrefix, safesearch.LogPrefix)
-	conf.SafeSearch, err = safesearch.NewDefault(ctx, &safesearch.DefaultConfig{
+	fltConf.SafeSearch, err = safesearch.NewDefault(ctx, &safesearch.DefaultConfig{
 		Logger:         logger,
-		ServicesConfig: &conf.SafeSearchConf,
+		ServicesConfig: &fltConf.SafeSearchConf,
 		CacheSize:      datasize.ByteSize(conf.SafeSearchCacheSize),
 		CacheTTL:       cacheTime,
 	})
 	if err != nil {
-		return fmt.Errorf("initializing safesearch: %w", err)
+		return nil, fmt.Errorf("initializing safesearch: %w", err)
 	}
 
-	return nil
+	return fltConf, nil
 }
 
 // isUpdateEnabled returns true if the update is enabled for current
@@ -691,8 +708,6 @@ type webConfig struct {
 func newWeb(ctx context.Context, conf *webConfig) (web *webAPI, err error) {
 	logger := conf.baseLogger.With(slogutil.KeyPrefix, "webapi")
 
-	webPort := suggestedWebPort(ctx, logger)
-
 	var clientFS fs.FS
 	if conf.opts.localFrontend {
 		logger.WarnContext(ctx, "using local frontend files")
@@ -708,33 +723,32 @@ func newWeb(ctx context.Context, conf *webConfig) (web *webAPI, err error) {
 	disableUpdate := !isUpdateEnabled(ctx, conf.baseLogger, &conf.opts, conf.isCustomUpdURL)
 
 	webConf := &webAPIConfig{
-		CommandConstructor: executil.SystemCommandConstructor{},
-		updater:            conf.updater,
-		logger:             logger,
-		baseLogger:         conf.baseLogger,
-		confModifier:       conf.configModifier,
-		httpReg:            conf.httpReg,
-		tlsManager:         conf.tlsManager,
-		auth:               conf.auth,
-		mux:                conf.mux,
-		hostsContainer:     conf.hostsContainer,
+		auth:           conf.auth,
+		baseLogger:     conf.baseLogger,
+		hostsContainer: conf.hostsContainer,
+		logger:         logger,
+		mux:            conf.mux,
+		updater:        conf.updater,
 
-		clientFS: clientFS,
+		clientFS:     clientFS,
+		cmdCons:      executil.SystemCommandConstructor{},
+		confModifier: conf.configModifier,
+		httpReg:      conf.httpReg,
+		tlsManager:   conf.tlsManager,
 
-		BindAddr: config.HTTPConfig.Address,
+		bindAddr: config.HTTPConfig.Address,
 
 		workDir:  conf.workDir,
 		confPath: conf.confPath,
 
-		ReadTimeout:       readTimeout,
-		ReadHeaderTimeout: readHdrTimeout,
-		WriteTimeout:      writeTimeout,
+		httpReadTimeout:       readTimeout,
+		httpReadHeaderTimeout: readHdrTimeout,
+		httpWriteTimeout:      writeTimeout,
 
-		defaultWebPort: webPort,
-		pidFilePath:    conf.pidFilePath,
+		pidFilePath: conf.pidFilePath,
 
-		firstRun:         conf.isFirstRun,
 		disableUpdate:    disableUpdate,
+		isFirstRun:       conf.isFirstRun,
 		runningAsService: conf.opts.runningAsService,
 		serveHTTP3:       config.DNS.ServeHTTP3,
 	}
@@ -843,22 +857,24 @@ func run(
 	tlsMgr, err := newTLSManager(ctx, baseLogger, sigHdlr, confModifier)
 	fatalOnError(ctx, baseLogger, err)
 
-	err = setupDNSFilteringConf(
-		ctx,
-		baseLogger,
-		config.Filtering,
-		tlsMgr,
-		confModifier,
-		httpReg,
-		workDir,
-		hc,
-	)
-	fatalOnError(ctx, baseLogger, err)
-
 	err = setupBindOpts(opts)
 	fatalOnError(ctx, baseLogger, err)
 
-	upd, isCustomURL := initUpdate(ctx, baseLogger, opts, hc, tlsMgr, isFirstRun, workDir, confPath)
+	httpCli := httpClient(tlsMgr)
+
+	setDefaultBlockHosts(ctx, baseLogger, config.Filtering)
+
+	upd, isCustomURL := initUpdate(
+		ctx,
+		baseLogger,
+		opts,
+		hc,
+		tlsMgr,
+		httpCli,
+		isFirstRun,
+		workDir,
+		confPath,
+	)
 
 	dataDirPath := filepath.Join(workDir, dataDir)
 	err = os.MkdirAll(dataDirPath, aghos.DefaultPermDir)
@@ -902,7 +918,18 @@ func run(
 	fatalOnError(ctx, baseLogger, err)
 
 	if !isFirstRun {
-		runDNSServer(ctx, baseLogger, tlsMgr, confModifier, statsDir, querylogDir, httpReg, hc)
+		runDNSServer(
+			ctx,
+			baseLogger,
+			httpCli,
+			tlsMgr,
+			confModifier,
+			workDir,
+			statsDir,
+			querylogDir,
+			httpReg,
+			hc,
+		)
 
 		doHSrv := newDoHServer(&doHServerConfig{
 			handler: globalContext.dnsServer,
@@ -923,32 +950,34 @@ func run(
 }
 
 // runDNSServer initializes and starts DNS and DHCP servers if this is not the
-// first run.  httpReg, slogLogger, tlsMgr, and confModifier must not be nil.
+// first run.  l, httpCli, tlsMgr, confModifier, and httpReg must not be nil.
 func runDNSServer(
 	ctx context.Context,
-	slogLogger *slog.Logger,
+	l *slog.Logger,
+	httpCli *http.Client,
 	tlsMgr aghtls.Manager,
 	confModifier *defaultConfigModifier,
+	workDir string,
 	statsDir string,
 	querylogDir string,
 	httpReg *aghhttp.DefaultRegistrar,
 	hc *aghnet.HostsContainer,
 ) {
-	err := initDNS(ctx, slogLogger, tlsMgr, confModifier, httpReg, statsDir, querylogDir, hc)
-	fatalOnError(ctx, slogLogger, err)
+	err := initDNS(ctx, l, httpCli, tlsMgr, confModifier, httpReg, workDir, statsDir, querylogDir, hc)
+	fatalOnError(ctx, l, err)
 
 	go func() {
 		startErr := startDNSServer(ctx)
 		if startErr != nil {
-			closeDNSServer(ctx, slogLogger)
-			fatalOnError(ctx, slogLogger, startErr)
+			closeDNSServer(ctx, l)
+			fatalOnError(ctx, l, startErr)
 		}
 	}()
 
 	if globalContext.dhcpServer != nil {
 		err = globalContext.dhcpServer.Start(ctx)
 		if err != nil {
-			slogLogger.ErrorContext(ctx, "starting dhcp server", slogutil.KeyError, err)
+			l.ErrorContext(ctx, "starting dhcp server", slogutil.KeyError, err)
 		}
 	}
 }
@@ -973,7 +1002,7 @@ func newTLSManager(
 	}
 
 	tlsMgr, err = aghtls.NewDefaultManager(ctx, &aghtls.DefaultManagerConfig{
-		ExtendedTLSConfig: confFromTLSSettings(&config.TLS),
+		ExtendedTLSConfig: config.TLS.ToInternal(),
 		ServePlainDNS:     config.DNS.ServePlainDNS,
 		Logger:            baseLogger.With(slogutil.KeyPrefix, "aghtls_manager"),
 		Watcher:           watcher,
@@ -996,14 +1025,15 @@ func newTLSManager(
 	return tlsMgr, nil
 }
 
-// initUpdate configures and runs update of this application.  logger and tlsMgr
-// must not be nil.
+// initUpdate configures and runs update of this application.  logger, tlsMgr,
+// and httpCli must not be nil.
 func initUpdate(
 	ctx context.Context,
 	baseLogger *slog.Logger,
 	opts options,
 	hc *aghnet.HostsContainer,
 	tlsMgr aghtls.Manager,
+	httpCli *http.Client,
 	isFirstRun bool,
 	workDir string,
 	confPath string,
@@ -1015,10 +1045,11 @@ func initUpdate(
 	upd, isCustomURL = newUpdater(
 		ctx,
 		updLogger,
-		config,
+		httpCli,
 		workDir,
 		confPath,
 		execPath,
+		config.UnsafeUseCustomUpdateIndexURL,
 	)
 
 	// TODO(e.burkov): This could be made earlier, probably as the option's
@@ -1038,16 +1069,17 @@ func initUpdate(
 	return upd, isCustomURL
 }
 
-// newUpdater creates a new AdGuard Home updater.  l and conf must not be nil.
-// workDir, confPath, and execPath must not be empty.  isCustomURL is true if
-// the user has specified a custom version announcement URL.
+// newUpdater creates a new AdGuard Home updater.  l and httpCli must not be
+// nil.  workDir, confPath, and execPath must not be empty.  isCustomURL is
+// true if the user has specified a custom version announcement URL.
 func newUpdater(
 	ctx context.Context,
 	l *slog.Logger,
-	conf *configuration,
+	httpCli *http.Client,
 	workDir string,
 	confPath string,
 	execPath string,
+	unsafeUseCustomUpdateIndexURL bool,
 ) (upd *updater.Updater, isCustomURL bool) {
 	// envName is the name of the environment variable that can be used to
 	// override the default version check URL.
@@ -1060,7 +1092,7 @@ func newUpdater(
 	case version.Channel() == version.ChannelRelease:
 		// Only enable custom version URL for development builds.
 		l.DebugContext(ctx, "custom version url is disabled for release builds")
-	case !conf.UnsafeUseCustomUpdateIndexURL:
+	case !unsafeUseCustomUpdateIndexURL:
 		l.DebugContext(ctx, "custom version url is disabled in config")
 	default:
 		versionURL, _ = url.Parse(customURLStr)
@@ -1076,7 +1108,7 @@ func newUpdater(
 	l.DebugContext(ctx, "creating updater", "config_path", confPath)
 
 	return updater.NewUpdater(&updater.Config{
-		Client:             conf.Filtering.HTTPClient,
+		Client:             httpCli,
 		Logger:             l,
 		CommandConstructor: executil.SystemCommandConstructor{},
 		Version:            version.Version(),
@@ -1137,7 +1169,7 @@ func initUsers(
 		rateLimiter:     rateLimiter,
 		trustedProxies:  netutil.SliceSubnetSet(netutil.UnembedPrefixes(config.DNS.TrustedProxies)),
 		dbFilename:      filepath.Join(dataDirPath, sessionsDBName),
-		users:           config.Users,
+		users:           config.Users.ToInternal(),
 		sessionTTL:      time.Duration(config.HTTPConfig.SessionTTL),
 		isGLiNet:        isGLiNet,
 		gliNetTokenRoot: glTokenRoot,

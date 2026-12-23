@@ -96,6 +96,13 @@
       'responses':
         '200':
           'description': 'OK'
+        '400':
+          'description': >
+            Failed to parse the request body or the DNS configuration is
+            invalid, including an invalid `upstream_dns_file`.
+        '500':
+          'description': >
+            Failed to apply the configuration or to reconfigure the DNS server.
   '/protection':
     'post':
       'tags':
@@ -1141,7 +1148,9 @@
           'description': >
             The specified password does not meet the strength requirements.
         '500':
-          'description': 'Cannot start the DNS server'
+          'description': >
+            An internal error while starting the DNS server, writing the
+            configuration file, etc.
   '/login':
     'post':
       'tags':
@@ -1425,6 +1434,12 @@
           - '1.1.1.1:53'
         'upstream_dns_file':
           'type': 'string'
+          'description': >
+            Path to a file containing upstream DNS servers.  The file is read
+            only when the DNS server is (re)configured and is not watched for
+            changes.  Its contents take precedence over `upstream_dns`.  Empty
+            lines and lines starting with `#` are ignored.  The file contents
+            are validated on `POST /control/dns_config`.
         'protection_enabled':
           'type': 'boolean'
         'ratelimit':
@@ -2358,8 +2373,9 @@
           'type': 'string'
           'example': 'RSA'
           'enum':
-          - 'RSA'
           - 'ECDSA'
+          - 'MLDSA'
+          - 'RSA'
           'description': 'Key type.'
         'warning_validation':
           'type': 'string'
@@ -2380,10 +2396,16 @@
           'type': 'integer'
           'format': 'uint16'
           'example': 5443
-          'description': 'DNS-over-HTTPS port. If 0, DNSCrypt will be disabled.'
+          'readOnly': true
+          'description': >
+            The DNSCrypt port.  If 0, DNSCrypt is disabled.  This property is
+            only used in responses and is ignored in requests.
         'dnscrypt_config_file':
           'type': 'string'
-          'description': 'Path to the DNSCrypt configuration file.'
+          'readOnly': true
+          'description': >
+            Path to the DNSCrypt configuration file.  This property is only
+            used in responses and is ignored in requests.
     'NetInterface':
       'type': 'object'
       'description': 'Network interface info'
