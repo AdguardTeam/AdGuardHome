@@ -568,6 +568,7 @@ func TestDoQServer(t *testing.T) {
 }
 
 func TestServerRace(t *testing.T) {
+	// TODO(f.setrakov): Remove.
 	t.Skip("TODO(e.burkov): inspect the golibs/cache package for locks")
 
 	filterConf := &filtering.Config{
