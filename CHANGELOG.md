@@ -31,9 +31,11 @@ NOTE: Add new changes BELOW THIS COMMENT.
 
 ### Fixed
 
-- Leading and trailing whitespace and empty lines in the *Allowed clients*, *Disallowed clients*, and *Disallowed domains* dialogs of the new web interface being trimmed or removed when saving the lists.
+- Leading and trailing whitespace and empty lines in the *Allowed clients*, *Disallowed clients*, and *Disallowed domains* dialogs of the new web interface being trimmed or removed when saving the lists ([#186]).
 
-- Uppercase ClientIDs being rejected in the *Allowed clients* and *Disallowed clients* dialogs of the new web interface.
+- Uppercase ClientIDs being rejected in the *Allowed clients* and *Disallowed clients* dialogs of the new web interface ([#186]).
+
+[#186]: https://github.com/AdGuardSoftwareLimited/adguardhome/pull/186
 
 <!--
 NOTE: Add new changes ABOVE THIS COMMENT.
