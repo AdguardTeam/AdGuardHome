@@ -648,6 +648,10 @@ friendly:
 - Use semantic HTML controls for every interaction (`button`, `a`, `input`,
   `select`). Do **not** attach `onClick` to `div`, `span`, or icon elements —
   wrap them in a `<button>`.
+- Exception: click-to-focus delegation on a non-interactive wrapper is
+  allowed only when it focuses a form control inside that wrapper and
+  ignores clicks on interactive descendants. Share one helper between
+  the controls that use it.
 - Every interactive element must have an accessible name. Icon-only buttons
   must carry `aria-label={intl.getMessage('key')}` — the label string must be
   a dedicated translation key (see existing usage in `Pagination.tsx`,

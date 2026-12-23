@@ -2,6 +2,7 @@ import { type JSX, Show, createSignal, createEffect } from 'solid-js';
 import cn from 'clsx';
 
 import { Icon } from 'panel/common/ui/Icon';
+import { focusOnWrapperClick } from 'panel/common/controls/focusOnWrapperClick';
 import intl from 'panel/common/intl';
 import theme from 'panel/lib/theme';
 
@@ -112,14 +113,6 @@ export const Textarea = (props: Props) => {
         props.onScroll?.(e);
     };
 
-    const handleScrollAreaClick = (event: MouseEvent) => {
-        const target = event.target as HTMLElement;
-        if (target.closest('button, a, input, textarea, select, label, [tabindex]')) {
-            return;
-        }
-        textareaRef?.focus();
-    };
-
     return (
         <div class={s.textareaWrapper}>
             <Show when={props.label}>
@@ -177,7 +170,7 @@ export const Textarea = (props: Props) => {
                             },
                         )}
                         style={scrollAreaStyle()}
-                        onClick={handleScrollAreaClick}
+                        onClick={(event) => focusOnWrapperClick(event, textareaRef)}
                     >
                         <div class={s.contentWrapper}>
                             <TextareaHighlight

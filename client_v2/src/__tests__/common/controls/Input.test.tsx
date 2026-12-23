@@ -41,6 +41,20 @@ describe('Input — spellcheck', () => {
         expect(input).toHaveFocus();
     });
 
+    it('focuses the input when a focusable ancestor wraps the field', () => {
+        const { container } = render(() => (
+            <div tabIndex={-1}>
+                <Input prefixIcon={<span data-testid="prefix-icon" />} />
+            </div>
+        ));
+        const wrapper = container.querySelector('[class*="inputWrapper"]') as HTMLElement;
+        const input = container.querySelector('input') as HTMLInputElement;
+
+        fireEvent.click(wrapper);
+
+        expect(input).toHaveFocus();
+    });
+
     it('focuses the input when the prefix icon is clicked', () => {
         const { container } = render(() => (
             <Input prefixIcon={<span data-testid="prefix-icon" />} />

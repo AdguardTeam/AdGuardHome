@@ -2,6 +2,7 @@ import { type JSX, createSignal, createEffect, Show, untrack } from 'solid-js';
 import cn from 'clsx';
 import { Icon } from 'panel/common/ui/Icon';
 
+import { focusOnWrapperClick } from 'panel/common/controls/focusOnWrapperClick';
 import intl from 'panel/common/intl';
 import s from './Input.module.pcss';
 
@@ -99,14 +100,6 @@ export const Input = (props: Props) => {
         props.onKeyDown?.(e);
     };
 
-    const handleWrapperClick = (event: MouseEvent) => {
-        const target = event.target as HTMLElement;
-        if (target.closest('button, a, input, textarea, select, label, [tabindex]')) {
-            return;
-        }
-        inputRef?.focus();
-    };
-
     const computedErrorMessage = () => props.inputError ?? props.errorMessage;
 
     return (
@@ -136,7 +129,7 @@ export const Input = (props: Props) => {
                         [s.error]: props.error || !!computedErrorMessage(),
                     },
                 )}
-                onClick={handleWrapperClick}
+                onClick={(event) => focusOnWrapperClick(event, inputRef)}
             >
                 <Show when={props.prefixIcon}>{props.prefixIcon}</Show>
                 <input

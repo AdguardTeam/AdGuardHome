@@ -45,6 +45,24 @@ describe('Textarea — comment highlight', () => {
         expect(textarea).toHaveFocus();
     });
 
+    it('focuses the textarea when a focusable ancestor wraps the field', () => {
+        const { container } = render(() => (
+            <div tabIndex={-1}>
+                <Textarea
+                    value={multilineValue}
+                    highlightComments
+                    commentPrefixes={COMMENT_LINE_TOKENS}
+                />
+            </div>
+        ));
+        const scrollArea = container.querySelector('[class*="scrollArea"]') as HTMLElement;
+        const textarea = container.querySelector('textarea') as HTMLTextAreaElement;
+
+        fireEvent.click(scrollArea);
+
+        expect(textarea).toHaveFocus();
+    });
+
     it('does not render overlay when highlightComments is disabled', () => {
         const { container } = render(() => <Textarea value={multilineValue} />);
 
