@@ -79,6 +79,7 @@ describe('AddClient — global settings independence (AGH-234)', () => {
 
     it('disables the Protection link only while use_global_settings is on', () => {
         initClientForm(null);
+        updateClientFormField('use_global_settings', false);
         renderAddClient();
 
         expect(screen.getByRole('link', { name: protectionLinkName() })).toBeInTheDocument();

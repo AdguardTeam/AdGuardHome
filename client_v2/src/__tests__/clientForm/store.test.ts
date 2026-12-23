@@ -24,6 +24,7 @@ import {
     clearClientForm,
     clientFormState,
     saveClient,
+    buildFormPayload,
 } from 'panel/stores/clientForm';
 import intl from 'panel/common/intl';
 
@@ -39,6 +40,25 @@ describe('clientForm store', () => {
         initClientForm(null);
         expect(clientFormState.mode).toBe('add');
         expect(clientFormState.name).toBe('');
+    });
+
+    it('starts a new client with the global settings on', () => {
+        initClientForm(null);
+        expect(clientFormState.use_global_settings).toBe(true);
+        expect(clientFormState.use_global_blocked_services).toBe(true);
+    });
+
+    it('keeps the stored global settings of an existing client', () => {
+        initClientForm(
+            buildFormPayload({
+                name: 'My Laptop',
+                ids: ['192.168.1.10'],
+                use_global_settings: false,
+                use_global_blocked_services: false,
+            } as any),
+        );
+        expect(clientFormState.use_global_settings).toBe(false);
+        expect(clientFormState.use_global_blocked_services).toBe(false);
     });
 
     it('handles initClientForm with payload (edit mode)', () => {
