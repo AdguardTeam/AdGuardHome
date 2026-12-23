@@ -119,9 +119,9 @@ func (e *TextEngine) UpdateRules(rules []string) (err error) {
 	prevStorage := e.storage
 	e.storage, e.engine = storage, urlfilter.NewDNSEngine(storage)
 
-	if prevStorage != nil {
-		// Should not happen.
-		_ = prevStorage.Close()
+	err = prevStorage.Close()
+	if err != nil {
+		return fmt.Errorf("closing old storage: %w", err)
 	}
 
 	return nil
