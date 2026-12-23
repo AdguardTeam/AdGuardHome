@@ -31,7 +31,9 @@ NOTE: Add new changes BELOW THIS COMMENT.
 
 ### Fixed
 
-- Touch tooltips in the new web interface closing when tapping on their content.
+- Touch tooltips in the new web interface closing when tapping on their content ([#185]).
+
+[#185]: https://github.com/AdGuardSoftwareLimited/adguardhome/pull/185
 
 <!--
 NOTE: Add new changes ABOVE THIS COMMENT.
