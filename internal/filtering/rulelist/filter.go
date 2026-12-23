@@ -227,10 +227,9 @@ func (f *Filter) readFromHTTP(
 	cachePath string,
 	maxSize uint64,
 ) (data []byte, parseRes *ParseResult, err error) {
-	urlStr := f.url.String()
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, urlStr, nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, f.url.String(), nil)
 	if err != nil {
-		return nil, nil, fmt.Errorf("making request for http url %q: %w", urlStr, err)
+		return nil, nil, fmt.Errorf("making request for http url %q: %w", f.url.Redacted(), err)
 	}
 
 	// #nosec G704 -- Trust the URL explicitly given by the user.
@@ -258,7 +257,7 @@ func (f *Filter) readFromHTTP(
 	httpBody := ioutil.LimitReader(resp.Body, maxSize)
 	parseRes, err = parser.Parse(mw, httpBody, parseBuf)
 	if err != nil {
-		return nil, nil, fmt.Errorf("parsing response from http url %q: %w", urlStr, err)
+		return nil, nil, fmt.Errorf("parsing response from http url %q: %w", f.url.Redacted(), err)
 	}
 
 	return buf.Bytes(), parseRes, nil
