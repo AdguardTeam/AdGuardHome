@@ -28,6 +28,13 @@ See also the [v1.0.4 GitHub milestone][ms-v1.0.4].
 
 NOTE: Add new changes BELOW THIS COMMENT.
 -->
+
+### Fixed
+
+- Changes to the upstream mode and DNSSEC settings not being applied until the DNS server is restarted ([#8889]).
+
+[#8889]: https://github.com/AdguardTeam/AdGuardHome/issues/8889
+
 <!--
 NOTE: Add new changes ABOVE THIS COMMENT.
 -->

@@ -541,6 +541,80 @@ func TestServer_HandleSetConfig_emptyUpstreamFile(t *testing.T) {
 	assert.Len(t, s.conf.UpstreamConfig.Upstreams, len(defaultDNSUpstream))
 }
 
+func TestServer_HandleSetConfig_upstreamRequests(t *testing.T) {
+	t.Parallel()
+
+	testCases := []struct {
+		name    string
+		reqBody string
+		wantNum int
+		wantDO  bool
+	}{{
+		name:    "upstream_mode",
+		reqBody: `{"upstream_mode":"parallel"}`,
+		wantNum: 2,
+		wantDO:  false,
+	}, {
+		name:    "dnssec_enabled",
+		reqBody: `{"dnssec_enabled":true}`,
+		wantNum: 1,
+		wantDO:  true,
+	}}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			pt := testutil.NewPanicT(t)
+			doCh := make(chan bool, 2)
+
+			// Respond with SERVFAIL, since the parallel mode waits for all
+			// upstreams in this case.
+			hdlr := dns.HandlerFunc(func(w dns.ResponseWriter, req *dns.Msg) {
+				opt := req.IsEdns0()
+				testutil.RequireSend(pt, doCh, opt != nil && opt.Do(), testTimeout)
+
+				require.NoError(pt, w.WriteMsg(new(dns.Msg).SetRcode(req, dns.RcodeServerFailure)))
+			})
+
+			s := createTestServer(t, &filtering.Config{
+				BlockingMode: filtering.BlockingModeDefault,
+			}, ServerConfig{
+				UDPListenAddrs: []*net.UDPAddr{{}},
+				TCPListenAddrs: []*net.TCPAddr{{}},
+				TLSConf:        &TLSConfig{},
+				UpstreamDNS: []string{
+					aghtest.StartLocalhostUpstream(t, hdlr).String(),
+					aghtest.StartLocalhostUpstream(t, hdlr).String(),
+				},
+				UpstreamMode:     proxy.UpstreamModeLoadBalance,
+				EDNSClientSubnet: &EDNSClientSubnet{Enabled: false},
+				CacheEnabled:     true,
+				CacheSize:        4096,
+				ClientsContainer: EmptyClientsContainer{},
+				ConfModifier:     agh.EmptyConfigModifier{},
+				ServePlainDNS:    true,
+			}, testTLSManager)
+			s.sysResolvers = &emptySysResolvers{}
+			startDeferStop(t, s)
+
+			r := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(tc.reqBody))
+			w := httptest.NewRecorder()
+			s.handleSetConfig(w, r)
+			require.Equal(t, http.StatusOK, w.Code)
+
+			addr := s.dnsProxy.Addr(proxy.ProtoUDP).String()
+			_, err := dns.Exchange(createTestMessage("host.example."), addr)
+			require.NoError(t, err)
+
+			require.Len(t, doCh, tc.wantNum)
+			for range tc.wantNum {
+				assert.Equal(t, tc.wantDO, <-doCh)
+			}
+		})
+	}
+}
+
 // newLocalUpstreamListener creates a local upstream listener and returns its
 // address.  The listener is started in a separate goroutine and stopped when
 // the tb's test is finished.
