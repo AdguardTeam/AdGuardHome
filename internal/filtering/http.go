@@ -232,6 +232,8 @@ func (d *DNSFilter) handleFilteringRemoveURL(w http.ResponseWriter, r *http.Requ
 	//
 	// TODO(a.garipov): Make sure the above comment is true.
 
+	// TODO(d.kolyshev):  The handler responds with "OK" even when removed is
+	// false.
 	_, err = fmt.Fprintf(w, "OK %d rules\n", deleted.RulesCount)
 	if err != nil {
 		aghhttp.ErrorAndLog(

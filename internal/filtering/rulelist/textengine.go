@@ -91,6 +91,8 @@ func (e *TextEngine) FilterRequest(
 // UpdateRules replaces the rules of the engine with the given ones and rebuilds
 // the underlying rule-list engine.  It returns [ErrClosed] if the engine has
 // already been closed.
+//
+// TODO(d.kolyshev):  Add tests.
 func (e *TextEngine) UpdateRules(rules []string) (err error) {
 	text := strings.Join(rules, "\n")
 	storage, err := filterlist.NewRuleStorage([]filterlist.Interface{
