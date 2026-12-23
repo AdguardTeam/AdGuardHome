@@ -26,8 +26,7 @@ type Storage interface {
 	io.Closer
 
 	// LoadFromCache loads the rule lists from their cache files and updates the
-	// engines.  It returns [ErrClosed] if the storage has already been closed.
-	// It must be safe for concurrent use.
+	// engines.  It must be safe for concurrent use.
 	LoadFromCache(ctx context.Context) (err error)
 
 	// IsLoadedFromCache returns true if the rule lists have been loaded from
@@ -36,18 +35,17 @@ type Storage interface {
 
 	// AddFilters adds the given filters to the corresponding engines and
 	// rebuilds their rule storages from the rule lists already loaded in
-	// memory. It returns [ErrClosed] if the storage has already been closed.  It
-	// must be safe for concurrent use.
+	// memory.  Each item in blockFilters and allowFilters must be valid and
+	// must have a unique [Filter.uid] across both slices.  It must be safe for
+	// concurrent use.
 	AddFilters(ctx context.Context, blockFilters, allowFilters []*Filter) (err error)
 
 	// RemoveFilters removes the filters with the given UIDs from the storage.
-	// It returns [ErrClosed] if the storage has already been closed.  It must
-	// be safe for concurrent use.
+	// It must be safe for concurrent use.
 	RemoveFilters(ctx context.Context, uids []UID) (err error)
 
-	// SetCustomRules replaces the custom rules of the storage.  It returns
-	// [ErrClosed] if the storage has already been closed.  It must be safe for
-	// concurrent use.
+	// SetCustomRules replaces the custom rules of the storage.  It must be safe
+	// for concurrent use.
 	SetCustomRules(rules []string) (err error)
 }
 
