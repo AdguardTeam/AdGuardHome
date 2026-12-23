@@ -287,7 +287,6 @@
   "dns_private_reverse_servers_resolvers": "Standaard DNS-resolvers: %value_1% en %value_2%",
   "dns_queries": "DNS-verzoeken",
   "dns_queries_tooltip": "Het aantal DNS-verzoeken dat in de afgelopen 24 uur is verwerkt",
-  "dns_queries_tooltip_period": "Het aantal DNS-verzoeken dat in de afgelopen %period% is verwerkt",
   "dns_query": "DNS-verzoeken",
   "dns_rate_limit": "Snelheidslimiet",
   "dns_rate_limit_allowlist": "Toelatingslijst voor snelheidslimiet",

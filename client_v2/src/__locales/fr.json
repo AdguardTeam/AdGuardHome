@@ -287,7 +287,6 @@
   "dns_private_reverse_servers_resolvers": "Résolveurs DNS par défaut : %value_1% et %value_2%",
   "dns_queries": "Requêtes DNS",
   "dns_queries_tooltip": "Le nombre de requêtes DNS traitées au cours des dernières 24 heures",
-  "dns_queries_tooltip_period": "Le nombre de requêtes DNS traitées sur une période de %period%",
   "dns_query": "Requêtes DNS",
   "dns_rate_limit": "Limite de taux",
   "dns_rate_limit_allowlist": "Liste d'autorisation de la limite de débit",

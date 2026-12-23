@@ -287,7 +287,6 @@
   "dns_private_reverse_servers_resolvers": "පෙරනිමි DNS විසඳුම්කරුවන්: %value_1% සහ %value_2%",
   "dns_queries": "ව.නා.ප. විමසුම්",
   "dns_queries_tooltip": "පසුගිය පැය 24 සඳහා සැකසූ ව.නා.ප. විමසුම් ගණන",
-  "dns_queries_tooltip_period": "පසුගිය %period% සඳහා සැකසූ ව.නා.ප. විමසුම් ගණන",
   "dns_query": "ව.නා.ප. විමසුම්",
   "dns_rate_limit": "අනුපාත සීමාව",
   "dns_rate_limit_allowlist": "අනුපාත සීමා ඉඩදෙන ලැයිස්තුව",

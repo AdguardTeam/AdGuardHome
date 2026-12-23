@@ -287,7 +287,6 @@
   "dns_private_reverse_servers_resolvers": "Domyślne rozwiązanie DNS: %value_1% i %value_2%",
   "dns_queries": "Zapytania DNS",
   "dns_queries_tooltip": "Liczba zapytań DNS przetworzonych w ciągu ostatnich 24 godzin",
-  "dns_queries_tooltip_period": "Liczba zapytań DNS przetworzonych przez ostatnie %period%",
   "dns_query": "Zapytania DNS",
   "dns_rate_limit": "Limit ilościowy",
   "dns_rate_limit_allowlist": "Lista dozwolonych dla ograniczania szybkości",

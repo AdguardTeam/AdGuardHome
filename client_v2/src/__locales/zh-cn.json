@@ -287,7 +287,6 @@
   "dns_private_reverse_servers_resolvers": "默认 DNS 解析器：%value_1% 和 %value_2%",
   "dns_queries": "DNS 查询",
   "dns_queries_tooltip": "过去 24 小时内处理的 DNS 查询数量",
-  "dns_queries_tooltip_period": "过去 %period%内处理的 DNS 查询数量",
   "dns_query": "DNS 查询",
   "dns_rate_limit": "速度限制",
   "dns_rate_limit_allowlist": "速率限制白名单",

@@ -287,7 +287,6 @@
   "dns_private_reverse_servers_resolvers": "Alapértelmezett DNS feloldók: %value_1% és %value_2%",
   "dns_queries": "DNS kérések",
   "dns_queries_tooltip": "Az elmúlt 24 órában feldolgozott DNS kérések száma",
-  "dns_queries_tooltip_period": "Az elmúlt %period% alatt feldolgozott DNS kérések száma",
   "dns_query": "DNS kérések",
   "dns_rate_limit": "Kérések korlátozása",
   "dns_rate_limit_allowlist": "Sebességkorlátozás allowlist",

@@ -287,7 +287,6 @@
   "dns_private_reverse_servers_resolvers": "Standard-DNS-Auflösung: %value_1% und %value_2%",
   "dns_queries": "DNS-Anfragen",
   "dns_queries_tooltip": "Die Anzahl der in den letzten 24 Stunden verarbeiteten DNS-Anfragen",
-  "dns_queries_tooltip_period": "Die Anzahl der DNS-Anfragen, die über die letzten %period% verarbeitet wurden",
   "dns_query": "DNS-Anfragen",
   "dns_rate_limit": "Ratenlimit",
   "dns_rate_limit_allowlist": "Ratenlimit: Freigabeliste",

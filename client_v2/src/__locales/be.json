@@ -287,7 +287,6 @@
   "dns_private_reverse_servers_resolvers": "Прадвызначаныя рэзолверы DNS: %value_1% і %value_2%",
   "dns_queries": "DNS-запыты",
   "dns_queries_tooltip": "Колькасць DNS-запытаў, апрацаваных за апошнія 24 гадзіны",
-  "dns_queries_tooltip_period": "Колькасць DNS-запытаў, апрацаваных за апошнія %period%",
   "dns_query": "DNS-запыты",
   "dns_rate_limit": "Абмежаванні хуткасці",
   "dns_rate_limit_allowlist": "Спіс дазволеных для абмежавання хуткасці",

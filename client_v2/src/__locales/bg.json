@@ -287,7 +287,6 @@
   "dns_private_reverse_servers_resolvers": "DNS резолвери по подразбиране: %value_1% и %value_2%",
   "dns_queries": "DNS заявки",
   "dns_queries_tooltip": "Броят на DNS заявките, обработени през последните 24 часа",
-  "dns_queries_tooltip_period": "Броят на DNS заявките, обработени през последните %period%",
   "dns_query": "DNS заявки",
   "dns_rate_limit": "Ограничение на скоростта",
   "dns_rate_limit_allowlist": "Allowlist за ограничаване на скоростта",

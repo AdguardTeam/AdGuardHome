@@ -287,7 +287,6 @@
   "dns_private_reverse_servers_resolvers": "واکافت‌کننده‌های DNS پیش‌فرض: %value_1% و %value_2%",
   "dns_queries": "جستارهای DNS",
   "dns_queries_tooltip": "تعداد جستارهای DNS پردازش‌شده در ۲۴ ساعت گذشته",
-  "dns_queries_tooltip_period": "تعداد جستارهای DNS پردازش‌شده در %period% گذشته",
   "dns_query": "جستارهای DNS",
   "dns_rate_limit": "میزان محدودیت",
   "dns_rate_limit_allowlist": "فهرست مجاز محدودسازی نرخ",

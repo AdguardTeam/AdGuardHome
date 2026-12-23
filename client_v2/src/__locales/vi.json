@@ -287,7 +287,6 @@
   "dns_private_reverse_servers_resolvers": "Trình phân giải DNS mặc định: %value_1% và %value_2%",
   "dns_queries": "Truy vấn DNS",
   "dns_queries_tooltip": "Số lượng truy vấn DNS được xử lý trong 24 giờ qua",
-  "dns_queries_tooltip_period": "Số lượng truy vấn DNS được xử lý trong %period% qua",
   "dns_query": "Truy vấn DNS",
   "dns_rate_limit": "Giới hạn yêu cầu",
   "dns_rate_limit_allowlist": "Danh sách cho phép (giới hạn tốc độ)",

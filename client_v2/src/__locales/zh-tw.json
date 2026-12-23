@@ -287,7 +287,6 @@
   "dns_private_reverse_servers_resolvers": "預設 DNS 解析器：%value_1% 和 %value_2%",
   "dns_queries": "DNS 查詢",
   "dns_queries_tooltip": "過去 24 小時內處理的 DNS 查詢數量",
-  "dns_queries_tooltip_period": "過去 %period%內處理的 DNS 查詢數量",
   "dns_query": "DNS 查詢",
   "dns_rate_limit": "速率限制",
   "dns_rate_limit_allowlist": "速率限制允許清單",

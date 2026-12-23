@@ -287,7 +287,6 @@
   "dns_private_reverse_servers_resolvers": "Resolver DNS bawaan: %value_1%dan %value_2%",
   "dns_queries": "Kueri DNS",
   "dns_queries_tooltip": "Jumlah Kueri DNS yang diproses selama 24 jam terakhir",
-  "dns_queries_tooltip_period": "Jumlah Kueri DNS yang diproses selama %period% terakhir",
   "dns_query": "Kueri DNS",
   "dns_rate_limit": "Batas nilai",
   "dns_rate_limit_allowlist": "Allowlist pembatasan laju",

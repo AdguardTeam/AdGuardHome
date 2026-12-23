@@ -287,7 +287,6 @@
   "dns_private_reverse_servers_resolvers": "محللو DNS الافتراضيون: %value_1% و %value_2%",
   "dns_queries": "طلبات ال دي إن اس",
   "dns_queries_tooltip": "عدد طلبات ال دي إن اس التي تمت معالجتها خلال آخر 24 ساعة",
-  "dns_queries_tooltip_period": "عدد طلبات ال دي إن اس التي تمت معالجتها خلال آخر %period%",
   "dns_query": "طلبات ال دي إن اس",
   "dns_rate_limit": "حدود التقييم",
   "dns_rate_limit_allowlist": "قائمة allowlist لتحديد المعدل",

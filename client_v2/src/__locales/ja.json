@@ -287,7 +287,6 @@
   "dns_private_reverse_servers_resolvers": "デフォルトのDNSリゾルバー: %value_1% および %value_2%",
   "dns_queries": "DNSクエリ",
   "dns_queries_tooltip": "過去24時間以内に処理されたDNSクエリの数です。",
-  "dns_queries_tooltip_period": "過去%period%以内に処理されたDNSクエリの数です。",
   "dns_query": "DNSクエリ",
   "dns_rate_limit": "頻度制限",
   "dns_rate_limit_allowlist": "Rate-limiting（レート制限）のホワイトリスト",
