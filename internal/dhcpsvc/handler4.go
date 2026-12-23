@@ -158,7 +158,14 @@ func (iface *dhcpInterfaceV4) handleDiscover(
 		return
 	}
 
-	lease, err := iface.common.allocateLease(ctx, mac, mk, now)
+	hostname := hostname4(req)
+	err := netutil.ValidateHostname(hostname)
+	if err != nil {
+		l.DebugContext(ctx, "requrested hostname", slogutil.KeyError, err)
+		hostname = ""
+	}
+
+	lease, err = iface.common.allocateLease(ctx, mac, mk, hostname, now)
 	if err != nil {
 		l.ErrorContext(ctx, "allocating a lease", slogutil.KeyError, err)
 
@@ -261,6 +268,7 @@ func (iface *dhcpInterfaceV4) handleSelecting(
 		return
 	}
 
+	lease = lease.Clone()
 	lease.Hostname = cmp.Or(hostname4(req), lease.Hostname)
 
 	iface.updateAndRespond(ctx, l, fd, req, idOpt, lease)
@@ -311,6 +319,7 @@ func (iface *dhcpInterfaceV4) handleInitReboot(
 		return
 	}
 
+	lease = lease.Clone()
 	lease.Hostname = cmp.Or(hostname4(req), lease.Hostname)
 
 	// If the client has not requested a specific lease in the DHCPDISCOVER
@@ -357,6 +366,7 @@ func (iface *dhcpInterfaceV4) handleRenew(
 		return
 	}
 
+	lease = lease.Clone()
 	lease.Hostname = cmp.Or(hostname4(req), lease.Hostname)
 
 	// Update the lease's expiry so that the client extending the lease will not
@@ -475,7 +485,15 @@ func (iface *dhcpInterfaceV4) updateAndRespond(
 	idOpt []byte,
 	lease *Lease,
 ) {
-	err := iface.updateLease(ctx, lease)
+	err := lease.Validate()
+	if err != nil {
+		l.DebugContext(ctx, "invalid lease", slogutil.KeyError, err)
+		iface.respondNAK(ctx, req, fd, idOpt)
+
+		return
+	}
+
+	err = iface.updateLease(ctx, lease)
 	if err != nil {
 		l.ErrorContext(ctx, "request failed", slogutil.KeyError, err)
 		iface.respondNAK(ctx, req, fd, idOpt)
