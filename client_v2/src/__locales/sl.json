@@ -287,6 +287,7 @@
   "dns_private_reverse_servers_resolvers": "Privzeti razreševalci DNS: %value_1% in %value_2%",
   "dns_queries": "Poizvedbe DNS",
   "dns_queries_tooltip": "Število obdelanih poizvedb DNS v zadnjih 24 urah",
+  "dns_queries_tooltip_period": "Število obdelanih poizvedb DNS v obdobju %period%",
   "dns_query": "Poizvedbe DNS",
   "dns_rate_limit": "Omejitev hitrosti",
   "dns_rate_limit_allowlist": "Seznam dovoljenih za omejevanje hitrosti",

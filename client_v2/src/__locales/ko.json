@@ -287,6 +287,7 @@
   "dns_private_reverse_servers_resolvers": "기본 DNS 리졸버: %value_1% 및 %value_2%",
   "dns_queries": "DNS 쿼리",
   "dns_queries_tooltip": "최근 24시간 동안 처리된 DNS 쿼리의 수",
+  "dns_queries_tooltip_period": "최근 %period% 동안 처리된 DNS 쿼리의 수",
   "dns_query": "DNS 쿼리",
   "dns_rate_limit": "한도 제한",
   "dns_rate_limit_allowlist": "속도 제한 허용 목록",

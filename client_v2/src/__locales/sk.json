@@ -287,6 +287,7 @@
   "dns_private_reverse_servers_resolvers": "Predvolené DNS resolvery: %value_1%a%value_2%",
   "dns_queries": "DNS dopyty",
   "dns_queries_tooltip": "Počet DNS dopytov spracovaných za posledných 24 hodín",
+  "dns_queries_tooltip_period": "Počet DNS dopytov spracovaných za posledných %period%",
   "dns_query": "DNS dopyty",
   "dns_rate_limit": "Rýchlostný limit",
   "dns_rate_limit_allowlist": "Obmedzenie rýchlosti zoznamu povolených položiek",

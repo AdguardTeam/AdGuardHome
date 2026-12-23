@@ -287,6 +287,7 @@
   "dns_private_reverse_servers_resolvers": "Varsayılan DNS çözümleyicileri: %value_1% ve %value_2%",
   "dns_queries": "DNS sorguları",
   "dns_queries_tooltip": "Son 24 saat içinde işlenen DNS sorgularının sayısı",
+  "dns_queries_tooltip_period": "Son %period% içinde işlenen DNS sorgularının sayısı",
   "dns_query": "DNS sorguları",
   "dns_rate_limit": "Hız sınırı",
   "dns_rate_limit_allowlist": "İstek hızı sınırı izin listesi",

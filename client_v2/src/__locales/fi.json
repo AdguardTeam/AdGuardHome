@@ -287,6 +287,7 @@
   "dns_private_reverse_servers_resolvers": "DNS-oletusratkaisimet: %value_1% ja %value_2%",
   "dns_queries": "DNS-kyselyt",
   "dns_queries_tooltip": "Käsiteltyjen DNS-pyyntöjen määrä viimeisten 24 tunnin ajalta",
+  "dns_queries_tooltip_period": "Käsiteltyjen DNS-pyyntöjen määrä ajalla %period%",
   "dns_query": "DNS-kyselyt",
   "dns_rate_limit": "Pyyntöajoitus",
   "dns_rate_limit_allowlist": "Nopeusrajoituksen sallittu lista",

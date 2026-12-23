@@ -287,6 +287,7 @@
   "dns_private_reverse_servers_resolvers": "ตัวแก้ไข DNS เริ่มต้น: %value_1% และ %value_2%",
   "dns_queries": "การค้นหา DNS",
   "dns_queries_tooltip": "จำนวนการสืบค้น DNS ที่ประมวลผลในช่วง 24 ชั่วโมงที่ผ่านมา",
+  "dns_queries_tooltip_period": "จำนวนการสืบค้น DNS ที่ประมวลผลในช่วง %period%ที่ผ่านมา",
   "dns_query": "การค้นหา DNS",
   "dns_rate_limit": "จำกัดอัตรา",
   "dns_rate_limit_allowlist": "รายการอนุญาตจำกัดอัตรา",

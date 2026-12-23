@@ -287,6 +287,7 @@
   "dns_private_reverse_servers_resolvers": "Standard DNS-resolvrar: %value_1% och %value_2%",
   "dns_queries": "DNS-frågor",
   "dns_queries_tooltip": "Antalet DNS-frågor som behandlats under de senaste 24 timmarna",
+  "dns_queries_tooltip_period": "Antalet DNS-frågor som behandlats under en period på %period%",
   "dns_query": "DNS-frågor",
   "dns_rate_limit": "Förfrågnings gräns",
   "dns_rate_limit_allowlist": "Tillåtelselista för frekvensbegränsning",
