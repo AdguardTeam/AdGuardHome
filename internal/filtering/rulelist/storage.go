@@ -36,8 +36,8 @@ type Storage interface {
 	// AddFilters adds the given filters to the corresponding engines and
 	// rebuilds their rule storages from the rule lists already loaded in
 	// memory.  Each item in blockFilters and allowFilters must be valid and
-	// must have a unique [Filter.uid] across both slices.  It must be safe for
-	// concurrent use.
+	// must have a unique [Filter.uid] across both filter slices.  It must be
+	// safe for concurrent use.
 	AddFilters(ctx context.Context, blockFilters, allowFilters []*Filter) (err error)
 
 	// RemoveFilters removes the filters with the given UIDs from the storage.

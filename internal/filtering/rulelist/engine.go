@@ -230,9 +230,8 @@ func (e *Engine) loadFilterFromCache(
 
 // addFilters adds filters to this engine and rebuilds the rule storage.
 // Filters that have not been loaded are skipped.  Each item in filters must be
-// valid and must have a unique [Filter.uid] both within filters.  Returns an
-// error if a filter with the same UID as an existing one is added.  If e is
-// already closed, the filters' rule lists are closed and discarded.
+// valid and must have a unique [Filter.uid] within filters.  Returns an error
+// if a filter with the same UID as an existing one is added.
 func (e *Engine) addFilters(ctx context.Context, filters []*Filter) (err error) {
 	if len(filters) == 0 {
 		return nil
@@ -303,6 +302,8 @@ func (e *Engine) removeFilters(ctx context.Context, uids []UID) (err error) {
 	// previous storage must not be closed.  Close only the removed rule lists.
 	e.storage, e.engine = storage, urlfilter.NewDNSEngine(storage)
 
+	// TODO(d.kolyshev):  A concurrent FilterRequest may still use the previous
+	// engine, which references the removed rule lists, while this closes them.
 	e.closeRuleLists(ctx, removed)
 
 	return nil
