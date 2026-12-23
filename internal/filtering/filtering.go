@@ -1312,9 +1312,10 @@ func (d *DNSFilter) startStorageUpdateWorker(ctx context.Context) {
 }
 
 // refreshStorage refreshes strg if its rule lists have not been loaded from the
-// cache.  The refresh may take a long time, so it is meant to be run in a
-// separate goroutine.  strg must not be nil.
+// cache.  It is intended to be used as a goroutine.  strg must not be nil.
 func (d *DNSFilter) refreshStorage(ctx context.Context, strg rulelist.Storage) {
+	defer slogutil.RecoverAndLog(ctx, d.logger)
+
 	if strg.IsLoadedFromCache(ctx) {
 		return
 	}
@@ -1323,6 +1324,8 @@ func (d *DNSFilter) refreshStorage(ctx context.Context, strg rulelist.Storage) {
 	if err != nil {
 		if errors.Is(err, rulelist.ErrClosed) {
 			// Discard closed storage.
+			d.logger.DebugContext(ctx, "discarding closed storage", slogutil.KeyError, err)
+
 			return
 		}
 
@@ -1331,6 +1334,7 @@ func (d *DNSFilter) refreshStorage(ctx context.Context, strg rulelist.Storage) {
 }
 
 // updatesLoop initializes new filters and checks for filters updates in a loop.
+// It is intended to be used as a goroutine.
 func (d *DNSFilter) updatesLoop(ctx context.Context) {
 	defer slogutil.RecoverAndLog(ctx, d.logger)
 
