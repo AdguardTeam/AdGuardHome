@@ -264,16 +264,29 @@ func (d *DNSFilter) updateStorageFilter(
 		return
 	}
 
+	var rlFlt *rulelist.Filter
+	if flt.Enabled {
+		var err error
+		rlFlt, err = flt.toInternal(d.safeFSPatterns)
+		if err != nil {
+			d.logger.ErrorContext(ctx, "converting filter for storage", slogutil.KeyError, err)
+
+			return
+		}
+	}
+
 	err := strg.RemoveFilters(ctx, []rulelist.UID{flt.UID})
 	if err != nil {
 		d.logger.ErrorContext(ctx, "removing filter from storage", slogutil.KeyError, err)
+
+		return
 	}
 
 	if !flt.Enabled {
 		return
 	}
 
-	d.addFilterToStorage(ctx, strg, flt, isAllowlist)
+	d.addRulelistFilterToStorage(ctx, strg, rlFlt, isAllowlist)
 }
 
 // addFilterToStorage adds flt to the rule-list storage strg.  isAllowlist
@@ -291,10 +304,22 @@ func (d *DNSFilter) addFilterToStorage(
 		return
 	}
 
+	d.addRulelistFilterToStorage(ctx, strg, rlFlt, isAllowlist)
+}
+
+// addRulelistFilterToStorage adds flt to the rule-list storage strg.
+// isAllowlist selects the allowlist.  flt and strg must not be nil.
+func (d *DNSFilter) addRulelistFilterToStorage(
+	ctx context.Context,
+	strg rulelist.Storage,
+	flt *rulelist.Filter,
+	isAllowlist bool,
+) {
+	var err error
 	if isAllowlist {
-		err = strg.AddFilters(ctx, nil, []*rulelist.Filter{rlFlt})
+		err = strg.AddFilters(ctx, nil, []*rulelist.Filter{flt})
 	} else {
-		err = strg.AddFilters(ctx, []*rulelist.Filter{rlFlt}, nil)
+		err = strg.AddFilters(ctx, []*rulelist.Filter{flt}, nil)
 	}
 
 	if err != nil {
