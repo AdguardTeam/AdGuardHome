@@ -99,15 +99,14 @@ func (e *Engine) Close() (err error) {
 func (e *Engine) FilterRequest(
 	req *urlfilter.DNSRequest,
 ) (res *urlfilter.DNSResult, hasMatched bool) {
-	return e.currentEngine().MatchRequest(req)
-}
-
-// currentEngine returns the current filtering engine.
-func (e *Engine) currentEngine() (engine *urlfilter.DNSEngine) {
 	e.mu.RLock()
 	defer e.mu.RUnlock()
 
-	return e.engine
+	if e.closed || e.engine == nil {
+		return nil, false
+	}
+
+	return e.engine.MatchRequest(req)
 }
 
 // Refresh updates all rule lists in e.  ctx is used for cancellation.

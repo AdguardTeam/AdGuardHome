@@ -12,6 +12,8 @@ import (
 
 	"github.com/AdguardTeam/golibs/errors"
 	"github.com/AdguardTeam/golibs/service"
+	"github.com/AdguardTeam/urlfilter"
+	"github.com/AdguardTeam/urlfilter/rules"
 	"github.com/c2h5oh/datasize"
 )
 
@@ -48,6 +50,15 @@ type Storage interface {
 	// SetCustomRules replaces the custom rules of the storage.  It must be safe
 	// for concurrent use.
 	SetCustomRules(rules []string) (err error)
+
+	// FilterAllow returns the result of filtering req using the allowlist.  It
+	// must be safe for concurrent use.  req must not be nil.
+	FilterAllow(req *urlfilter.DNSRequest) (res *urlfilter.DNSResult, matched bool)
+
+	// FilterRequest returns the result of filtering req using the custom rules
+	// and the blocklist.  It must be safe for concurrent use.  req must not be
+	// nil.
+	FilterRequest(req *urlfilter.DNSRequest) (res *urlfilter.DNSResult, matched bool)
 }
 
 // EmptyStorage is a no-op implementation of the [Storage] interface.
@@ -96,6 +107,18 @@ func (EmptyStorage) RemoveFilters(_ context.Context, _ []UID) (err error) {
 // always returns nil.
 func (EmptyStorage) SetCustomRules(_ []string) (err error) {
 	return nil
+}
+
+// FilterAllow implements the [Storage] interface for EmptyStorage.  It always
+// returns nil and false.
+func (EmptyStorage) FilterAllow(_ *urlfilter.DNSRequest) (res *urlfilter.DNSResult, matched bool) {
+	return nil, false
+}
+
+// FilterRequest implements the [Storage] interface for EmptyStorage.  It always
+// returns nil and false.
+func (EmptyStorage) FilterRequest(_ *urlfilter.DNSRequest) (res *urlfilter.DNSResult, matched bool) {
+	return nil, false
 }
 
 // DefaultStorage is the default rule-list storage implementation.
@@ -194,11 +217,11 @@ func NewDefaultStorage(c *DefaultStorageConfig) (s *DefaultStorage, err error) {
 // type check
 var _ Storage = (*DefaultStorage)(nil)
 
-// enabledWithEnv returns true if the new rule-list storage is enabled via the
+// EnabledWithEnv returns true if the new rule-list storage is enabled via the
 // environment variable.
 //
 // TODO(d.kolyshev):  Remove this when AGH-573 is finished.
-func enabledWithEnv() (ok bool) {
+func EnabledWithEnv() (ok bool) {
 	const storageEnvVar = "ADGUARD_HOME_RULELIST_STORAGE"
 
 	ok, _ = strconv.ParseBool(os.Getenv(storageEnvVar))
@@ -212,7 +235,7 @@ func enabledWithEnv() (ok bool) {
 //
 // TODO(d.kolyshev):  Use NewDefaultStorage once the feature flag is removed.
 func NewStorage(c *DefaultStorageConfig) (s Storage, err error) {
-	if !enabledWithEnv() {
+	if !EnabledWithEnv() {
 		return EmptyStorage{}, nil
 	}
 
@@ -374,4 +397,56 @@ func (s *DefaultStorage) SetCustomRules(rules []string) (err error) {
 	}
 
 	return s.custom.UpdateRules(rules)
+}
+
+// FilterAllow implements the [Storage] interface for *DefaultStorage.
+func (s *DefaultStorage) FilterAllow(
+	req *urlfilter.DNSRequest,
+) (res *urlfilter.DNSResult, matched bool) {
+	if s.isClosed() {
+		return nil, false
+	}
+
+	return s.allow.FilterRequest(req)
+}
+
+// FilterRequest implements the [Storage] interface for *DefaultStorage.
+func (s *DefaultStorage) FilterRequest(
+	req *urlfilter.DNSRequest,
+) (res *urlfilter.DNSResult, matched bool) {
+	if s.isClosed() {
+		return nil, false
+	}
+
+	customRes, _ := s.custom.FilterRequest(req)
+	blockRes, _ := s.block.FilterRequest(req)
+
+	return mergeResults(customRes, blockRes)
+}
+
+// mergeResults merges the results of the custom-rules engine and the blocklist
+// engine, replicating a single engine that contains both.
+func mergeResults(custom, block *urlfilter.DNSResult) (res *urlfilter.DNSResult, matched bool) {
+	res = &urlfilter.DNSResult{}
+
+	mergeResult(res, custom)
+	mergeResult(res, block)
+
+	res.NetworkRule = rules.GetDNSBasicRule(res.NetworkRules)
+	if res.NetworkRule != nil {
+		return res, true
+	}
+
+	return res, len(res.HostRulesV4) > 0 || len(res.HostRulesV6) > 0
+}
+
+// mergeResult appends the matching rules and host rules of src to dst.
+func mergeResult(dst, src *urlfilter.DNSResult) {
+	if src == nil {
+		return
+	}
+
+	dst.NetworkRules = append(dst.NetworkRules, src.NetworkRules...)
+	dst.HostRulesV4 = append(dst.HostRulesV4, src.HostRulesV4...)
+	dst.HostRulesV6 = append(dst.HostRulesV6, src.HostRulesV6...)
 }

@@ -85,16 +85,14 @@ func NewTextEngine(c *TextEngineConfig) (e *TextEngine, err error) {
 func (e *TextEngine) FilterRequest(
 	req *urlfilter.DNSRequest,
 ) (res *urlfilter.DNSResult, hasMatched bool) {
-	var engine *urlfilter.DNSEngine
+	e.mu.RLock()
+	defer e.mu.RUnlock()
 
-	func() {
-		e.mu.RLock()
-		defer e.mu.RUnlock()
+	if e.closed || e.engine == nil {
+		return nil, false
+	}
 
-		engine = e.engine
-	}()
-
-	return engine.MatchRequest(req)
+	return e.engine.MatchRequest(req)
 }
 
 // UpdateRules replaces the rules of the engine with the given ones and rebuilds
