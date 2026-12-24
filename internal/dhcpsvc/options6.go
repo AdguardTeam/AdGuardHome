@@ -7,6 +7,7 @@ import (
 	"net"
 	"net/netip"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/AdguardTeam/golibs/validate"
@@ -325,11 +326,11 @@ func requestedOptions6(msg *layers.DHCPv6) (codes []layers.DHCPv6Opt) {
 	return codes
 }
 
-// clientFQDN6 returns the client's fully qualified domain name from the Client
-// FQDN option of msg, if any.
+// clientFQDN6 returns the client's fully qualified domain name without trailing
+// dot from the Client FQDN option of msg, if any.
 //
 // See RFC 4704.
-func clientFQDN6(msg *layers.DHCPv6) (fqdn string) {
+func clientFQDN6(msg *layers.DHCPv6) (hostname string) {
 	data, ok := findOption6(msg.Options, layers.DHCPv6OptClientFQDN)
 	if !ok || len(data) < 1 {
 		return ""
@@ -339,5 +340,5 @@ func clientFQDN6(msg *layers.DHCPv6) (fqdn string) {
 	// intentionally ignore.
 	//
 	// See RFC 4704 Section 4.1.
-	return string(data[1:])
+	return strings.TrimSuffix(string(data[1:]), ".")
 }
