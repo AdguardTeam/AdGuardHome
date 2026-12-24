@@ -476,9 +476,8 @@ func (d *DNSFilter) Close() {
 var _ service.Shutdowner = (*DNSFilter)(nil)
 
 // Shutdown implements the [service.Shutdowner] interface.  It stops the
-// filtering and closes the object.  If the initial storage refresh is still in
-// progress, Shutdown waits for it to finish.  The result of an in-progress
-// periodic storage update is discarded.
+// filtering and closes the object.  The result of an in-progress periodic or
+// initial storage update is discarded.
 func (d *DNSFilter) Shutdown(ctx context.Context) (err error) {
 	if d.done != nil {
 		// Send without blocking, since the channel may already contain a token
