@@ -374,6 +374,9 @@ func (e *Engine) resetStorage(ctx context.Context, storage *filterlist.RuleStora
 		return
 	}
 
+	// TODO(d.kolyshev):  For file-based filters, Filter.setFromFile closes the
+	// old rule list, so it is closed twice here, and a filter whose refresh
+	// failed keeps a reference to the closed list and cannot refresh again.
 	err := prevStorage.Close()
 	if err != nil {
 		e.logger.WarnContext(ctx, "closing old storage", slogutil.KeyError, err)
