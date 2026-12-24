@@ -64,6 +64,8 @@ type filterAddJSON struct {
 	Whitelist bool   `json:"whitelist"`
 }
 
+// handleFilteringAddURL is the handler for the POST /control/filtering/add_url
+// HTTP API.
 func (d *DNSFilter) handleFilteringAddURL(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	l := d.logger
@@ -168,7 +170,11 @@ func (d *DNSFilter) handleFilteringAddURL(w http.ResponseWriter, r *http.Request
 	}
 
 	if strg := d.currentStorage(); strg != nil {
-		d.addFilterToStorage(ctx, strg, filt, filt.white)
+		err = d.addFilterToStorage(ctx, strg, filt, filt.white)
+		if err != nil {
+			// TODO(d.kolyshev):  Write HTTP error.
+			l.ErrorContext(ctx, "adding filter to storage", slogutil.KeyError, err)
+		}
 	}
 
 	d.conf.ConfModifier.Apply(ctx)
@@ -188,6 +194,8 @@ func (d *DNSFilter) handleFilteringAddURL(w http.ResponseWriter, r *http.Request
 	}
 }
 
+// handleFilteringRemoveURL is the handler for the POST
+// /control/filtering/remove_url HTTP API.
 func (d *DNSFilter) handleFilteringRemoveURL(w http.ResponseWriter, r *http.Request) {
 	type request struct {
 		URL       string `json:"url"`
@@ -313,6 +321,8 @@ type filterURLReq struct {
 	Whitelist bool              `json:"whitelist"`
 }
 
+// handleFilteringSetURL is the handler for the POST /control/filtering/set_url
+// HTTP API.
 func (d *DNSFilter) handleFilteringSetURL(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	l := d.logger
@@ -360,8 +370,10 @@ func (d *DNSFilter) handleFilteringSetURL(w http.ResponseWriter, r *http.Request
 	}
 
 	if restart {
-		if strg := d.currentStorage(); strg != nil {
-			d.updateStorageFilter(ctx, strg, fj.Data.URL, fj.Whitelist)
+		err = d.updateStorageFilter(ctx, fj.Data.URL, fj.Whitelist)
+		if err != nil {
+			// TODO(d.kolyshev):  Write HTTP error.
+			l.ErrorContext(ctx, "updating filter in storage", slogutil.KeyError, err)
 		}
 	}
 
@@ -376,6 +388,8 @@ type filteringRulesReq struct {
 	Rules []string `json:"rules"`
 }
 
+// handleFilteringSetRules is the handler for the POST
+// /control/filtering/set_rules HTTP API.
 func (d *DNSFilter) handleFilteringSetRules(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 
@@ -397,6 +411,7 @@ func (d *DNSFilter) handleFilteringSetRules(w http.ResponseWriter, r *http.Reque
 	if strg := d.currentStorage(); strg != nil {
 		err = strg.SetCustomRules(req.Rules)
 		if err != nil {
+			// TODO(d.kolyshev):  Write HTTP error.
 			d.logger.ErrorContext(ctx, "setting custom rules in storage", slogutil.KeyError, err)
 		}
 	}
@@ -405,6 +420,8 @@ func (d *DNSFilter) handleFilteringSetRules(w http.ResponseWriter, r *http.Reque
 	d.EnableFilters(true)
 }
 
+// handleFilteringRefresh is the handler for the POST /control/filtering/refresh
+// HTTP API.
 func (d *DNSFilter) handleFilteringRefresh(w http.ResponseWriter, r *http.Request) {
 	type Req struct {
 		White bool `json:"whitelist"`
@@ -480,7 +497,8 @@ func filterToJSON(f FilterYAML) filterJSON {
 	return fj
 }
 
-// Get filtering configuration
+// handleFilteringStatus is the handler for the GET /control/filtering/status
+// HTTP API.
 func (d *DNSFilter) handleFilteringStatus(w http.ResponseWriter, r *http.Request) {
 	resp := filteringConfig{}
 	d.conf.filtersMu.RLock()
@@ -500,7 +518,8 @@ func (d *DNSFilter) handleFilteringStatus(w http.ResponseWriter, r *http.Request
 	aghhttp.WriteJSONResponseOK(r.Context(), d.logger, w, r, resp)
 }
 
-// Set filtering configuration
+// handleFilteringConfig is the handler for the POST /control/filtering/config
+// HTTP API.
 func (d *DNSFilter) handleFilteringConfig(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	l := d.logger
