@@ -537,7 +537,7 @@ func TestDHCPServer_ServeEther4_requestInitReboot(t *testing.T) {
 			clientHWAddr: testHWExpired,
 			flags:        dhcpsvc.FlagsBroadcast,
 		}),
-		want: testLease4ExpiredRenewed,
+		want: testLease4Expired,
 		name: "expired_extends",
 		wantOpts: layers.DHCPOptions{
 			newOptMessageType(t, layers.DHCPMsgTypeAck),

@@ -461,17 +461,6 @@ var (
 		IsStatic: false,
 	}
 
-	// testLease4ExpiredRenewed is [testLease4Expired] with its expiry extended
-	// by a full [testLeaseTTL] from [testCurrentTime], as expected after a
-	// successful renew or init-reboot of an expired lease.
-	testLease4ExpiredRenewed = &dhcpsvc.Lease{
-		IP:       testIPv4Expired,
-		HWAddr:   testHWExpired,
-		Expiry:   testExpiryExpiredLease,
-		Hostname: testLease4HostnameExpired,
-		IsStatic: false,
-	}
-
 	// testLease4Unknown is a common lease for an unknown DHCPv4 client,
 	// allocated from the start of the test range.
 	testLease4Unknown = &dhcpsvc.Lease{
