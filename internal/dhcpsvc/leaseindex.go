@@ -130,9 +130,7 @@ func (idx *leaseIndex) checkAdd(l *Lease, iface *netInterface) (err error) {
 // put adds l into idx and into iface without any checks.  l must be checked
 // with [leaseIndex.checkAdd].
 func (idx *leaseIndex) put(l *Lease, iface *netInterface) {
-	if !l.IsBlocked() {
-		iface.addAndSetLease(iface.indexKey(l.HWAddr), l)
-	}
+	iface.addAndSetLease(iface.indexKey(l.HWAddr), l)
 	idx.index(l)
 }
 

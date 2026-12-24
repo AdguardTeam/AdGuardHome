@@ -46,9 +46,11 @@ func newIPRange(start, end netip.Addr) (r ipRange, err error) {
 		}
 	}
 
-	addr, ok := firstReservedAddr(start, end)
-	if ok {
-		return ipRange{}, fmt.Errorf("%s-%s contains reserved address %s", start, end, addr)
+	if start.Is6() {
+		addr, ok := firstReservedAddr(start, end)
+		if ok {
+			return ipRange{}, fmt.Errorf("%s-%s contains reserved address %s", start, end, addr)
+		}
 	}
 
 	return ipRange{
