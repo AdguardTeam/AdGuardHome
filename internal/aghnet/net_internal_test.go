@@ -127,7 +127,7 @@ func TestBroadcastFromIPNet(t *testing.T) {
 	}, {
 		pref: netip.PrefixFrom(known4, 20),
 		want: netip.MustParseAddr("192.168.15.255"),
-		name: "full",
+		name: "ipv4_subnet",
 	}, {
 		pref: netip.PrefixFrom(known6, netutil.IPv6BitLen),
 		want: known6,

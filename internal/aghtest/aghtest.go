@@ -59,8 +59,10 @@ const testTimeout = 1 * time.Second
 func StartLocalhostUpstream(tb testing.TB, h dns.Handler) (addr *url.URL) {
 	tb.Helper()
 
-	startCh := make(chan netip.AddrPort)
-	defer close(startCh)
+	// Do not close startCh to prevent sending to a closed channel on the
+	// timeout path.
+	startCh := make(chan netip.AddrPort, 1)
+
 	errCh := make(chan error)
 
 	srv := &dns.Server{
