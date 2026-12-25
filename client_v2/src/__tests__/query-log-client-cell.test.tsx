@@ -31,12 +31,12 @@ describe('Query log client cell', () => {
                     client_id: 'phoneamber',
                     client_info: {
                         name: 'phone-amber',
+                        persistent: true,
                         disallowed: false,
                         disallowed_rule: '',
                         whois: {},
                     },
                 })}
-                clients={[{ name: 'phone-amber', ids: ['phoneamber'] }]}
             />
         ));
 
@@ -61,12 +61,12 @@ describe('Query log client cell', () => {
                     client_id: 'phoneamber',
                     client_info: {
                         name: 'plex',
+                        persistent: false,
                         disallowed: false,
                         disallowed_rule: '',
                         whois: {},
                     },
                 })}
-                autoClients={[{ ip: '192.168.0.10', name: 'plex', source: 'rDNS' }]}
             />
         ));
 

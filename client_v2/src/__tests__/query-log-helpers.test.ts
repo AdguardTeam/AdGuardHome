@@ -149,40 +149,43 @@ describe('query log label helpers', () => {
 });
 
 describe('getClientDisplayName', () => {
-    const entry = {
-        client: '192.168.0.10',
-        client_id: 'phoneamber',
-        client_info: { name: 'phoneamber' },
-    };
-
-    test('uses the persistent client name before the Client ID and runtime hostname', () => {
+    test('uses the persistent client name before the Client ID', () => {
         expect(
-            getClientDisplayName(
-                entry,
-                [{ name: 'phone-amber', ids: ['phoneamber'] }],
-                [{ ip: '192.168.0.10', name: 'plex', source: 'rDNS' }],
-            ),
+            getClientDisplayName({
+                client: '192.168.0.10',
+                client_id: 'phoneamber',
+                client_info: { name: 'phone-amber', persistent: true },
+            }),
         ).toBe('phone-amber');
     });
 
     test('uses the Client ID before a runtime hostname', () => {
         expect(
-            getClientDisplayName(
-                { ...entry, client_info: { name: 'plex' } },
-                [],
-                [{ ip: '192.168.0.10', name: 'plex', source: 'rDNS' }],
-            ),
+            getClientDisplayName({
+                client: '192.168.0.10',
+                client_id: 'phoneamber',
+                client_info: { name: 'plex', persistent: false },
+            }),
         ).toBe('phoneamber');
     });
 
-    test('uses a runtime hostname when there is no persistent client or Client ID', () => {
+    test('uses a runtime hostname when there is no Client ID', () => {
         expect(
-            getClientDisplayName(
-                { client: '192.168.0.10', client_info: { name: 'plex' } },
-                [],
-                [{ ip: '192.168.0.10', name: 'plex', source: 'rDNS' }],
-            ),
+            getClientDisplayName({
+                client: '192.168.0.10',
+                client_info: { name: 'plex', persistent: false },
+            }),
         ).toBe('plex');
+    });
+
+    test('uses the Client ID when a persistent name is empty', () => {
+        expect(
+            getClientDisplayName({
+                client: '192.168.0.10',
+                client_id: 'phoneamber',
+                client_info: { name: '', persistent: true },
+            }),
+        ).toBe('phoneamber');
     });
 
     test('uses the IP address last', () => {

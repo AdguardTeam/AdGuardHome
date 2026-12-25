@@ -4,7 +4,6 @@ import cn from 'clsx';
 import { Icon } from 'panel/common/ui/Icon';
 import theme from 'panel/lib/theme';
 import { getClientDisplayName, getClientLocation } from 'panel/components/QueryLog/helpers';
-import type { AutoClient, Client } from 'panel/initialState';
 import type { NormalizedQueryLogItem } from 'panel/helpers/helpers';
 
 import s from '../LogTable.module.pcss';
@@ -12,13 +11,10 @@ import s from '../LogTable.module.pcss';
 type Props = {
     onSearchSelect: (value: string) => (event: MouseEvent) => void;
     row: NormalizedQueryLogItem;
-    clients?: Client[];
-    autoClients?: AutoClient[];
 };
 
 export const ClientCell = (props: Props) => {
-    const displayName = () =>
-        getClientDisplayName(props.row, props.clients, props.autoClients);
+    const displayName = () => getClientDisplayName(props.row);
     const showAddress = () => displayName() !== props.row.client;
     const clientLocation = () => getClientLocation(props.row.client_info?.whois);
 

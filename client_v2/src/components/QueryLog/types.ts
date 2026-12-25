@@ -21,6 +21,7 @@ export type RuleInfo = {
 
 export type ClientInfo = {
     name?: string;
+    persistent?: boolean;
     ids?: string[];
     tags?: string[];
     disallowed?: boolean;

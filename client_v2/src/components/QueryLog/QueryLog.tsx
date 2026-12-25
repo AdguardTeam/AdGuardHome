@@ -291,8 +291,6 @@ export const QueryLog = () => {
                         whitelistFilters={filteringState.whitelistFilters || []}
                         persistentClientIds={persistentClientIds()}
                         persistentClientsLoaded={!dashboardState.processingClients}
-                        clients={dashboardState.clients}
-                        autoClients={dashboardState.autoClients}
                     />
                 </div>
 
@@ -329,8 +327,6 @@ export const QueryLog = () => {
                                                         persistentClientsLoaded={
                                                             !dashboardState.processingClients
                                                         }
-                                                        clients={dashboardState.clients}
-                                                        autoClients={dashboardState.autoClients}
                                                     />
                                                 )}
                                             </For>
@@ -373,8 +369,6 @@ export const QueryLog = () => {
                         onDisableSafeSearch={handleDisableSafeSearch}
                         onRemoveRewrite={handleRemoveRewrite}
                         onEditRewrite={handleEditRewrite}
-                        clients={dashboardState.clients}
-                        autoClients={dashboardState.autoClients}
                     />
                 </Show>
 

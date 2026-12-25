@@ -22,7 +22,6 @@ import {
 } from '../../helpers';
 import { getQueryStatusKey } from 'panel/helpers/queryLog';
 import type { NormalizedQueryLogItem } from 'panel/helpers/helpers';
-import type { AutoClient, Client } from 'panel/initialState';
 import { Service } from '../../types';
 import { ActionsMenu } from '../ActionsMenu';
 
@@ -41,15 +40,13 @@ type Props = {
     onAddPersistentClient: (clientId: string) => void;
     persistentClientIds: string[];
     persistentClientsLoaded: boolean;
-    clients?: Client[];
-    autoClients?: AutoClient[];
 };
 
 export const LogCard = (props: Props) => {
     const displayDomain = () => props.entry.unicodeName || props.entry.domain;
     const proto = () => getProtocolName(props.entry.client_proto);
     const clientDetails = () => {
-        const displayName = getClientDisplayName(props.entry, props.clients, props.autoClients);
+        const displayName = getClientDisplayName(props.entry);
 
         return displayName !== props.entry.client ? displayName : '';
     };

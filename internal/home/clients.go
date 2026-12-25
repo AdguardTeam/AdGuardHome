@@ -391,6 +391,7 @@ func (clients *clientsContainer) clientOrArtificial(
 	if ok {
 		return &querylog.Client{
 			Name:           cli.Name,
+			Persistent:     true,
 			IgnoreQueryLog: cli.IgnoreQueryLog,
 		}, false
 	}

@@ -5,7 +5,6 @@ import { Loader } from 'panel/common/ui/Loader';
 import { Table, TableColumn } from 'panel/common/ui/Table/Table';
 
 import type { NormalizedQueryLogItem } from 'panel/helpers/helpers';
-import type { AutoClient, Client } from 'panel/initialState';
 import { Service } from 'panel/components/QueryLog/types';
 import { hasPersistentClient, isBlockedReason } from 'panel/components/QueryLog/helpers';
 
@@ -39,8 +38,6 @@ type Props = {
     whitelistFilters: Filter[];
     persistentClientIds: string[];
     persistentClientsLoaded: boolean;
-    clients?: Client[];
-    autoClients?: AutoClient[];
 };
 
 export const LogTable = (props: Props) => {
@@ -90,12 +87,7 @@ export const LogTable = (props: Props) => {
             key: 'client',
             header: { text: intl.getMessage('client_table_header') },
             render: (_value: unknown, row: NormalizedQueryLogItem) => (
-                <ClientCell
-                    onSearchSelect={handleSearchSelect}
-                    row={row}
-                    clients={props.clients}
-                    autoClients={props.autoClients}
-                />
+                <ClientCell onSearchSelect={handleSearchSelect} row={row} />
             ),
             sortable: false,
         },

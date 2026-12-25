@@ -25,7 +25,6 @@ import {
 } from '../../helpers';
 import { getQueryStatusKey } from 'panel/helpers/queryLog';
 import type { NormalizedQueryLogItem } from 'panel/helpers/helpers';
-import type { AutoClient, Client } from 'panel/initialState';
 import { Service } from '../../types';
 import type { RewriteEntry } from 'panel/api/model/rewriteEntry';
 
@@ -47,8 +46,6 @@ type Props = {
     onDisableSafeSearch: () => void;
     onRemoveRewrite: (rewrite: RewriteEntry) => void;
     onEditRewrite: (rewrite: RewriteEntry) => void;
-    clients?: Client[];
-    autoClients?: AutoClient[];
 };
 
 const formatResponses = (responses: { value?: string; type?: string; ttl?: number }[] = []) =>
@@ -89,7 +86,7 @@ export const DetailModal = (props: Props) => {
         });
     const statusClassName = () => getStatusClassName(props.entry.reason);
     const clientName = () => {
-        const displayName = getClientDisplayName(props.entry, props.clients, props.autoClients);
+        const displayName = getClientDisplayName(props.entry);
 
         return displayName !== props.entry.client ? displayName : '';
     };

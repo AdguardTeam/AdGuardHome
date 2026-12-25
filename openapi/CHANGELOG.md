@@ -2,6 +2,10 @@
 
 <!-- TODO(a.garipov): Reformat in accordance with the KeepAChangelog spec. -->
 
+## v1.0.4: API changes (NOTE: Not released yet)
+
+- New `"persistent"` boolean property in the `QueryLogItemClient` object returned by the `GET /control/querylog` HTTP API shows whether `"name"` is a persistent client's name.
+
 ## v1.0.3: API changes
 
 - Properties `"port_dnscrypt"` and `"dnscrypt_config_file"` in `TlsConfig` are now marked as read-only. They can only be set through the configuration file and are ignored in `POST /control/tls/configure` and `POST /control/tls/validate`.
