@@ -28,6 +28,13 @@ See also the [v1.0.4 GitHub milestone][ms-v1.0.4].
 
 NOTE: Add new changes BELOW THIS COMMENT.
 -->
+
+### Fixed
+
+- Touch tooltips in the new UI closing on any tap inside them ([#8868]).
+
+[#8868]: https://github.com/AdguardTeam/AdGuardHome/issues/8868
+
 <!--
 NOTE: Add new changes ABOVE THIS COMMENT.
 -->
