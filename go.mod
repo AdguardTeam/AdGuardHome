@@ -5,7 +5,8 @@ go 1.27.5
 require (
 	github.com/AdguardTeam/dnscrypt v0.0.3
 	github.com/AdguardTeam/dnsproxy v0.87.1
-	github.com/AdguardTeam/golibs v0.35.22
+	// TODO(m.kazantsev): !! Update to a stable tag when it is available.
+	github.com/AdguardTeam/golibs v0.35.23-0.20261224163134-0508a3f1ebab
 	github.com/AdguardTeam/urlfilter v0.23.4
 	github.com/NYTimes/gziphandler v1.1.1
 	github.com/bluele/gcache v0.0.2
@@ -101,7 +102,7 @@ require (
 	go.opentelemetry.io/otel/metric v1.48.0 // indirect
 	go.opentelemetry.io/otel/trace v1.48.0 // indirect
 	go.yaml.in/yaml/v3 v3.0.6 // indirect
-	golang.org/x/exp v0.0.0-20261214193729-c46b427933ef // indirect
+	golang.org/x/exp v0.0.0-20261216152054-b7a3c825e62f // indirect
 	golang.org/x/exp/typeparams v0.0.0-20261214193729-c46b427933ef // indirect
 	golang.org/x/mod v0.44.0 // indirect
 	golang.org/x/sync v0.25.0 // indirect
