@@ -32,6 +32,12 @@ NOTE: Add new changes BELOW THIS COMMENT.
 NOTE: Add new changes ABOVE THIS COMMENT.
 -->
 
+### Fixed
+
+- The upstream servers test in the new web interface showing a success message when servers from the upstream DNS file were not tested ([#8883]).
+
+[#8883]: https://github.com/AdguardTeam/AdGuardHome/issues/8883
+
 ## [v1.0.3] - 2026-12-21
 
 See also the [v1.0.3 GitHub milestone][ms-v1.0.3].

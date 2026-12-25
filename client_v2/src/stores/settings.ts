@@ -9,7 +9,7 @@ import {
     safesearchSettings,
     testUpstreamDNS,
 } from 'panel/api/generated';
-import { addErrorToast, addSuccessToast, createUndoToast } from './toasts';
+import { addErrorToast, addSuccessToast, addWarningToast, createUndoToast } from './toasts';
 import { splitByNewLine } from 'panel/helpers/helpers';
 import intl from 'panel/common/intl';
 import type { SafeSearchConfig } from 'panel/api/model/safeSearchConfig';
@@ -203,7 +203,13 @@ export const testUpstreamWithFormValues = async (
             return message;
         });
 
-        if (testMessages.every((message) => message === 'OK' || message.startsWith('WARNING:'))) {
+        if (upstreamDnsFile) {
+            addWarningToast({
+                error: intl.getMessage('dns_test_upstream_file_skipped_toast'),
+            });
+        } else if (
+            testMessages.every((message) => message === 'OK' || message.startsWith('WARNING:'))
+        ) {
             addSuccessToast(intl.getMessage('dns_test_ok_toast'));
         }
     } catch (error) {

@@ -323,6 +323,7 @@
   "dns_test_not_ok_toast": "Upstream %key% passed syntax check but failed the test. Verify the upstream settings",
   "dns_test_ok_toast": "All upstreams are operational",
   "dns_test_parsing_error_toast": "Failed to extract upstream name from line %number% in the %section% section. Check the line format",
+  "dns_test_upstream_file_skipped_toast": "Upstream servers from the file were skipped. Only fallback and private upstream servers were tested",
   "dns_test_upstreams": "Test upstreams",
   "dns_test_warning_toast": "Upstream %key% did not respond to the DNS query. Verify the upstream settings",
   "dns_ttl_value": "%value% s",
