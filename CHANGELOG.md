@@ -28,6 +28,15 @@ See also the [v1.0.4 GitHub milestone][ms-v1.0.4].
 
 NOTE: Add new changes BELOW THIS COMMENT.
 -->
+
+### Fixed
+
+- DNS responses waiting for unrelated IP set writes on Linux.
+
+- IP set connections left open after initialization errors on Linux.
+
+- Incorrect average DNS processing time when traffic varied between hours or the reporting interval was long.
+
 <!--
 NOTE: Add new changes ABOVE THIS COMMENT.
 -->
