@@ -255,6 +255,20 @@ describe('testUpstreamWithFormValues', () => {
         expect(mocks.addSuccessToast).toHaveBeenCalledWith('dns_test_ok_toast');
         expect(mocks.addWarningToast).not.toHaveBeenCalled();
     });
+
+    it('does not report success when an upstream responds with a warning', async () => {
+        mocks.testUpstreamDNS.mockResolvedValueOnce({
+            upstream: 'WARNING: server did not respond',
+        });
+
+        await testUpstreamWithFormValues(formValues);
+
+        expect(mocks.addErrorToast).toHaveBeenCalledWith({
+            error: 'dns_test_warning_toast',
+        });
+        expect(mocks.addSuccessToast).not.toHaveBeenCalled();
+        expect(mocks.addWarningToast).not.toHaveBeenCalled();
+    });
 });
 
 describe('initSettings — initialized flag', () => {
