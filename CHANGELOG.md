@@ -34,7 +34,7 @@ NOTE: Add new changes ABOVE THIS COMMENT.
 
 ### Fixed
 
-- The upstream servers test in the new web interface showing a success message when servers from the upstream DNS file were not tested ([#8883]).
+- The upstream test in the new web interface reporting success when file-based upstreams were skipped, results contained warnings, or no servers were tested ([#8883]).
 
 [#8883]: https://github.com/AdguardTeam/AdGuardHome/issues/8883
 

@@ -207,7 +207,10 @@ export const testUpstreamWithFormValues = async (
             addWarningToast({
                 error: intl.getMessage('dns_test_upstream_file_skipped_toast'),
             });
-        } else if (testMessages.every((message) => message === 'OK')) {
+        } else if (
+            testMessages.length > 0 &&
+            testMessages.every((message) => message === 'OK')
+        ) {
             addSuccessToast(intl.getMessage('dns_test_ok_toast'));
         }
     } catch (error) {

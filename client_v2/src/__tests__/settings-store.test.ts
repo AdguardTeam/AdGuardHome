@@ -222,8 +222,20 @@ describe('testUpstreamWithFormValues', () => {
     it('still checks fallback and private servers and warns when an upstream file is configured', async () => {
         mocks.testUpstreamDNS.mockResolvedValueOnce({ fallback: 'OK', private: 'OK' });
 
-        await testUpstreamWithFormValues(formValues, '/etc/upstreams');
+        await testUpstreamWithFormValues(
+            {
+                ...formValues,
+                local_ptr_upstreams: '192.168.1.1',
+                fallback_dns: '9.9.9.9\n149.112.112.112',
+            },
+            '/etc/upstreams',
+        );
 
+        expect(mocks.testUpstreamDNS).toHaveBeenCalledWith({
+            bootstrap_dns: ['1.1.1.1'],
+            private_upstream: ['192.168.1.1'],
+            fallback_dns: ['9.9.9.9', '149.112.112.112'],
+        });
         expect(mocks.addWarningToast).toHaveBeenCalledWith({
             error: 'dns_test_upstream_file_skipped_toast',
         });
@@ -268,6 +280,30 @@ describe('testUpstreamWithFormValues', () => {
         });
         expect(mocks.addSuccessToast).not.toHaveBeenCalled();
         expect(mocks.addWarningToast).not.toHaveBeenCalled();
+    });
+
+    it('does not report success when the response contains no tested upstreams', async () => {
+        mocks.testUpstreamDNS.mockResolvedValueOnce({});
+
+        await testUpstreamWithFormValues(formValues);
+
+        expect(mocks.addSuccessToast).not.toHaveBeenCalled();
+        expect(mocks.addWarningToast).not.toHaveBeenCalled();
+        expect(mocks.addErrorToast).not.toHaveBeenCalled();
+    });
+
+    it('does not report success for comment-only upstreams', async () => {
+        mocks.testUpstreamDNS.mockResolvedValueOnce({});
+
+        await testUpstreamWithFormValues({
+            ...formValues,
+            upstream_dns: '# comment\n! comment',
+        });
+
+        expect(mocks.testUpstreamDNS).toHaveBeenCalledWith(
+            expect.objectContaining({ upstream_dns: [] }),
+        );
+        expect(mocks.addSuccessToast).not.toHaveBeenCalled();
     });
 });
 
