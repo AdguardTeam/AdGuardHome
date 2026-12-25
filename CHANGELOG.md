@@ -28,6 +28,17 @@ See also the [v1.0.4 GitHub milestone][ms-v1.0.4].
 
 NOTE: Add new changes BELOW THIS COMMENT.
 -->
+
+### Fixed
+
+- A successful blocklist or allowlist update could remain inactive when the other list type failed to refresh.
+
+- DNS requests could stall during reconfiguration when resolving a replacement hostname for a blocked site.
+
+- Statistics could mix two configurations during a settings change and retain more counters than needed when ranking results.
+
+- Upstream response times could include durations from a different hour than the response counts, and the dashboard could return more than 100 averages.
+
 <!--
 NOTE: Add new changes ABOVE THIS COMMENT.
 -->
