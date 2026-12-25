@@ -28,6 +28,11 @@ See also the [v1.0.4 GitHub milestone][ms-v1.0.4].
 
 NOTE: Add new changes BELOW THIS COMMENT.
 -->
+
+### Fixed
+
+- Buffered query log entries being discarded when opening or writing the log file fails.
+
 <!--
 NOTE: Add new changes ABOVE THIS COMMENT.
 -->

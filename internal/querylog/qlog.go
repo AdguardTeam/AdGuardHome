@@ -12,7 +12,6 @@ import (
 	"github.com/AdguardTeam/AdGuardHome/internal/aghnet"
 	"github.com/AdguardTeam/AdGuardHome/internal/configmgr"
 	"github.com/AdguardTeam/AdGuardHome/internal/filtering"
-	"github.com/AdguardTeam/golibs/container"
 	"github.com/AdguardTeam/golibs/errors"
 	"github.com/AdguardTeam/golibs/logutil/slogutil"
 	"github.com/AdguardTeam/golibs/timeutil"
@@ -37,19 +36,22 @@ type queryLog struct {
 
 	findClient func(ids []string) (c *Client, err error)
 
-	// buffer contains recent log entries.  The entries in this buffer must not
-	// be modified.
-	buffer *container.RingBuffer[*logEntry]
+	// retryAt limits automatic flushes after a failure.  Shutdown always
+	// attempts a final flush.
+	retryAt time.Time
 
 	// logFile is the path to the log file.
 	logFile string
 
-	// bufferLock protects buffer.
+	// buffer contains recent log entries.  The entries in this buffer must not
+	// be modified.
+	buffer logBuffer
+
+	// bufferLock protects buffer, retryAt, and flushPending.
 	bufferLock sync.RWMutex
 
 	// fileFlushLock synchronizes a file-flushing goroutine and main thread.
 	fileFlushLock sync.Mutex
-	fileWriteLock sync.Mutex
 
 	flushPending bool
 }
@@ -154,6 +156,7 @@ func (l *queryLog) clear(ctx context.Context) {
 		defer l.bufferLock.Unlock()
 
 		l.buffer.Clear()
+		l.retryAt = time.Time{}
 		l.flushPending = false
 	}()
 
@@ -215,13 +218,11 @@ func newLogEntry(ctx context.Context, logger *slog.Logger, params *AddParams) (e
 // Add implements the [QueryLog] interface for *queryLog.
 func (l *queryLog) Add(params *AddParams) {
 	var isEnabled, fileIsEnabled bool
-	var memSize uint
 	func() {
 		l.confMu.RLock()
 		defer l.confMu.RUnlock()
 
 		isEnabled, fileIsEnabled = l.conf.Enabled, l.conf.FileEnabled
-		memSize = l.conf.MemSize
 	}()
 
 	if !isEnabled {
@@ -249,17 +250,33 @@ func (l *queryLog) Add(params *AddParams) {
 
 	l.buffer.Push(entry)
 
-	if !l.flushPending && fileIsEnabled && l.buffer.Len() >= memSize {
-		l.flushPending = true
-
-		// TODO(s.chzhen):  Fix occasional rewrite of entires.
-		go func() {
-			flushErr := l.flushLogBuffer(ctx)
-			if flushErr != nil {
-				l.logger.ErrorContext(ctx, "flushing after adding", slogutil.KeyError, flushErr)
-			}
-		}()
+	if fileIsEnabled && !l.flushPending && l.shouldFlush() {
+		l.scheduleFlush(ctx)
 	}
+}
+
+// scheduleFlush stages entries before handing off to the writer.  The batch
+// stays in the log so that clear and shutdown can reach it even if the
+// goroutine hasn't started.  The caller must hold bufferLock.
+func (l *queryLog) scheduleFlush(ctx context.Context) {
+	l.buffer.stage()
+	l.flushPending = true
+	go func() {
+		flushErr := l.flushLogBuffer(ctx)
+		if flushErr != nil {
+			l.logger.ErrorContext(ctx, "flushing after adding", slogutil.KeyError, flushErr)
+		}
+	}()
+}
+
+// shouldFlush reports whether the next addition should trigger a flush.
+// The caller must hold bufferLock.
+func (l *queryLog) shouldFlush() (ok bool) {
+	if !l.retryAt.IsZero() {
+		return !time.Now().Before(l.retryAt)
+	}
+
+	return l.buffer.RingBuffer.Len() >= l.buffer.size
 }
 
 // ShouldLog returns true if request for the host should be logged.
