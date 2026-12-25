@@ -111,6 +111,35 @@ describe('queryLogs store', () => {
         expect(lastCall).not.toHaveProperty('response_status');
     });
 
+    it('skips fetching pages when the status excludes every selected reason', async () => {
+        (queryLog as any).mockReset();
+        let pages = 0;
+        (queryLog as any).mockImplementation(async () => ({
+            data: Array.from({ length: 20 }, () => ({ reason: 'FilteredBlackList', question: {} })),
+            oldest: ++pages < 40 ? String(pages) : '',
+        }));
+
+        await setFilteredLogs({ search: '', status: 'allowed', reason: 'FilteredBlackList' });
+
+        expect(queryLog).not.toHaveBeenCalled();
+        expect(queryLogsState.logs).toEqual([]);
+        expect(queryLogsState.isEntireLog).toBe(true);
+        expect(queryLogsState.processingGetLogs).toBe(false);
+    });
+
+    it('keeps compatible status and reason filters', async () => {
+        (queryLog as any).mockReset();
+        (queryLog as any).mockResolvedValueOnce({
+            data: [{ reason: 'RewriteEtcHosts', question: {} }],
+            oldest: '',
+        });
+
+        await setFilteredLogs({ search: '', status: 'rewritten', reason: 'Rewrite' });
+
+        expect(queryLog).toHaveBeenCalledTimes(1);
+        expect(queryLogsState.logs).toHaveLength(1);
+    });
+
     it('does not mark the log as complete when additional loading stops', async () => {
         (queryLog as any).mockResolvedValue({
             data: [],
@@ -253,6 +282,34 @@ describe('queryLogs store — stale responses', () => {
         expect(queryLogsState.logs).toHaveLength(1);
         expect(queryLogsState.logs[0]?.reason).toBe('NotFilteredNotFound');
         expect(queryLogsState.processingAdditionalLogs).toBe(false);
+    });
+
+    it('allows paging a new search while a superseded page is pending', async () => {
+        resetStore(queryLogsState, { oldest: 'previous' });
+        const stalePage = deferred<{ data: unknown[]; oldest: string }>();
+        const freshPage = deferred<{ data: unknown[]; oldest: string }>();
+        (queryLog as any)
+            .mockReturnValueOnce(stalePage.promise)
+            .mockResolvedValueOnce({
+                data: Array.from({ length: 20 }, () => ({ reason: 'Rewrite', question: {} })),
+                oldest: 'current',
+            })
+            .mockReturnValueOnce(freshPage.promise);
+
+        const stale = getAdditionalLogs();
+        await setFilteredLogs({ search: 'example.org', status: 'all', reason: 'all' });
+        const fresh = getAdditionalLogs();
+        stalePage.reject(new Error('late failure'));
+        await stale;
+
+        expect(addErrorToast).not.toHaveBeenCalled();
+        expect(queryLogsState.processingAdditionalLogs).toBe(true);
+        expect(queryLog).toHaveBeenCalledTimes(3);
+
+        freshPage.resolve({ data: [], oldest: '' });
+        await fresh;
+        expect(queryLogsState.processingAdditionalLogs).toBe(false);
+        expect(queryLogsState.isEntireLog).toBe(true);
     });
 
     it('refuses a second additional load while one is pending', async () => {

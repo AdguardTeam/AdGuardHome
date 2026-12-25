@@ -28,6 +28,21 @@ See also the [v1.0.4 GitHub milestone][ms-v1.0.4].
 
 NOTE: Add new changes BELOW THIS COMMENT.
 -->
+
+### Changed
+
+- DNS filtering skips a separate allowlist lookup when no allowlists are configured.
+
+### Fixed
+
+- Updating only one DNS cache TTL bound could leave an invalid configuration if it conflicted with the other bound.
+
+- Client lookups waiting for slow ARP table refreshes.
+
+- Statistics flushing could continue after shutdown, and a failed database reopen could appear to reset statistics successfully.
+
+- The query log requesting unnecessary pages for incompatible status and reason filters, and an earlier request delaying pagination of a new search.
+
 <!--
 NOTE: Add new changes ABOVE THIS COMMENT.
 -->
