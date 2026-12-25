@@ -73,8 +73,8 @@ export const Tooltip = (props: Props) => {
     useOutsideDismiss(
         () => isTouch() && tapOpen(),
         () => setTapOpen(false),
-        triggerRef,
-        contentRef,
+        () => triggerRef,
+        () => contentRef,
     );
 
     // Zag.js Tooltip's "disabled" prop only closes an already-open tooltip
