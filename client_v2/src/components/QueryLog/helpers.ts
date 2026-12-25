@@ -222,13 +222,10 @@ export const hasPersistentClient = (
         client_id?: string;
         client_info?: { name?: string; ids?: string[] } | null;
     },
-    persistentClientIds: string[],
+    persistentClientIds: ReadonlySet<string>,
 ): boolean => {
-    const entryIds = [entry.client, entry.client_id, ...(entry.client_info?.ids ?? [])].filter(
-        Boolean,
-    );
-
-    return entryIds.some((entryId) => persistentClientIds.includes(entryId));
+    const hasId = (id?: string) => !!id && persistentClientIds.has(id);
+    return hasId(entry.client) || hasId(entry.client_id) || !!entry.client_info?.ids?.some(hasId);
 };
 
 export const getResponseDetails = ({

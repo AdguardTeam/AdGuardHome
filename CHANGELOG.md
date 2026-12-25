@@ -28,6 +28,11 @@ See also the [v1.0.4 GitHub milestone][ms-v1.0.4].
 
 NOTE: Add new changes BELOW THIS COMMENT.
 -->
+
+### Fixed
+
+- Stale search text and results after changing query log filters, and repeated page requests after a loading error in the new web interface.
+
 <!--
 NOTE: Add new changes ABOVE THIS COMMENT.
 -->

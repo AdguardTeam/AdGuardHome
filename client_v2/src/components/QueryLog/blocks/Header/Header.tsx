@@ -21,6 +21,7 @@ type Props = {
     onStatusFilterChange: (status: string) => void;
     onReasonFilterChange: (reason: string) => void;
     currentSearch: string;
+    searchResetToken?: number;
     currentStatus: string;
     currentReason: string;
     isLoading: boolean;
@@ -112,17 +113,27 @@ export const Header = (props: Props) => {
     let debounceTimer: ReturnType<typeof setTimeout> | null = null;
     const isMobile = useIsMobile();
 
+    const cancelPendingSearch = () => {
+        if (debounceTimer !== null) {
+            clearTimeout(debounceTimer);
+            debounceTimer = null;
+        }
+    };
+
+    // The parent applies the route in its first effect, so the initial store
+    // value read during render can still belong to the previous visit.
     createEffect(
         on(
-            () => props.currentSearch,
-            (value) => {
-                if (value === lastSubmitted()) {
+            [() => props.currentSearch, () => props.searchResetToken],
+            ([value, token], previous) => {
+                if (value === lastSubmitted() && token === previous?.[1]) {
                     return;
                 }
+                // A route change takes precedence over an unsubmitted search.
+                cancelPendingSearch();
                 setLastSubmitted(value);
                 setSearchValue(value);
             },
-            { defer: true },
         ),
     );
 
@@ -136,28 +147,20 @@ export const Header = (props: Props) => {
         const value = (e.target as HTMLInputElement).value;
         setSearchValue(value);
 
-        if (debounceTimer) {
-            clearTimeout(debounceTimer);
-        }
-
+        cancelPendingSearch();
         debounceTimer = setTimeout(() => {
+            debounceTimer = null;
             submitSearch(value);
         }, DEBOUNCE_FILTER_TIMEOUT);
     };
 
     const handleClearSearch = () => {
-        if (debounceTimer) {
-            clearTimeout(debounceTimer);
-        }
+        cancelPendingSearch();
         setSearchValue('');
         submitSearch('');
     };
 
-    onCleanup(() => {
-        if (debounceTimer) {
-            clearTimeout(debounceTimer);
-        }
-    });
+    onCleanup(cancelPendingSearch);
 
     const selectedStatus = createMemo(
         () => STATUS_OPTIONS.find((opt) => opt.value === props.currentStatus) || STATUS_OPTIONS[0],
