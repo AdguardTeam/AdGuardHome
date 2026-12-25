@@ -117,7 +117,7 @@ func (f *Filter) Refresh(
 	cacheDir string,
 	maxSize datasize.ByteSize,
 ) (parseRes *ParseResult, err error) {
-	cachePath := filepath.Join(cacheDir, f.uid.String()+".txt")
+	cachePath := f.cachePath(cacheDir)
 
 	switch s := f.url.Scheme; s {
 	case "http", "https":
@@ -142,6 +142,12 @@ func (f *Filter) Refresh(
 	}
 
 	return parseRes, nil
+}
+
+// cachePath returns the path of the cache file for this rule-list filter.
+func (f *Filter) cachePath(cacheDir string) (p string) {
+	// TODO(d.kolyshev):  Consider saving the result of + ".txt".
+	return filepath.Join(cacheDir, f.uid.String()+".txt")
 }
 
 // setFromHTTP sets the rule-list filter's data from its URL.  It also caches

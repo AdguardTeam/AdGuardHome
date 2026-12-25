@@ -22,7 +22,7 @@ type Engine struct {
 	// logger is used to log the operation of the engine and its refreshes.
 	logger *slog.Logger
 
-	// mu protects engine and storage.
+	// mu protects engine, storage, and closed.
 	//
 	// TODO(a.garipov): See if anything else should be protected.
 	mu *sync.RWMutex
@@ -38,6 +38,9 @@ type Engine struct {
 
 	// filters is the data about rule filters in this engine.
 	filters []*Filter
+
+	// closed is true if engine has been closed.
+	closed bool
 }
 
 // EngineConfig is the configuration for rule-list filtering engines created by
@@ -51,12 +54,13 @@ type EngineConfig struct {
 	Name string
 
 	// Filters is the data about rule lists in this engine.  There must be no
-	// other references to the items of this slice.  Each item must not be nil.
+	// other references to the items of this slice.  Each item must not be nil
+	// and must have a unique [Filter.urlFilterID].
 	Filters []*Filter
 }
 
 // NewEngine returns a new rule-list filtering engine.  The engine is not
-// refreshed, so a refresh should be performed before use.
+// refreshed, so a refresh should be performed before use.  c must be valid.
 func NewEngine(c *EngineConfig) (e *Engine) {
 	return &Engine{
 		logger:  c.Logger,
@@ -70,6 +74,12 @@ func NewEngine(c *EngineConfig) (e *Engine) {
 func (e *Engine) Close() (err error) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
+
+	if e.closed {
+		return nil
+	}
+
+	e.closed = true
 
 	if e.storage == nil {
 		return nil
@@ -138,7 +148,7 @@ func (e *Engine) Refresh(
 	ruleLists, errs := engRefr.process(ctx, filtersToRefresh)
 	if isOneTimeoutError(errs) {
 		// Don't wrap the error since it's informative enough as is.
-		return err
+		return errs[0]
 	}
 
 	storage, err := filterlist.NewRuleStorage(ruleLists)
@@ -158,6 +168,15 @@ func (e *Engine) Refresh(
 func (e *Engine) resetStorage(ctx context.Context, storage *filterlist.RuleStorage) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
+
+	if e.closed {
+		err := storage.Close()
+		if err != nil {
+			e.logger.WarnContext(ctx, "closing discarded storage", slogutil.KeyError, err)
+		}
+
+		return
+	}
 
 	prevStorage := e.storage
 	e.storage, e.engine = storage, urlfilter.NewDNSEngine(storage)
