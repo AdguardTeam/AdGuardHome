@@ -40,6 +40,7 @@ import (
 	"github.com/AdguardTeam/golibs/netutil"
 	"github.com/AdguardTeam/golibs/testutil"
 	"github.com/AdguardTeam/golibs/timeutil"
+	"github.com/c2h5oh/datasize"
 	"github.com/miekg/dns"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -567,6 +568,7 @@ func TestDoQServer(t *testing.T) {
 }
 
 func TestServerRace(t *testing.T) {
+	// TODO(f.setrakov): Remove.
 	t.Skip("TODO(e.burkov): inspect the golibs/cache package for locks")
 
 	filterConf := &filtering.Config{
@@ -621,7 +623,7 @@ func TestSafeSearch(t *testing.T) {
 	safeSearch, err := safesearch.NewDefault(ctx, &safesearch.DefaultConfig{
 		Logger:         testLogger,
 		ServicesConfig: safeSearchConf,
-		CacheSize:      uint(filterConf.SafeSearchCacheSize),
+		CacheSize:      datasize.ByteSize(filterConf.SafeSearchCacheSize),
 		CacheTTL:       time.Minute * time.Duration(filterConf.CacheTime),
 	})
 	require.NoError(t, err)

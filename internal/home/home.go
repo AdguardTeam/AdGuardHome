@@ -47,6 +47,7 @@ import (
 	"github.com/AdguardTeam/golibs/netutil/urlutil"
 	"github.com/AdguardTeam/golibs/osutil"
 	"github.com/AdguardTeam/golibs/osutil/executil"
+	"github.com/c2h5oh/datasize"
 )
 
 // Global context
@@ -587,7 +588,7 @@ func setupDNSFilteringConf(
 		Upstream:  sbUps,
 		TXTSuffix: sbTXTSuffix,
 		CacheTime: cacheTime,
-		CacheSize: uint(fltConf.SafeBrowsingCacheSize),
+		CacheSize: datasize.ByteSize(conf.SafeBrowsingCacheSize),
 	})
 
 	parUps, err := upstream.AddressToUpstream(defaultParentalServer, upsOpts)
@@ -600,14 +601,14 @@ func setupDNSFilteringConf(
 		Upstream:  parUps,
 		TXTSuffix: pcTXTSuffix,
 		CacheTime: cacheTime,
-		CacheSize: uint(fltConf.ParentalCacheSize),
+		CacheSize: datasize.ByteSize(conf.ParentalCacheSize),
 	})
 
 	logger := baseLogger.With(slogutil.KeyPrefix, safesearch.LogPrefix)
 	fltConf.SafeSearch, err = safesearch.NewDefault(ctx, &safesearch.DefaultConfig{
 		Logger:         logger,
 		ServicesConfig: &fltConf.SafeSearchConf,
-		CacheSize:      uint(fltConf.SafeSearchCacheSize),
+		CacheSize:      datasize.ByteSize(conf.SafeSearchCacheSize),
 		CacheTTL:       cacheTime,
 	})
 	if err != nil {
