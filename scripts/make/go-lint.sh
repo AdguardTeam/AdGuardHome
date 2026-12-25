@@ -3,7 +3,7 @@
 # This comment is used to simplify checking local copies of the script.  Bump
 # this number every time a significant change is made to this script.
 #
-# AdGuard-Project-Version: 20
+# AdGuard-Project-Version: 21
 
 set -e -f -u
 
@@ -23,8 +23,8 @@ fi
 
 # Simple analyzers
 
-# blocklist_imports is a simple best-effort check against unwanted packages.
-# The following packages are banned:
+# blocklist_imports is a simple best-effort check against unwanted packages. The
+# following packages are banned:
 #
 #   *  Package errors is replaced by our own package in the
 #      github.com/AdguardTeam/golibs module.
@@ -62,7 +62,8 @@ fi
 # OpenBSD support it.
 #
 # NOTE:  Exclude the security_windows.go, because it requires unsafe for the OS
-# APIs.
+# APIs, and systemnetworkdevice_bsd.go, because it requires unsafe for the BSD
+# BPF ioctls.
 #
 # TODO(a.garipov): Add golibs/log.
 blocklist_imports() {
@@ -74,6 +75,7 @@ blocklist_imports() {
 		-name '*.go' \
 		'!' '(' \
 		-name '*.pb.go' \
+		-o -path './internal/dhcpsvc/systemnetworkdevice_bsd.go' \
 		-o -path './internal/permcheck/security_windows.go' \
 		')' \
 		-exec \

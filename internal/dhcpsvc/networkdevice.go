@@ -103,7 +103,7 @@ type NetworkDevice interface {
 
 	// Addresses returns all IP addresses assigned to the device.  It must
 	// return at least one valid address, unless the implementation documents
-	// the opposite.
+	// the opposite.  The returned value must not be modified.
 	Addresses() (ips []netip.Addr)
 
 	// HardwareAddr returns the hardware (MAC) address of the device.  It must

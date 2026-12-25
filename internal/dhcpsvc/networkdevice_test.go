@@ -277,8 +277,7 @@ func TestNetworkDeviceConfig_Validate(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			err := tc.conf.Validate()
-			assert.ErrorIs(t, err, tc.wantErr)
+			assert.ErrorIs(t, tc.conf.Validate(), tc.wantErr)
 		})
 	}
 }

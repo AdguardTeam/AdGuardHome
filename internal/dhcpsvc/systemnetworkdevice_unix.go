@@ -1,10 +1,12 @@
-//go:build unix
+//go:build darwin || freebsd || linux || openbsd
 
 package dhcpsvc
 
 import (
-	"context"
 	"fmt"
+	"io"
+	"net"
+	"net/netip"
 
 	"github.com/AdguardTeam/golibs/errors"
 	"github.com/AdguardTeam/golibs/netutil"
@@ -162,13 +164,95 @@ func assembleEthernetFilter(family netutil.AddrFamily) (prog []bpf.RawInstructio
 	return prog, nil
 }
 
-// openPacketDevice returns an error wrapping [errors.ErrUnsupported] since not
-// yet implemented on this platform.  conf must be valid.
-//
-// TODO(e.burkov):  Implement.
-func openPacketDevice(
-	_ context.Context,
-	_ *NetworkDeviceConfig,
-) (dev NetworkDevice, err error) {
-	return nil, fmt.Errorf("packet devices: %w", errors.ErrUnsupported)
+// lookupInterface looks up the network interface with the given name and
+// validates that it is suitable for serving DHCP.
+func lookupInterface(name string) (ifi *net.Interface, err error) {
+	ifi, err = net.InterfaceByName(name)
+	if err != nil {
+		return nil, fmt.Errorf("looking up interface %q: %w", name, err)
+	}
+
+	switch {
+	case ifi.Flags&net.FlagLoopback != 0:
+		return nil, fmt.Errorf("interface %q: %w: loopback device", name, errors.ErrUnsupported)
+	case ifi.Flags&net.FlagUp == 0:
+		return nil, fmt.Errorf("interface %q: %w: interface is down", name, errors.ErrUnsupported)
+	}
+
+	err = netutil.ValidateMAC(ifi.HardwareAddr)
+	if err != nil {
+		return nil, fmt.Errorf("interface %q: hardware address: %w", name, err)
+	} else if len(ifi.HardwareAddr) != EUI48AddrLen {
+		return nil, fmt.Errorf(
+			"interface %q: hardware address %s: %w: not an ethernet address",
+			name,
+			ifi.HardwareAddr,
+			errors.ErrUnsupported,
+		)
+	}
+
+	return ifi, nil
+}
+
+// ifaceAddrs returns the IP addresses assigned to ifi.  Addresses that cannot
+// be converted to [netip.Addr] are skipped.
+func ifaceAddrs(ifi *net.Interface) (addrs []netip.Addr, err error) {
+	ips, err := ifi.Addrs()
+	if err != nil {
+		return nil, fmt.Errorf("getting addresses: %w", err)
+	}
+
+	addrs = make([]netip.Addr, 0, len(ips))
+	for _, netAddr := range ips {
+		var ip net.IP
+		switch a := netAddr.(type) {
+		case *net.IPAddr:
+			ip = a.IP
+		case *net.IPNet:
+			ip = a.IP
+		default:
+			continue
+		}
+
+		var addr netip.Addr
+		addr, err = netutil.IPToAddrNoMapped(ip)
+		if err != nil {
+			continue
+		}
+
+		addrs = append(addrs, addr)
+	}
+
+	return addrs, nil
+}
+
+// joinDHCPv6Multicast joins the DHCPv6 multicast groups on ifi and returns a
+// closer that leaves them.  ifi must not be nil.
+func joinDHCPv6Multicast(ifi *net.Interface) (c io.Closer, err error) {
+	conn, err := net.ListenPacket("udp6", "[::]:0")
+	if err != nil {
+		return nil, fmt.Errorf("listening udp6: %w", err)
+	}
+
+	pc := ipv6.NewPacketConn(conn)
+
+	var errs []error
+	for _, addr := range []netip.Addr{AllDHCPRelayAgentsAndServers, AllDHCPServers} {
+		joinErr := pc.JoinGroup(ifi, &net.UDPAddr{IP: addr.AsSlice()})
+		if joinErr != nil {
+			errs = append(errs, fmt.Errorf("joining %s: %w", addr, joinErr))
+		}
+	}
+
+	err = errors.Join(errs...)
+	if err != nil {
+		closeErr := conn.Close()
+		if closeErr != nil {
+			err = errors.Join(err, closeErr)
+		}
+
+		return nil, err
+	}
+
+	return conn, nil
 }

@@ -5,7 +5,12 @@ import (
 	"net/netip"
 	"slices"
 	"testing"
+	"time"
 
+	"github.com/AdguardTeam/golibs/errors"
+	"github.com/AdguardTeam/golibs/logutil/slogutil"
+	"github.com/AdguardTeam/golibs/netutil"
+	"github.com/AdguardTeam/golibs/timeutil"
 	"github.com/gopacket/gopacket"
 	"github.com/gopacket/gopacket/layers"
 	"github.com/stretchr/testify/assert"
@@ -47,6 +52,58 @@ func newTestEthernetPacket(
 	require.NoError(tb, err)
 
 	return gopacket.NewPacket(buf.Bytes(), layers.LayerTypeEthernet, gopacket.Default)
+}
+
+func TestNetworkDeviceConfig_Validate(t *testing.T) {
+	t.Parallel()
+
+	valid := &NetworkDeviceConfig{
+		Clock:       timeutil.SystemClock{},
+		Logger:      slogutil.NewDiscardLogger(),
+		Name:        "iface0",
+		ReadTimeout: time.Second,
+		Family:      netutil.AddrFamilyIPv4,
+	}
+	require.NoError(t, valid.Validate())
+
+	confBadFamily := *valid
+	confBadFamily.Family = 0
+
+	confBadTimeout := *valid
+	confBadTimeout.ReadTimeout = 0
+
+	confNoClock := *valid
+	confNoClock.Clock = nil
+
+	testCases := []struct {
+		conf    *NetworkDeviceConfig
+		wantErr error
+		name    string
+	}{{
+		conf:    valid,
+		wantErr: nil,
+		name:    "valid",
+	}, {
+		conf:    &confBadFamily,
+		wantErr: errors.ErrBadEnumValue,
+		name:    "bad_family",
+	}, {
+		conf:    &confBadTimeout,
+		wantErr: errors.ErrNotPositive,
+		name:    "bad_timeout",
+	}, {
+		conf:    &confNoClock,
+		wantErr: errors.ErrNoValue,
+		name:    "no_clock",
+	}}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			assert.ErrorIs(t, tc.conf.Validate(), tc.wantErr)
+		})
+	}
 }
 
 func TestNewFrameData4_addresses(t *testing.T) {
