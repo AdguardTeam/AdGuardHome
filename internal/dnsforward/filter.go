@@ -90,8 +90,8 @@ func isRewrittenCNAME(res *filtering.Result) (ok bool) {
 	}
 }
 
-// checkHostRules checks the host against filters.  It is safe for concurrent
-// use.
+// checkHostRules returns a result only when the host is blocked.  It is safe
+// for concurrent use.
 func (s *Server) checkHostRules(
 	host string,
 	rrtype rules.RRType,
@@ -101,11 +101,12 @@ func (s *Server) checkHostRules(
 	defer s.serverLock.RUnlock()
 
 	res, err := s.dnsFilter.CheckHostRules(host, rrtype, setts)
-	if err != nil {
+	if err != nil || !res.IsFiltered {
 		return nil, err
 	}
 
-	return &res, err
+	// Only allocate a result when the caller needs to keep it.
+	return new(res), nil
 }
 
 // filterDNSResponse checks each resource record of answer section of
@@ -150,11 +151,11 @@ func (s *Server) filterDNSResponse(
 			continue
 		}
 
-		l.DebugContext(ctx, "checked", "name", a.Header().Name)
+		l.LogAttrs(ctx, slog.LevelDebug, "checked", slog.String("name", a.Header().Name))
 
 		if err != nil {
 			return fmt.Errorf("filtering answer at index %d: %w", i, err)
-		} else if res != nil && res.IsFiltered {
+		} else if res != nil {
 			dctx.result = res
 			dctx.origResp = pctx.Res
 			pctx.Res = s.genDNSFilterMessage(ctx, l, pctx, res)
@@ -227,7 +228,7 @@ func (s *Server) filterSVCBHint(
 			return nil, fmt.Errorf("checking rules for %s: %w", h, err)
 		}
 
-		if res != nil && res.IsFiltered {
+		if res != nil {
 			return res, nil
 		}
 	}

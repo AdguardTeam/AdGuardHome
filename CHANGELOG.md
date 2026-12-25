@@ -28,6 +28,11 @@ See also the [v1.0.4 GitHub milestone][ms-v1.0.4].
 
 NOTE: Add new changes BELOW THIS COMMENT.
 -->
+
+### Fixed
+
+- Unnecessary memory allocations when checking DNS answers and HTTPS address hints against filtering rules.
+
 <!--
 NOTE: Add new changes ABOVE THIS COMMENT.
 -->
