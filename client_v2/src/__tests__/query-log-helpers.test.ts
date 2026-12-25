@@ -5,6 +5,7 @@ import { FILTERING_REASON_TO_QUERY_STATUS, getFilteringReasonsByStatus } from 'p
 import { FILTERED_STATUS, SPECIAL_FILTER_ID } from '../helpers/constants';
 import { filterLogsByStatus, getQueryStatusKey } from '../helpers/queryLog';
 import {
+    getClientDisplayName,
     getProtocolName,
     getQueryReasonLabel,
     getQueryReasonDetails,
@@ -144,6 +145,50 @@ describe('query log label helpers', () => {
         expect(getMessageSpy).toHaveBeenNthCalledWith(7, 'dns_rewrites');
         expect(getMessageSpy).toHaveBeenNthCalledWith(8, 'allowlists');
         expect(getMessageSpy).toHaveBeenNthCalledWith(9, 'error');
+    });
+});
+
+describe('getClientDisplayName', () => {
+    const entry = {
+        client: '192.168.0.10',
+        client_id: 'phoneamber',
+        client_info: { name: 'phoneamber' },
+    };
+
+    test('uses the persistent client name before the Client ID and runtime hostname', () => {
+        expect(
+            getClientDisplayName(
+                entry,
+                [{ name: 'phone-amber', ids: ['phoneamber'] }],
+                [{ ip: '192.168.0.10', name: 'plex', source: 'rDNS' }],
+            ),
+        ).toBe('phone-amber');
+    });
+
+    test('uses the Client ID before a runtime hostname', () => {
+        expect(
+            getClientDisplayName(
+                { ...entry, client_info: { name: 'plex' } },
+                [],
+                [{ ip: '192.168.0.10', name: 'plex', source: 'rDNS' }],
+            ),
+        ).toBe('phoneamber');
+    });
+
+    test('uses a runtime hostname when there is no persistent client or Client ID', () => {
+        expect(
+            getClientDisplayName(
+                { client: '192.168.0.10', client_info: { name: 'plex' } },
+                [],
+                [{ ip: '192.168.0.10', name: 'plex', source: 'rDNS' }],
+            ),
+        ).toBe('plex');
+    });
+
+    test('uses the IP address last', () => {
+        expect(getClientDisplayName({ client: '192.168.0.10', client_info: null })).toBe(
+            '192.168.0.10',
+        );
     });
 });
 

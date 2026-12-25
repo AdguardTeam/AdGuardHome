@@ -9,6 +9,7 @@ import { Filter } from 'panel/helpers/helpers';
 import {
     formatLogDate,
     formatLogTime,
+    getClientDisplayName,
     getClientLocation,
     getProtocolName,
     getQueryReasonLabel,
@@ -21,6 +22,7 @@ import {
 } from '../../helpers';
 import { getQueryStatusKey } from 'panel/helpers/queryLog';
 import type { NormalizedQueryLogItem } from 'panel/helpers/helpers';
+import type { AutoClient, Client } from 'panel/initialState';
 import { Service } from '../../types';
 import { ActionsMenu } from '../ActionsMenu';
 
@@ -39,12 +41,18 @@ type Props = {
     onAddPersistentClient: (clientId: string) => void;
     persistentClientIds: string[];
     persistentClientsLoaded: boolean;
+    clients?: Client[];
+    autoClients?: AutoClient[];
 };
 
 export const LogCard = (props: Props) => {
     const displayDomain = () => props.entry.unicodeName || props.entry.domain;
     const proto = () => getProtocolName(props.entry.client_proto);
-    const clientDetails = () => props.entry.client_info?.name || props.entry.client_id;
+    const clientDetails = () => {
+        const displayName = getClientDisplayName(props.entry, props.clients, props.autoClients);
+
+        return displayName !== props.entry.client ? displayName : '';
+    };
     const clientLocation = () => getClientLocation(props.entry.client_info?.whois);
     const statusKey = () => getQueryStatusKey(props.entry.reason);
     const reasonKey = () => getQueryReasonKey(props.entry.reason, props.entry.rules ?? []);

@@ -13,6 +13,7 @@ import {
     type Filter,
 } from 'panel/helpers/helpers';
 import {
+    getClientDisplayName,
     getQueryReasonDetails,
     getQueryReasonLabel,
     getQueryReasonKey,
@@ -24,6 +25,7 @@ import {
 } from '../../helpers';
 import { getQueryStatusKey } from 'panel/helpers/queryLog';
 import type { NormalizedQueryLogItem } from 'panel/helpers/helpers';
+import type { AutoClient, Client } from 'panel/initialState';
 import { Service } from '../../types';
 import type { RewriteEntry } from 'panel/api/model/rewriteEntry';
 
@@ -45,6 +47,8 @@ type Props = {
     onDisableSafeSearch: () => void;
     onRemoveRewrite: (rewrite: RewriteEntry) => void;
     onEditRewrite: (rewrite: RewriteEntry) => void;
+    clients?: Client[];
+    autoClients?: AutoClient[];
 };
 
 const formatResponses = (responses: { value?: string; type?: string; ttl?: number }[] = []) =>
@@ -84,7 +88,11 @@ export const DetailModal = (props: Props) => {
             whitelistFilters: props.whitelistFilters,
         });
     const statusClassName = () => getStatusClassName(props.entry.reason);
-    const clientName = () => props.entry.client_info?.name || '';
+    const clientName = () => {
+        const displayName = getClientDisplayName(props.entry, props.clients, props.autoClients);
+
+        return displayName !== props.entry.client ? displayName : '';
+    };
     const protocol = () => getProtocolName(props.entry.client_proto);
     const responseList = () => formatResponses(props.entry.response);
     const originalResponseList = () => formatResponses(props.entry.originalResponse);
@@ -425,14 +433,14 @@ export const DetailModal = (props: Props) => {
                                 })}
                             </div>
                         </Show>
-                        <Show when={hasValue(clientName() || props.entry.client_id)}>
+                        <Show when={hasValue(clientName())}>
                             <div
                                 class={rowClassName()}
                                 data-testid="query-log-detail-client-name"
                                 data-field="client-name"
                             >
                                 {intl.getMessage('query_log_detail_name', {
-                                    value: clientName() || props.entry.client_id,
+                                    value: clientName(),
                                     span: renderValue,
                                 })}
                             </div>

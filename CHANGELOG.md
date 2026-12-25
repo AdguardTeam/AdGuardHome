@@ -32,6 +32,12 @@ NOTE: Add new changes BELOW THIS COMMENT.
 NOTE: Add new changes ABOVE THIS COMMENT.
 -->
 
+### Fixed
+
+- The *Top clients* column name and the client name display order on the *Dashboard* and in the *Query log* in the new web interface ([#8742]).
+
+[#8742]: https://github.com/AdguardTeam/AdGuardHome/issues/8742
+
 ## [v1.0.3] - 2026-12-21
 
 See also the [v1.0.3 GitHub milestone][ms-v1.0.3].

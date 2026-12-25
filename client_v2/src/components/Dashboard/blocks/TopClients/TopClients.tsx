@@ -85,6 +85,12 @@ export const TopClients = (props: Props) => {
 
     const hasStats = createMemo(() => props.topClients.length > 0);
 
+    const clientDisplayName = (client: ClientInfo) => client.info?.name || client.name;
+    const clientIdentifier = (client: ClientInfo) => {
+        const name = client.info?.name;
+        return name && name !== client.name ? client.name : intl.getMessage('not_available');
+    };
+
     return (
         <div class={s.card}>
             <div class={s.cardHeader}>
@@ -145,7 +151,12 @@ export const TopClients = (props: Props) => {
                                                     />
                                                 </Show>
 
-                                                <span class={s.clientIpText}>{client.name}</span>
+                                                <span
+                                                    class={s.clientIpText}
+                                                    data-testid="top-client-name"
+                                                >
+                                                    {clientDisplayName(client)}
+                                                </span>
                                             </div>
                                         </div>
 
@@ -212,32 +223,16 @@ export const TopClients = (props: Props) => {
                                         </div>
 
                                         <div class={s.tableRowInfo}>
-                                            <Show
-                                                when={client.info?.name}
-                                                fallback={
-                                                    <div
-                                                        data-testid="top-client-name"
-                                                        class={cn(
-                                                            theme.text.t4,
-                                                            theme.text.condenced,
-                                                            s.clientName,
-                                                        )}
-                                                    >
-                                                        {intl.getMessage('not_available')}
-                                                    </div>
-                                                }
+                                            <div
+                                                data-testid="top-client-identifier"
+                                                class={cn(
+                                                    theme.text.t4,
+                                                    theme.text.condenced,
+                                                    s.clientName,
+                                                )}
                                             >
-                                                <div
-                                                    data-testid="top-client-name"
-                                                    class={cn(
-                                                        theme.text.t4,
-                                                        theme.text.condenced,
-                                                        s.clientName,
-                                                    )}
-                                                >
-                                                    {client.info.name}
-                                                </div>
-                                            </Show>
+                                                {clientIdentifier(client)}
+                                            </div>
                                             <div class={s.tableRowQueriesInfo}>
                                                 <div
                                                     class={cn(

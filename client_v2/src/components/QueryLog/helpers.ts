@@ -145,6 +145,70 @@ export const formatLogTimeDetailed = (time: string): string => {
 export const getClientLocation = (whois?: WhoisInfo | null): string =>
     [whois?.city, whois?.country].filter(Boolean).join(', ');
 
+type ClientDisplayEntry = {
+    client: string;
+    client_id?: string;
+    client_info?: { name?: string } | null;
+};
+
+type PersistentClientInfo = {
+    name?: string;
+    ids?: string[];
+};
+
+type RuntimeClientInfo = {
+    ip?: string;
+    name?: string;
+    source?: string;
+};
+
+/**
+ * Returns the name to show for a query log client.  Persistent client names
+ * come first, then Client IDs, then runtime hostnames, and the IP address last.
+ */
+export const getClientDisplayName = (
+    entry: ClientDisplayEntry,
+    persistentClients: PersistentClientInfo[] = [],
+    runtimeClients: RuntimeClientInfo[] = [],
+): string => {
+    const infoName = entry.client_info?.name || '';
+    const entryIds = [entry.client_id, entry.client].filter((id): id is string => Boolean(id));
+    const persistent = persistentClients.find((client) => {
+        if (infoName && client.name === infoName) {
+            return true;
+        }
+
+        const ids = client.ids ?? [];
+
+        return entryIds.some((id) => ids.includes(id));
+    });
+
+    if (persistent?.name) {
+        return persistent.name;
+    }
+
+    const runtimeName =
+        runtimeClients.find((client) => client.ip === entry.client)?.name || '';
+
+    if (entry.client_id && runtimeName && infoName === runtimeName) {
+        return entry.client_id;
+    }
+
+    if (infoName) {
+        return infoName;
+    }
+
+    if (entry.client_id) {
+        return entry.client_id;
+    }
+
+    if (runtimeName) {
+        return runtimeName;
+    }
+
+    return entry.client;
+};
+
 type ResponseDetailsParams = {
     elapsedMs?: string;
     filters: Filter[];
