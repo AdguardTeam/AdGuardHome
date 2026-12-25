@@ -23,9 +23,9 @@ var testConfigEnabled = &dhcpsvc.Config{
 }
 
 const (
-	// testMaskContinuityV4Str is the string representation of a non-contiguous
-	// IPv4 subnet mask used in tests.
-	testMaskContinuityV4Str = "255.0.255.0"
+	// testIPv4MaskContinuityStr is the string representation of a
+	// non-contiguous IPv4 subnet mask used in tests.
+	testIPv4MaskContinuityStr = "255.0.255.0"
 
 	// testZeroMaskV4Str is the string representation of the zero IPv4 subnet
 	// mask used in tests.
@@ -34,8 +34,8 @@ const (
 
 // IPv4 subnet masks used by the configuration tests.
 var (
-	// testMaskContinuityV4 is a non-contiguous IPv4 subnet mask.
-	testMaskContinuityV4 = netip.MustParseAddr(testMaskContinuityV4Str)
+	// testIPv4MaskContinuity is a non-contiguous IPv4 subnet mask.
+	testIPv4MaskContinuity = netip.MustParseAddr(testIPv4MaskContinuityStr)
 
 	// testZeroMaskV4 is the zero IPv4 subnet mask.
 	testZeroMaskV4 = netip.MustParseAddr(testZeroMaskV4Str)
@@ -100,7 +100,7 @@ func TestIPv4Config_Validate(t *testing.T) {
 	confBadSubnetMask.SubnetMask = testIPv6Conf.RangeStart
 
 	confBadMaskContinuity := *testIPv4Conf
-	confBadMaskContinuity.SubnetMask = testMaskContinuityV4
+	confBadMaskContinuity.SubnetMask = testIPv4MaskContinuity
 
 	confZeroMask := *testIPv4Conf
 	confZeroMask.SubnetMask = testZeroMaskV4
@@ -181,7 +181,7 @@ func TestIPv4Config_Validate(t *testing.T) {
 	}, {
 		name:       "bad_subnet_mask_contiguity",
 		conf:       &confBadMaskContinuity,
-		wantErrMsg: "subnet mask: " + testMaskContinuityV4Str + ": must be a valid ipv4 cidr mask",
+		wantErrMsg: "subnet mask: " + testIPv4MaskContinuityStr + ": must be a valid ipv4 cidr mask",
 	}, {
 		name:       "zero_subnet_mask",
 		conf:       &confZeroMask,

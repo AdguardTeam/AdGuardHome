@@ -636,7 +636,7 @@ func newTestDatabase(tb testing.TB) (db *testDatabase) {
 func newTestDatabaseWithRequire(
 	tb testing.TB,
 	f require.ComparisonAssertionFunc,
-	want any,
+	want *dhcpsvc.Lease,
 ) (db *testDatabase) {
 	tb.Helper()
 
