@@ -28,6 +28,13 @@ See also the [v1.0.4 GitHub milestone][ms-v1.0.4].
 
 NOTE: Add new changes BELOW THIS COMMENT.
 -->
+
+### Fixed
+
+- Panic at startup on Windows when the working directory has no access control list (null DACL) ([#8886]).
+
+[#8886]: https://github.com/AdguardTeam/AdGuardHome/issues/8886
+
 <!--
 NOTE: Add new changes ABOVE THIS COMMENT.
 -->
