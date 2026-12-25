@@ -302,32 +302,44 @@ func (s *v4Server) rmLeaseByIndex(i int) {
 }
 
 // Remove a dynamic lease with the same properties
-// Return error if a static lease is found
+// Return error if a static lease is found, in which case no leases are changed
 //
 // TODO(s.chzhen):  Refactor the code.
 func (s *v4Server) rmDynamicLease(lease *dhcpsvc.Lease) (err error) {
-	for i, l := range s.leases {
-		isStatic := l.IsStatic
-
-		if bytes.Equal(l.HWAddr, lease.HWAddr) || l.IP == lease.IP {
-			if isStatic {
-				return errors.Error("static lease already exists")
-			}
-
-			s.rmLeaseByIndex(i)
-			if i == len(s.leases) {
-				break
-			}
-
-			l = s.leases[i]
-		}
-
-		if !isStatic && l.Hostname == lease.Hostname {
-			l.Hostname = ""
+	for _, l := range s.leases {
+		if l.IsStatic && (bytes.Equal(l.HWAddr, lease.HWAddr) || l.IP == lease.IP) {
+			return errors.Error("static lease already exists")
 		}
 	}
 
+	s.releaseDynamic(lease)
+
 	return nil
+}
+
+// releaseDynamic removes the dynamic leases with the hardware or IP address of
+// lease and clears the hostname of the dynamic lease with the hostname of
+// lease.  s.leasesLock is expected to be locked.
+func (s *v4Server) releaseDynamic(lease *dhcpsvc.Lease) {
+	// Go backwards, since rmLeaseByIndex shifts the leases after the removed
+	// one.
+	for i := len(s.leases) - 1; i >= 0; i-- {
+		l := s.leases[i]
+		if !l.IsStatic && (bytes.Equal(l.HWAddr, lease.HWAddr) || l.IP == lease.IP) {
+			s.rmLeaseByIndex(i)
+		}
+	}
+
+	if l, ok := s.hostsIndex[lease.Hostname]; ok && !l.IsStatic {
+		s.clearHostname(l)
+	}
+}
+
+// clearHostname removes the hostname of l from both l and the index.
+// s.leasesLock is expected to be locked.
+func (s *v4Server) clearHostname(l *dhcpsvc.Lease) {
+	delete(s.hostsIndex, l.Hostname)
+	l.Hostname = ""
 }
 
 // addLease adds a dynamic or static lease.
@@ -427,8 +439,8 @@ func (s *v4Server) AddStaticLease(l *dhcpsvc.Lease) (err error) {
 		// Don't check for hostname uniqueness, since we try to emulate dnsmasq
 		// here, which means that rmDynamicLease below will simply empty the
 		// hostname of the dynamic lease if there even is one.  In case a static
-		// lease with the same name already exists, addLease will return an
-		// error and the lease won't be added.
+		// lease with the same name already exists, updateStaticLease will return
+		// an error and the lease won't be added.
 
 		l.Hostname = hostname
 	}
@@ -476,12 +488,22 @@ func (s *v4Server) UpdateStaticLease(l *dhcpsvc.Lease) (err error) {
 		return fmt.Errorf("removing previous lease for %s (%s): %w", l.IP, l.HWAddr, err)
 	}
 
+	s.releaseDynamic(l)
+
 	err = s.addLease(l)
 	if err != nil {
 		return fmt.Errorf("adding updated static lease for %s (%s): %w", l.IP, l.HWAddr, err)
 	}
 
 	return nil
+}
+
+// isTaken returns true if dup, which may be nil, belongs to another client than
+// l and is either static or not expired.
+func isTaken(dup, l *dhcpsvc.Lease) (ok bool) {
+	return dup != nil &&
+		!bytes.Equal(dup.HWAddr, l.HWAddr) &&
+		(dup.IsStatic || dup.Expiry.After(time.Now()))
 }
 
 // validateStaticLease returns an error if the static lease is invalid.
@@ -498,16 +520,14 @@ func (s *v4Server) validateStaticLease(l *dhcpsvc.Lease) (err error) {
 			return fmt.Errorf("hostname: %w", err)
 		}
 
-		dup, ok := s.hostsIndex[hostname]
-		if ok && !bytes.Equal(dup.HWAddr, l.HWAddr) {
+		if isTaken(s.hostsIndex[hostname], l) {
 			return fmt.Errorf("hostname: %w", errors.ErrDuplicated)
 		}
 	}
 
 	l.Hostname = hostname
 
-	dup, ok := s.ipIndex[l.IP]
-	if ok && !bytes.Equal(dup.HWAddr, l.HWAddr) {
+	if isTaken(s.ipIndex[l.IP], l) {
 		return fmt.Errorf("ip address: %w", errors.ErrDuplicated)
 	}
 
@@ -527,6 +547,14 @@ func (s *v4Server) validateStaticLease(l *dhcpsvc.Lease) (err error) {
 func (s *v4Server) updateStaticLease(l *dhcpsvc.Lease) (err error) {
 	s.leasesLock.Lock()
 	defer s.leasesLock.Unlock()
+
+	// Check this in advance, since addLease only fails after the dynamic leases
+	// have already been changed.
+	if sn := s.conf.subnet; !sn.Contains(l.IP) {
+		return fmt.Errorf("subnet %s does not contain the ip %q", sn, l.IP)
+	} else if dup, ok := s.hostsIndex[l.Hostname]; ok && dup.IsStatic {
+		return fmt.Errorf("hostname: %w", errors.ErrDuplicated)
+	}
 
 	err = s.rmDynamicLease(l)
 	if err != nil {
@@ -669,9 +697,11 @@ func (s *v4Server) reserveLease(mac net.HardwareAddr) (l *dhcpsvc.Lease, err err
 			return nil, nil
 		}
 
-		copy(s.leases[i].HWAddr, mac)
+		l = s.leases[i]
+		s.clearHostname(l)
+		copy(l.HWAddr, mac)
 
-		return s.leases[i], nil
+		return l, nil
 	}
 
 	netIP, ok := netip.AddrFromSlice(nextIP)
