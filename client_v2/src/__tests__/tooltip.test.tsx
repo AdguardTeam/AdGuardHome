@@ -275,7 +275,10 @@ describe('Tooltip', () => {
 
             // Tap on the link inside the open content.
             fireEvent.pointerDown(screen.getByText('Link inside'));
-            // Should stay open.
+            // Should stay open, including after the closed state would have applied.
+            await new Promise((resolve) => {
+                setTimeout(resolve, 50);
+            });
             expect(contentEl.hasAttribute('hidden')).toBe(false);
         });
     });
