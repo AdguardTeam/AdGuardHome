@@ -28,6 +28,20 @@ See also the [v1.0.4 GitHub milestone][ms-v1.0.4].
 
 NOTE: Add new changes BELOW THIS COMMENT.
 -->
+
+### Fixed
+
+- Unnecessary client lookups when the query log or statistics are disabled, or when the requested domain is excluded ([#8857]).
+
+- Slow query log lookups for unknown clients in installations with many persistent client addresses.
+
+- Query log pages skipping the newest record on disk after an in-memory page or stopping at an excluded record ([#8705]).
+
+- Query log exclusions applying differently to entries in memory and on disk.
+
+[#8705]: https://github.com/AdguardTeam/AdGuardHome/issues/8705
+[#8857]: https://github.com/AdguardTeam/AdGuardHome/issues/8857
+
 <!--
 NOTE: Add new changes ABOVE THIS COMMENT.
 -->

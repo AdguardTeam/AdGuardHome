@@ -11,9 +11,11 @@ import (
 
 	"github.com/AdguardTeam/AdGuardHome/internal/agh"
 	"github.com/AdguardTeam/AdGuardHome/internal/aghhttp"
+	"github.com/AdguardTeam/AdGuardHome/internal/aghnet"
 	"github.com/AdguardTeam/golibs/logutil/slogutil"
 	"github.com/AdguardTeam/golibs/testutil"
 	"github.com/AdguardTeam/golibs/timeutil"
+	"github.com/miekg/dns"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -187,4 +189,34 @@ func TestStatsCtx_DataFromUnits_month(t *testing.T) {
 		data := s.dataFromUnits(units[:h], curID)
 		require.NotNil(t, data)
 	}
+}
+
+func TestStatsCtx_ShouldCount_skipClient(t *testing.T) {
+	ignored, err := aghnet.NewIgnoreEngine([]string{"ignored.example"}, true)
+	require.NoError(t, err)
+
+	var lookups int
+	s := newTestStatsCtx(t, Config{
+		Ignored: ignored,
+		ShouldCountClient: func(_ []string) (count bool) {
+			lookups++
+
+			return true
+		},
+	})
+	testutil.CleanupAndRequireSuccess(t, s.Close)
+
+	ids := []string{"192.0.2.1"}
+	assert.False(t, s.ShouldCount("other.example", dns.TypeA, dns.ClassINET, ids))
+	assert.Zero(t, lookups)
+
+	s.enabled = true
+	assert.False(t, s.ShouldCount("ignored.example", dns.TypeA, dns.ClassINET, ids))
+	assert.Zero(t, lookups)
+	assert.True(t, s.ShouldCount("other.example", dns.TypeA, dns.ClassINET, ids))
+	assert.Equal(t, 1, lookups)
+
+	s.limit = 0
+	assert.False(t, s.ShouldCount("other.example", dns.TypeA, dns.ClassINET, ids))
+	assert.Equal(t, 1, lookups)
 }

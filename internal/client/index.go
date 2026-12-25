@@ -43,6 +43,10 @@ type index struct {
 	// ipToUID maps IP address to UID.
 	ipToUID map[netip.Addr]UID
 
+	// zonedToUIDs indexes only addresses with a zone, keyed by their
+	// unzoned address as it appears in the query log.
+	zonedToUIDs map[netip.Addr][]UID
+
 	// macToUID maps MAC address to UID.
 	macToUID map[macKey]UID
 
@@ -57,6 +61,7 @@ func newIndex() (ci *index) {
 		nameToUID:     map[string]UID{},
 		clientIDToUID: map[ClientID]UID{},
 		ipToUID:       map[netip.Addr]UID{},
+		zonedToUIDs:   map[netip.Addr][]UID{},
 		macToUID:      map[macKey]UID{},
 		uidToClient:   map[UID]*Persistent{},
 	}
@@ -77,6 +82,10 @@ func (ci *index) add(c *Persistent) {
 
 	for _, ip := range c.IPs {
 		ci.ipToUID[ip] = c.UID
+		if ip.Zone() != "" {
+			key := ip.WithZone("")
+			ci.zonedToUIDs[key] = append(ci.zonedToUIDs[key], c.UID)
+		}
 	}
 
 	for _, pref := range c.Subnets {
@@ -311,17 +320,19 @@ func (ci *index) findByMAC(mac net.HardwareAddr) (c *Persistent, found bool) {
 // strips the IPv6 zone index from the stored IP addresses before comparing,
 // because querylog entries don't have it.  See TODO on [querylog.logEntry.IP].
 //
-// Note that multiple clients can have the same IP address with different zones.
-// Therefore, the result of this method is indeterminate.
+// Prefer an exact address.  If only zoned addresses match, return the first
+// indexed client.
 func (ci *index) findByIPWithoutZone(ip netip.Addr) (c *Persistent) {
-	if (ip == netip.Addr{}) {
+	if !ip.IsValid() || ip.Zone() != "" {
 		return nil
 	}
 
-	for addr, uid := range ci.ipToUID {
-		if addr.WithZone("") == ip {
-			return ci.uidToClient[uid]
-		}
+	if uid, ok := ci.ipToUID[ip]; ok {
+		return ci.uidToClient[uid]
+	}
+
+	if uids := ci.zonedToUIDs[ip]; len(uids) != 0 {
+		return ci.uidToClient[uids[0]]
 	}
 
 	return nil
@@ -338,6 +349,19 @@ func (ci *index) remove(c *Persistent) {
 
 	for _, ip := range c.IPs {
 		delete(ci.ipToUID, ip)
+		if ip.Zone() == "" {
+			continue
+		}
+
+		key := ip.WithZone("")
+		uids := slices.DeleteFunc(ci.zonedToUIDs[key], func(uid UID) bool {
+			return uid == c.UID
+		})
+		if len(uids) == 0 {
+			delete(ci.zonedToUIDs, key)
+		} else {
+			ci.zonedToUIDs[key] = uids
+		}
 	}
 
 	for _, pref := range c.Subnets {
