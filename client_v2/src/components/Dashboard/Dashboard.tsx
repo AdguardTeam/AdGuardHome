@@ -9,7 +9,12 @@ import {
 
 import theme from 'panel/lib/theme';
 import { PageLoader } from 'panel/common/ui/Loader';
-import { dashboardState, toggleProtection, getClients } from 'panel/stores/dashboard';
+import {
+    dashboardState,
+    toggleProtection,
+    getClients,
+    getTimerStatus,
+} from 'panel/stores/dashboard';
 import { statsState, getStats, getStatsConfig, enableStatistics } from 'panel/stores/stats';
 import { accessState, getAccessList } from 'panel/stores/access';
 import { getStoredStatsPeriod, getClampedMaxInterval } from 'panel/helpers/statistics';
@@ -33,30 +38,35 @@ export const Dashboard = () => {
     const [selectedPeriod, setSelectedPeriod] = createSignal(getStoredStatsPeriod());
     let timerRef: ReturnType<typeof setInterval> | null = null;
 
-    const startCountdown = (duration: number) => {
+    const stopCountdown = () => {
         if (timerRef) {
             clearInterval(timerRef);
+            timerRef = null;
         }
+        setRemainingTime(null);
+    };
+
+    const startCountdown = (duration: number) => {
+        stopCountdown();
         setRemainingTime(duration);
         timerRef = setInterval(() => {
             const prev = remainingTime();
             if (prev !== null && prev > ONE_SECOND_IN_MS) {
                 setRemainingTime(prev - ONE_SECOND_IN_MS);
             } else {
-                if (timerRef) {
-                    clearInterval(timerRef);
-                    timerRef = null;
-                }
-                toggleProtection(null);
-                setRemainingTime(null);
+                stopCountdown();
+                // The server ends the pause itself, so only read the result.
+                getTimerStatus();
             }
         }, ONE_SECOND_IN_MS);
     };
 
     createEffect(() => {
         const protectionDisabledDuration = dashboardState.protectionDisabledDuration;
-        if (protectionDisabledDuration && protectionDisabledDuration > 0 && timerRef === null) {
+        if (protectionDisabledDuration && protectionDisabledDuration > 0) {
             startCountdown(protectionDisabledDuration);
+        } else {
+            stopCountdown();
         }
     });
 
@@ -121,10 +131,8 @@ export const Dashboard = () => {
     };
 
     const handleToggleProtection = (enabled: boolean, duration?: number) => {
-        if (!enabled && timerRef) {
-            clearInterval(timerRef);
-            timerRef = null;
-            setRemainingTime(null);
+        if (!enabled) {
+            stopCountdown();
         }
         toggleProtection(enabled ? duration : null);
     };
