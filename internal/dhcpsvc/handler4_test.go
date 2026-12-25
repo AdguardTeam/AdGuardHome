@@ -5,6 +5,7 @@ import (
 	"context"
 	"net"
 	"net/netip"
+	"slices"
 	"testing"
 	"time"
 
@@ -1065,10 +1066,11 @@ func assertValidResponse4(
 	respData, ok := testutil.RequireReceive(tb, recvCh, testTimeout)
 	require.True(tb, ok)
 
+	eth := &layers.Ethernet{}
 	ip := &layers.IPv4{}
 	udp := &layers.UDP{}
 	resp = &layers.DHCPv4{}
-	types := requireEthernet(tb, respData, &layers.Ethernet{}, ip, udp, resp)
+	types := requireEthernet(tb, respData, eth, ip, udp, resp)
 	require.Equal(tb, fullLayersStack4, types)
 
 	assertValidDHCPv4(tb, request, resp, ip, udp)
@@ -1081,6 +1083,13 @@ func assertValidResponse4(
 	assert.Equal(tb, request.Xid, resp.Xid, "xid")
 	assert.Equal(tb, request.ClientHWAddr, resp.ClientHWAddr, "client hardware address")
 	assert.Equal(tb, wantOpts, resp.Options, "options")
+	assert.Equal(tb, testIfaceHWAddr, eth.SrcMAC, "source hardware address")
+
+	if ip.DstIP.Equal(net.IPv4bcast) {
+		assert.Equal(tb, layers.EthernetBroadcast, eth.DstMAC, "destination hardware address")
+	} else {
+		assert.Equal(tb, request.ClientHWAddr, eth.DstMAC, "destination hardware address")
+	}
 
 	return resp
 }
@@ -1094,6 +1103,9 @@ func assertValidDHCPv4(tb testing.TB, req, resp *layers.DHCPv4, ip *layers.IPv4,
 	case !req.RelayAgentIP.IsUnspecified():
 		assert.Equal(tb, req.RelayAgentIP.To4(), ip.DstIP)
 		assert.Equal(tb, dhcpsvc.ServerPortV4, udp.DstPort)
+	case responseMsgType4(tb, resp) == layers.DHCPMsgTypeNak:
+		assert.Equal(tb, net.IPv4bcast.To4(), ip.DstIP)
+		assert.Equal(tb, dhcpsvc.ClientPortV4, udp.DstPort)
 	case !req.ClientIP.IsUnspecified():
 		assert.Equal(tb, req.ClientIP.To4(), ip.DstIP)
 	case req.Flags&dhcpsvc.FlagsBroadcast != 0:
@@ -1103,9 +1115,24 @@ func assertValidDHCPv4(tb testing.TB, req, resp *layers.DHCPv4, ip *layers.IPv4,
 		assert.Equal(tb, resp.YourClientIP.To4(), ip.DstIP)
 		assert.Equal(tb, dhcpsvc.ClientPortV4, udp.DstPort)
 	default:
-		assert.Equal(tb, net.IPv4zero.To4(), ip.DstIP)
+		assert.Equal(tb, net.IPv4bcast.To4(), ip.DstIP)
 		assert.Equal(tb, dhcpsvc.ClientPortV4, udp.DstPort)
 	}
+}
+
+// responseMsgType4 returns the DHCP message type from resp's options.
+func responseMsgType4(tb testing.TB, resp *layers.DHCPv4) (typ layers.DHCPMsgType) {
+	tb.Helper()
+
+	i := slices.IndexFunc(resp.Options, func(opt layers.DHCPOption) (ok bool) {
+		return opt.Type == layers.DHCPOptMessageType
+	})
+	require.GreaterOrEqual(tb, i, 0, "no message type option in response")
+
+	opt := resp.Options[i]
+	require.NotEmpty(tb, opt.Data, "message type option has no data")
+
+	return layers.DHCPMsgType(opt.Data[0])
 }
 
 // dhcpv4FromPacket extracts the DHCPv4 layer from pkt, which is required to

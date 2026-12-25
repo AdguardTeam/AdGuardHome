@@ -180,8 +180,11 @@ func (srv *DHCPServer) startDevice4(ctx context.Context, iface *dhcpInterfaceV4)
 
 	var netDev NetworkDevice
 	netDev, err = srv.deviceManager.Open(ctx, &NetworkDeviceConfig{
+		Clock:       iface.common.clock,
+		Logger:      iface.common.logger,
 		Name:        netDevName,
 		ReadTimeout: iface.common.readTimeout,
+		Family:      netutil.AddrFamilyIPv4,
 	})
 	if err != nil {
 		return fmt.Errorf("opening ipv4 device %q: %w", netDevName, err)
@@ -206,8 +209,11 @@ func (srv *DHCPServer) startDevice6(ctx context.Context, iface *dhcpInterfaceV6)
 
 	var netDev NetworkDevice
 	netDev, err = srv.deviceManager.Open(ctx, &NetworkDeviceConfig{
+		Clock:       iface.common.clock,
+		Logger:      iface.common.logger,
 		Name:        netDevName,
 		ReadTimeout: iface.common.readTimeout,
+		Family:      netutil.AddrFamilyIPv6,
 	})
 	if err != nil {
 		return fmt.Errorf("opening ipv6 device %q: %w", netDevName, err)
@@ -436,44 +442,6 @@ func (srv *DHCPServer) RemoveLease(ctx context.Context, l *Lease) (err error) {
 
 	srv.leasesMu.Lock()
 	defer srv.leasesMu.Unlock()
-
-	err = srv.leases.remove(ctx, l, iface)
-	if err != nil {
-		// Don't wrap the error since there is already an annotation deferred.
-		return err
-	}
-
-	iface.logger.DebugContext(
-		ctx, "removed lease",
-		"hostname", l.Hostname,
-		"ip", l.IP,
-		"mac", l.HWAddr,
-		"is_static", l.IsStatic,
-	)
-
-	return nil
-}
-
-// removeLeaseByAddr removes the lease with the given IP address from the
-// server.  It returns an error if the lease can't be removed.
-//
-//lint:ignore U1000 TODO(e.burkov):  Use or remove.
-func (srv *DHCPServer) removeLeaseByAddr(ctx context.Context, addr netip.Addr) (err error) {
-	defer func() { err = errors.Annotate(err, "removing lease by address: %w") }()
-
-	iface, err := ifaceForAddr(addr, srv.interfaces4, srv.interfaces6)
-	if err != nil {
-		// Don't wrap the error since it's already informative enough as is.
-		return err
-	}
-
-	srv.leasesMu.Lock()
-	defer srv.leasesMu.Unlock()
-
-	l, ok := srv.leases.leaseByAddr(addr)
-	if !ok {
-		return fmt.Errorf("no lease for ip %s", addr)
-	}
 
 	err = srv.leases.remove(ctx, l, iface)
 	if err != nil {

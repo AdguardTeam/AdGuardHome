@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"log/slog"
 	"net"
 	"net/netip"
 	"slices"
@@ -11,6 +12,7 @@ import (
 
 	"github.com/AdguardTeam/golibs/errors"
 	"github.com/AdguardTeam/golibs/netutil"
+	"github.com/AdguardTeam/golibs/timeutil"
 	"github.com/AdguardTeam/golibs/validate"
 	"github.com/gopacket/gopacket"
 	"github.com/gopacket/gopacket/layers"
@@ -18,6 +20,12 @@ import (
 
 // NetworkDeviceConfig is the configuration for a network device.
 type NetworkDeviceConfig struct {
+	// Clock is used for obtaining the current time.  It should not be nil.
+	Clock timeutil.Clock
+
+	// Logger is used for logging network device events.  It should not be nil.
+	Logger *slog.Logger
+
 	// Name is the name of the network device.  It must be a valid interface
 	// name on the system.
 	Name string
@@ -25,6 +33,10 @@ type NetworkDeviceConfig struct {
 	// ReadTimeout specifies the maximum time elapsed on reading a packet from
 	// the device.
 	ReadTimeout time.Duration
+
+	// Family is the IP address family served by the device.  It should be
+	// either [netutil.AddrFamilyIPv4] or [netutil.AddrFamilyIPv6].
+	Family netutil.AddrFamily
 }
 
 // Validate implements the [validate.Interface] interface for
@@ -34,15 +46,27 @@ func (conf *NetworkDeviceConfig) Validate() (err error) {
 		return errors.ErrNoValue
 	}
 
-	return errors.Join(
+	errs := []error{
+		validate.NotNilInterface("Clock", conf.Clock),
+		validate.NotNil("Logger", conf.Logger),
 		validate.NotEmpty("Name", conf.Name),
 		validate.Positive("ReadTimeout", conf.ReadTimeout),
-	)
+	}
+
+	switch conf.Family {
+	case netutil.AddrFamilyIPv4, netutil.AddrFamilyIPv6:
+		// Go on.
+	default:
+		err = fmt.Errorf("family: %w: %v", errors.ErrBadEnumValue, conf.Family)
+		errs = append(errs, err)
+	}
+
+	return errors.Join(errs...)
 }
 
 // NetworkDeviceManager creates and manages network devices.
 type NetworkDeviceManager interface {
-	// Open opens a network device.  conf must be valid.  It's caller's
+	// Open opens a network device.  conf must be valid.  It's the caller's
 	// responsibility to close the device when it's no longer needed.
 	//
 	// An attempt to open the same device multiple times may return an error.
@@ -184,14 +208,16 @@ type frameData6 struct {
 }
 
 // newFrameData4 creates a new [frameData4] with layers extracted from pkt.  It
-// returns nil if the packet is not an Ethernet or IPv4 packet, or if the
-// network device has no addresses.  pkt and dev must not be nil.
-func newFrameData4(pkt gopacket.Packet, dev NetworkDevice) (fd *frameData4, err error) {
-	addrs := dev.Addresses()
-	if len(addrs) == 0 {
-		return nil, fmt.Errorf("addresses of network device: %w", errors.ErrEmptyValue)
-	}
-
+// returns an error if the packet is not an Ethernet or IPv4 packet.  subnet may
+// be invalid, in which case the first dev's address is used.  pkt and dev must
+// not be nil.  devAddrs must be non-empty and contain only valid IPv4
+// addresses.
+func newFrameData4(
+	pkt gopacket.Packet,
+	dev NetworkDevice,
+	devAddrs []netip.Addr,
+	subnet netip.Prefix,
+) (fd *frameData4, err error) {
 	ether, err := ethernetFromPacket(pkt, layers.EthernetTypeIPv4)
 	if err != nil {
 		return nil, fmt.Errorf("extracting ethernet layer: %w", err)
@@ -202,10 +228,7 @@ func newFrameData4(pkt gopacket.Packet, dev NetworkDevice) (fd *frameData4, err 
 		return nil, fmt.Errorf("extracting ipv4 layer: %w", errors.ErrNoValue)
 	}
 
-	addr, ok := netip.AddrFromSlice(ipLayer.DstIP)
-	if !ok || !slices.Contains(addrs, addr) {
-		addr = addrs[0]
-	}
+	addr := localAddr4(devAddrs, ipLayer.DstIP, subnet)
 
 	return &frameData4{
 		ether:     ether,
@@ -215,19 +238,37 @@ func newFrameData4(pkt gopacket.Packet, dev NetworkDevice) (fd *frameData4, err 
 	}, nil
 }
 
+// localAddr4 returns the local address for an IPv4 packet with destination dst.
+// If dst is assigned to the device, it is returned.  Otherwise, the first
+// address within subnet is preferred, and first of addrs is used as a fallback.
+// addrs must be non-empty and contain only valid IPv4 addresses.
+func localAddr4(addrs []netip.Addr, dst net.IP, subnet netip.Prefix) (addr netip.Addr) {
+	addr, ok := netip.AddrFromSlice(dst)
+	if ok && slices.Contains(addrs, addr) {
+		return addr
+	}
+
+	if subnet.IsValid() {
+		for _, a := range addrs {
+			if subnet.Contains(a) {
+				return a
+			}
+		}
+	}
+
+	return addrs[0]
+}
+
 // newFrameData6 creates a new [frameData6] with layers extracted from pkt.  It
-// returns nil if the packet is not an Ethernet or IPv6 packet, or if the
-// network device has no addresses.  pkt, dev, and duid must not be nil.
+// returns an error if the packet is not an Ethernet or IPv6 packet.  pkt, dev,
+// and duid must not be nil.  devAddrs must be non-empty and contain only valid
+// IPv6 addresses.
 func newFrameData6(
 	pkt gopacket.Packet,
 	dev NetworkDevice,
+	devAddrs []netip.Addr,
 	duid *layers.DHCPv6DUID,
 ) (fd *frameData6, err error) {
-	addrs := dev.Addresses()
-	if len(addrs) == 0 {
-		return nil, fmt.Errorf("addresses of network device: %w", errors.ErrEmptyValue)
-	}
-
 	ether, err := ethernetFromPacket(pkt, layers.EthernetTypeIPv6)
 	if err != nil {
 		return nil, fmt.Errorf("extracting ethernet layer: %w", err)
@@ -238,10 +279,7 @@ func newFrameData6(
 		return nil, fmt.Errorf("extracting ipv6 layer: %w", errors.ErrNoValue)
 	}
 
-	addr, ok := netip.AddrFromSlice(ipLayer.DstIP)
-	if !ok || !slices.Contains(addrs, addr) {
-		addr = addrs[0]
-	}
+	addr := localAddr6(devAddrs, ipLayer.DstIP)
 
 	return &frameData6{
 		ether:     ether,
@@ -251,6 +289,25 @@ func newFrameData6(
 		device:    dev,
 		localAddr: addr,
 	}, nil
+}
+
+// localAddr6 returns the local address for an IPv6 packet with destination
+// dst.  If dst is assigned to the device, it is returned.  Otherwise, a
+// link-local address is preferred, and addrs[0] is used as a fallback.  addrs
+// must be non-empty and contain only IPv6 addresses.
+func localAddr6(addrs []netip.Addr, dst net.IP) (addr netip.Addr) {
+	addr, ok := netip.AddrFromSlice(dst)
+	if ok && slices.Contains(addrs, addr) {
+		return addr
+	}
+
+	for _, a := range addrs {
+		if a.IsLinkLocalUnicast() {
+			return a
+		}
+	}
+
+	return addrs[0]
 }
 
 // ethernetFromPacket extracts the Ethernet layer from the given packet and

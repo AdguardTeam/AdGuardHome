@@ -12,6 +12,7 @@ import (
 	"github.com/AdguardTeam/golibs/errors"
 	"github.com/AdguardTeam/golibs/logutil/slogutil"
 	"github.com/AdguardTeam/golibs/netutil"
+	"github.com/AdguardTeam/golibs/validate"
 	"github.com/gopacket/gopacket"
 	"github.com/gopacket/gopacket/layers"
 )
@@ -28,10 +29,24 @@ func (srv *DHCPServer) serveEther4(ctx context.Context, iface *dhcpInterfaceV4, 
 	defer slogutil.RecoverAndLog(ctx, l)
 	defer slogutil.CloseAndLog(ctx, l, nd, slogutil.LevelError)
 
+	// TODO(e.burkov):  Consider handling the filtering on the network device
+	// itself, since it's configured with the appropriate address family.
+	addrs := slices.DeleteFunc(slices.Clone(nd.Addresses()), func(a netip.Addr) (ok bool) {
+		return !a.Is4()
+	})
+
+	err := validate.NotEmptySlice("addresses", addrs)
+	if err != nil {
+		l.ErrorContext(ctx, "no IPv4 addresses on network device", slogutil.KeyError, err)
+
+		return
+	}
+
 	src := gopacket.NewPacketSource(nd, nd.LinkType())
 
 	for pkt := range src.PacketsCtx(ctx) {
-		fd, err := newFrameData4(pkt, nd)
+		var fd *frameData4
+		fd, err = newFrameData4(pkt, nd, addrs, iface.common.subnet)
 		if err != nil {
 			l.DebugContext(ctx, "parsing frame data", slogutil.KeyError, err)
 
@@ -117,9 +132,12 @@ func (iface *dhcpInterfaceV4) handleDHCPv4(
 		iface.handleRelease(ctx, l, req)
 	case layers.DHCPMsgTypeDecline:
 		iface.handleDecline(ctx, l, req)
-	default:
+	case layers.DHCPMsgTypeInform:
 		// TODO(e.burkov):  Handle DHCPINFORM.
-		return fmt.Errorf("dhcpv4: request type: %w: %v", errors.ErrBadEnumValue, typ)
+	default:
+		l.DebugContext(ctx, "skipping non-client dhcpv4 message", "type", typ)
+
+		return nil
 	}
 
 	return nil

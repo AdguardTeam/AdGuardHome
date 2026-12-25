@@ -5,11 +5,16 @@ import (
 	"io"
 	"net"
 	"net/netip"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/AdguardTeam/AdGuardHome/internal/dhcpsvc"
+	"github.com/AdguardTeam/golibs/errors"
+	"github.com/AdguardTeam/golibs/logutil/slogutil"
+	"github.com/AdguardTeam/golibs/netutil"
 	"github.com/AdguardTeam/golibs/testutil"
+	"github.com/AdguardTeam/golibs/timeutil"
 	"github.com/gopacket/gopacket"
 	"github.com/gopacket/gopacket/layers"
 	"github.com/stretchr/testify/assert"
@@ -129,8 +134,12 @@ func newTestNetworkDevice(
 		return data, ci, nil
 	}
 
+	var closeOnce sync.Once
+
 	onClose := func() (err error) {
-		close(done)
+		closeOnce.Do(func() {
+			close(done)
+		})
 
 		return nil
 	}
@@ -218,5 +227,58 @@ func assertNoResponse(tb testing.TB, outCh <-chan []byte) {
 		assert.Failf(tb, "unexpected response received", "response: %v", val)
 	default:
 		// No response received, as expected.
+	}
+}
+
+func TestNetworkDeviceConfig_Validate(t *testing.T) {
+	t.Parallel()
+
+	valid := &dhcpsvc.NetworkDeviceConfig{
+		Clock:       timeutil.SystemClock{},
+		Logger:      slogutil.NewDiscardLogger(),
+		Name:        "iface0",
+		ReadTimeout: time.Second,
+		Family:      netutil.AddrFamilyIPv4,
+	}
+	require.NoError(t, valid.Validate())
+
+	badFamily := *valid
+	badFamily.Family = 0
+
+	badTimeout := *valid
+	badTimeout.ReadTimeout = 0
+
+	badClock := *valid
+	badClock.Clock = nil
+
+	testCases := []struct {
+		conf    *dhcpsvc.NetworkDeviceConfig
+		wantErr error
+		name    string
+	}{{
+		conf:    valid,
+		wantErr: nil,
+		name:    "valid",
+	}, {
+		conf:    &badFamily,
+		wantErr: errors.ErrBadEnumValue,
+		name:    "bad_family",
+	}, {
+		conf:    &badTimeout,
+		wantErr: errors.ErrNotPositive,
+		name:    "bad_timeout",
+	}, {
+		conf:    &badClock,
+		wantErr: errors.ErrNoValue,
+		name:    "no_clock",
+	}}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			err := tc.conf.Validate()
+			assert.ErrorIs(t, err, tc.wantErr)
+		})
 	}
 }

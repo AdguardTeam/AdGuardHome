@@ -15,6 +15,7 @@ import (
 	"github.com/AdguardTeam/golibs/timeutil"
 	"github.com/AdguardTeam/golibs/validate"
 	"github.com/gopacket/gopacket/layers"
+	"golang.org/x/net/ipv4"
 )
 
 // Port numbers for DHCPv4.
@@ -32,10 +33,6 @@ const (
 	// IPv4DefaultTTL is the default Time to Live value in seconds as
 	// recommended by RFC 1700.
 	IPv4DefaultTTL = 64
-
-	// IPProtoVersion is the IP internetwork general protocol version number as
-	// defined by RFC 1700.
-	IPProtoVersion = 4
 )
 
 // IPv4Config is the interface-specific configuration for DHCPv4.
@@ -136,10 +133,12 @@ func (c *IPv4Config) validateGateway(orig []error) (errs []error) {
 func (c *IPv4Config) validateSubnetMask(orig []error) (errs []error) {
 	errs = orig
 	if !c.SubnetMask.Is4() {
-		errs = append(errs, fmt.Errorf("subnet mask: %s: must be a valid ipv4 cidr mask", c.SubnetMask))
+		err := fmt.Errorf("subnet mask: %s: must be a valid ipv4 cidr mask", c.SubnetMask)
+		errs = append(errs, err)
 	} else if _, bits := net.IPMask(c.SubnetMask.AsSlice()).Size(); bits == 0 &&
 		!c.SubnetMask.IsUnspecified() {
-		errs = append(errs, fmt.Errorf("subnet mask: %s: must be a valid ipv4 cidr mask", c.SubnetMask))
+		err := fmt.Errorf("subnet mask: %s: must be a valid ipv4 cidr mask", c.SubnetMask)
+		errs = append(errs, err)
 	}
 
 	return errs
@@ -169,9 +168,11 @@ func (c *IPv4Config) validateSubnetOverlap(orig []error) (errs []error) {
 
 	switch {
 	case !subnet.Contains(c.RangeStart):
-		errs = append(errs, fmt.Errorf("range start %s is not within %s", c.RangeStart, subnet))
+		err := fmt.Errorf("range start %s is not within %s", c.RangeStart, subnet)
+		errs = append(errs, err)
 	case !subnet.Contains(c.RangeEnd):
-		errs = append(errs, fmt.Errorf("range end %s is not within %s", c.RangeEnd, subnet))
+		err := fmt.Errorf("range end %s is not within %s", c.RangeEnd, subnet)
+		errs = append(errs, err)
 	}
 
 	addrSpace, err := newIPRange(c.RangeStart, c.RangeEnd)
@@ -180,7 +181,8 @@ func (c *IPv4Config) validateSubnetOverlap(orig []error) (errs []error) {
 	}
 
 	if addrSpace.contains(c.GatewayIP) {
-		errs = append(errs, fmt.Errorf("gateway ip %s in the ip range %s", c.GatewayIP, addrSpace))
+		err = fmt.Errorf("gateway ip %s in the ip range %s", c.GatewayIP, addrSpace)
+		errs = append(errs, err)
 	}
 
 	if !hasNetworkAndBroadcast(subnet) {
@@ -188,11 +190,13 @@ func (c *IPv4Config) validateSubnetOverlap(orig []error) (errs []error) {
 	}
 
 	if netAddr := subnet.Addr(); addrSpace.contains(netAddr) {
-		errs = append(errs, fmt.Errorf("network address %s in the ip range %s", netAddr, addrSpace))
+		err = fmt.Errorf("network address %s in the ip range %s", netAddr, addrSpace)
+		errs = append(errs, err)
 	}
 
 	if bcAddr := aghnet.BroadcastFromPref(subnet); addrSpace.contains(bcAddr) {
-		errs = append(errs, fmt.Errorf("broadcast address %s in the ip range %s", bcAddr, addrSpace))
+		err = fmt.Errorf("broadcast address %s in the ip range %s", bcAddr, addrSpace)
+		errs = append(errs, err)
 	}
 
 	return errs
@@ -444,13 +448,18 @@ const FlagsBroadcast uint16 = 1 << 15
 // respond4 sends a DHCPv4 response.  req and resp must not be nil, fd must be
 // valid.
 func respond4(fd *frameData4, req, resp *layers.DHCPv4) (err error) {
-	eth := &layers.Ethernet{
-		SrcMAC:       fd.ether.DstMAC,
-		DstMAC:       fd.ether.SrcMAC,
-		EthernetType: layers.EthernetTypeIPv4,
+	ip, udp := newIPv4UDPLayers(fd, req, resp)
+
+	dstMAC := fd.ether.SrcMAC
+	if ip.DstIP.Equal(net.IPv4bcast) {
+		dstMAC = layers.EthernetBroadcast
 	}
 
-	ip, udp := newIPv4UDPLayers(fd, req, resp)
+	eth := &layers.Ethernet{
+		SrcMAC:       fd.device.HardwareAddr(),
+		DstMAC:       dstMAC,
+		EthernetType: layers.EthernetTypeIPv4,
+	}
 
 	err = respond(fd.device, eth, udp, ip, resp)
 	if err != nil {
@@ -463,6 +472,8 @@ func respond4(fd *frameData4, req, resp *layers.DHCPv4) (err error) {
 // newIPv4UDPLayers creates new UDP and IP layers for DHCPv4 response.  req and
 // resp must not be nil, fd must be valid.
 func newIPv4UDPLayers(fd *frameData4, req, resp *layers.DHCPv4) (ip *layers.IPv4, udp *layers.UDP) {
+	msgType, _ := msg4Type(resp)
+
 	var dstIP net.IP
 	dstPort := ClientPortV4
 	switch {
@@ -471,6 +482,12 @@ func newIPv4UDPLayers(fd *frameData4, req, resp *layers.DHCPv4) (ip *layers.IPv4
 		// the server sends any return messages to the 'DHCP server' port on the
 		// BOOTP relay agent whose address appears in 'giaddr'.
 		dstIP, dstPort = req.RelayAgentIP.To4(), ServerPortV4
+	case msgType == layers.DHCPMsgTypeNak:
+		// In all cases, when 'giaddr' is zero, the server broadcasts any
+		// DHCPNAK messages to 0xffffffff.
+		//
+		// See RFC 2131 Section 4.1.
+		dstIP = net.IPv4bcast.To4()
 	case isSpecified(req.ClientIP.To4()):
 		// If the 'giaddr' field is zero and the 'ciaddr' field is nonzero, then
 		// the server unicasts DHCPOFFER and DHCPACK messages to the address in
@@ -487,12 +504,13 @@ func newIPv4UDPLayers(fd *frameData4, req, resp *layers.DHCPv4) (ip *layers.IPv4
 		// client's hardware address and 'yiaddr' address.
 		dstIP = resp.YourClientIP.To4()
 	default:
-		// Unicast to the client's hardware address only.
-		dstIP = netip.IPv4Unspecified().AsSlice()
+		// Broadcast as the safest fallback for a response that has no valid
+		// destination.
+		dstIP = net.IPv4bcast.To4()
 	}
 
 	ip = &layers.IPv4{
-		Version:  IPProtoVersion,
+		Version:  ipv4.Version,
 		TTL:      IPv4DefaultTTL,
 		SrcIP:    fd.localAddr.AsSlice(),
 		DstIP:    dstIP,

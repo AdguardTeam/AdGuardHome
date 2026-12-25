@@ -5,10 +5,13 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"net/netip"
+	"slices"
 
 	"github.com/AdguardTeam/golibs/errors"
 	"github.com/AdguardTeam/golibs/logutil/slogutil"
 	"github.com/AdguardTeam/golibs/netutil"
+	"github.com/AdguardTeam/golibs/validate"
 	"github.com/gopacket/gopacket"
 	"github.com/gopacket/gopacket/layers"
 )
@@ -25,11 +28,25 @@ func (srv *DHCPServer) serveEther6(ctx context.Context, iface *dhcpInterfaceV6, 
 	defer slogutil.RecoverAndLog(ctx, l)
 	defer slogutil.CloseAndLog(ctx, l, nd, slogutil.LevelError)
 
+	// TODO(e.burkov):  Consider handling the filtering on the network device
+	// itself, since it's configured with the appropriate address family.
+	addrs := slices.DeleteFunc(slices.Clone(nd.Addresses()), func(a netip.Addr) (ok bool) {
+		return !a.Is6()
+	})
+
+	err := validate.NotEmptySlice("addresses", addrs)
+	if err != nil {
+		l.ErrorContext(ctx, "no IPv6 addresses on network device", slogutil.KeyError, err)
+
+		return
+	}
+
 	src := gopacket.NewPacketSource(nd, nd.LinkType())
 	srvDUID := newServerDUID(nd.HardwareAddr())
 
 	for pkt := range src.PacketsCtx(ctx) {
-		fd, err := newFrameData6(pkt, nd, srvDUID)
+		var fd *frameData6
+		fd, err = newFrameData6(pkt, nd, addrs, srvDUID)
 		if err != nil {
 			l.DebugContext(ctx, "parsing frame data", slogutil.KeyError, err)
 
@@ -93,7 +110,9 @@ func (iface *dhcpInterfaceV6) handleDHCPv6(
 	case layers.DHCPv6MsgTypeDecline:
 		return iface.handleDecline(ctx, l, fd, req)
 	default:
-		return fmt.Errorf("dhcpv6: request type: %w: %d", errors.ErrBadEnumValue, typ)
+		l.DebugContext(ctx, "skipping non-client dhcpv6 message", "type", typ)
+
+		return nil
 	}
 }
 

@@ -872,10 +872,11 @@ func assertValidResponse6(
 	respData, ok := testutil.RequireReceive(tb, recvCh, testTimeout)
 	require.True(tb, ok)
 
+	eth := &layers.Ethernet{}
 	ip := &layers.IPv6{}
 	udp := &layers.UDP{}
 	resp := &layers.DHCPv6{}
-	types := requireEthernet(tb, respData, &layers.Ethernet{}, ip, udp, resp)
+	types := requireEthernet(tb, respData, eth, ip, udp, resp)
 	require.Equal(tb, fullLayersStack6, types)
 
 	assertValidDHCPv6(tb, req, resp)
@@ -886,6 +887,7 @@ func assertValidResponse6(
 	assert.Equal(tb, req.PeerAddr, resp.PeerAddr, "peer address")
 	assert.Equal(tb, req.TransactionID, resp.TransactionID, "transaction id")
 	assert.Equal(tb, wantOpts, resp.Options, "options")
+	assert.Equal(tb, testIfaceHWAddr, eth.SrcMAC, "source hardware address")
 }
 
 // assertValidDHCPv6 asserts that the response is valid for the given request

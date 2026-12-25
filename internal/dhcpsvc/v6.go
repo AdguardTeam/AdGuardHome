@@ -17,6 +17,7 @@ import (
 	"github.com/AdguardTeam/golibs/timeutil"
 	"github.com/AdguardTeam/golibs/validate"
 	"github.com/gopacket/gopacket/layers"
+	"golang.org/x/net/ipv6"
 )
 
 // Port numbers for DHCPv6.
@@ -29,6 +30,11 @@ const (
 	// ClientPortV6 is the standard DHCPv6 client port.
 	ClientPortV6 layers.UDPPort = 546
 )
+
+// IPv6DefaultHopLimit is the default hop limit for DHCPv6 response packets.
+//
+// See  RFC 8200 Section 3.
+const IPv6DefaultHopLimit = 64
 
 // HardwareTypeEthernet is the IANA hardware type number for Ethernet, used in
 // DUID-LL and DUID-LLT construction.  Its value is 1, encoded as a big-endian
@@ -467,22 +473,16 @@ func clientIDMatchingServer(
 	return cliID, nil
 }
 
-// IPv6DefaultHopLimit is the default hop limit for relaying DHCPv6 response
-// packets.
-//
-// See RFC 9915 Section 7.6.
-const IPv6DefaultHopLimit = 8
-
 // respond6 constructs and sends a DHCPv6 response to the client.
 func respond6(fd *frameData6, resp *layers.DHCPv6) (err error) {
 	eth := &layers.Ethernet{
-		SrcMAC:       fd.ether.DstMAC,
+		SrcMAC:       fd.device.HardwareAddr(),
 		DstMAC:       fd.ether.SrcMAC,
 		EthernetType: layers.EthernetTypeIPv6,
 	}
 
 	ip := &layers.IPv6{
-		Version:    6,
+		Version:    ipv6.Version,
 		NextHeader: layers.IPProtocolUDP,
 		HopLimit:   IPv6DefaultHopLimit,
 		SrcIP:      fd.localAddr.AsSlice(),
@@ -1004,7 +1004,12 @@ func (iface *dhcpInterfaceV6) commit(
 		committed.Hostname = aghnet.GenerateHostname(committed.IP)
 	}
 
-	l.DebugContext(ctx, "updated lease hostname", "hostname", committed.Hostname, "ip", committed.IP)
+	l.DebugContext(
+		ctx,
+		"updated lease hostname",
+		"hostname", committed.Hostname,
+		"ip", committed.IP,
+	)
 
 	// Every successful commit extends the lifetimes of the addresses of a
 	// dynamic lease, in particular, on receiving the RENEW and REBIND messages.
