@@ -159,6 +159,15 @@ describe('Pagination', () => {
         expect(buttons).toHaveLength(1);
     });
 
+    it.each([5, 25, 100])('shows a saved page size of %s from the old UI', (size) => {
+        const { getByTestId } = render(() => (
+            <Pagination {...baseProps} currentPage={0} totalPages={3} pageSize={size} />
+        ));
+
+        expect(getByTestId('page-size-trigger')).toHaveTextContent(`rows_per_page:${size}`);
+        expect(getByTestId('page-size-menu')).toHaveTextContent(`rows_per_page:${size}`);
+    });
+
     it('calls onPageSizeChange when a page-size option is selected', () => {
         const { getByTestId } = render(() => (
             <Pagination {...baseProps} currentPage={0} totalPages={3} />
