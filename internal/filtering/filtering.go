@@ -224,6 +224,7 @@ const (
 	BlockingModeNullIP   = configmgr.BlockingModeNullIP
 	BlockingModeNXDOMAIN = configmgr.BlockingModeNXDOMAIN
 	BlockingModeREFUSED  = configmgr.BlockingModeREFUSED
+	BlockingModeNOERROR  = configmgr.BlockingModeNOERROR
 )
 
 // LookupStats store stats collected during safebrowsing or parental checks
