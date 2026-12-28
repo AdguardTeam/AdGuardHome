@@ -15,7 +15,8 @@ func TestNewTextEngine(t *testing.T) {
 	t.Parallel()
 
 	eng, err := rulelist.NewTextEngine(&rulelist.TextEngineConfig{
-		Name: "RulesEngine",
+		Logger: testLogger,
+		Name:   "RulesEngine",
 		Rules: []string{
 			testRuleTextTitle,
 			testRuleTextBlocked,

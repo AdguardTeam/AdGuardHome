@@ -2,9 +2,11 @@ package rulelist
 
 import (
 	"fmt"
+	"log/slog"
 	"strings"
 	"sync"
 
+	"github.com/AdguardTeam/golibs/logutil/slogutil"
 	"github.com/AdguardTeam/urlfilter"
 	"github.com/AdguardTeam/urlfilter/filterlist"
 	"github.com/AdguardTeam/urlfilter/rules"
@@ -12,6 +14,9 @@ import (
 
 // TextEngine is a single DNS filter based on a list of rules in text form.
 type TextEngine struct {
+	// logger is used to log the operation of the engine.
+	logger *slog.Logger
+
 	// mu protects engine, storage, and closed.
 	mu *sync.RWMutex
 
@@ -34,6 +39,9 @@ type TextEngine struct {
 // TextEngineConfig is the configuration for a rule-list filtering engine
 // created from a filtering rule text.
 type TextEngineConfig struct {
+	// Logger is used to log the operation of the engine.  It must not be nil.
+	Logger *slog.Logger
+
 	// name is the human-readable name of the engine; see [EngineNameAllow] and
 	// similar constants.
 	Name string
@@ -63,6 +71,7 @@ func NewTextEngine(c *TextEngineConfig) (e *TextEngine, err error) {
 	engine := urlfilter.NewDNSEngine(storage)
 
 	return &TextEngine{
+		logger:  c.Logger,
 		mu:      &sync.RWMutex{},
 		engine:  engine,
 		storage: storage,
@@ -90,7 +99,7 @@ func (e *TextEngine) FilterRequest(
 
 // UpdateRules replaces the rules of the engine with the given ones and rebuilds
 // the underlying rule-list engine.  It returns [ErrClosed] if the engine has
-// already been closed.
+// already been closed.  Errors from closing the old storage are logged.
 //
 // TODO(d.kolyshev):  Add tests.
 func (e *TextEngine) UpdateRules(rules []string) (err error) {
@@ -121,7 +130,7 @@ func (e *TextEngine) UpdateRules(rules []string) (err error) {
 
 	err = prevStorage.Close()
 	if err != nil {
-		return fmt.Errorf("closing old storage: %w", err)
+		e.logger.Warn("closing old storage", slogutil.KeyError, err)
 	}
 
 	return nil

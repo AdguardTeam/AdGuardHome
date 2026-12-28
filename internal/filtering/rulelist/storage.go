@@ -161,9 +161,10 @@ type DefaultStorageConfig struct {
 // nil.
 func NewDefaultStorage(c *DefaultStorageConfig) (s *DefaultStorage, err error) {
 	custom, err := NewTextEngine(&TextEngineConfig{
-		Name:  EngineNameCustom,
-		Rules: c.CustomRules,
-		ID:    IDCustom,
+		Logger: c.Logger.With("engine", EngineNameCustom),
+		Name:   EngineNameCustom,
+		Rules:  c.CustomRules,
+		ID:     IDCustom,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("creating custom engine: %w", err)
