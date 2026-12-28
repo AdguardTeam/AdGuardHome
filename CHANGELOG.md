@@ -17,6 +17,14 @@ The information about older versions may be migrated into a separate document in
 
 ## [Unreleased]
 
+### Fixed
+
+- The *Top clients* column and mobile card label in the new web interface showing *IP address* instead of *Identifier* ([#8742]).
+
+- The client name display order on the *Dashboard* and in the *Query log* in the new web interface showing identifiers before client names ([#8742]).
+
+[#8742]: https://github.com/AdguardTeam/AdGuardHome/issues/8742
+
 <!--
 ## [v1.1.0] – TBA
 
@@ -31,14 +39,6 @@ NOTE: Add new changes BELOW THIS COMMENT.
 <!--
 NOTE: Add new changes ABOVE THIS COMMENT.
 -->
-
-### Fixed
-
-- The *Top clients* column and mobile card label in the new web interface showing *IP address* instead of *Identifier* ([#8742]).
-
-- The client name display order on the *Dashboard* and in the *Query log* in the new web interface showing identifiers before client names ([#8742]).
-
-[#8742]: https://github.com/AdguardTeam/AdGuardHome/issues/8742
 
 ## [v1.0.3] - 2026-12-21
 
