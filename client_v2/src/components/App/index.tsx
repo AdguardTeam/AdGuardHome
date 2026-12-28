@@ -187,11 +187,12 @@ const App = () => {
                                 dashboardState.isCoreRunning
                             }
                         >
-                            <div class={s.bodyWrapper}>{props.children}</div>
+                            <div class={s.bodyWrapper}>
+                                {props.children}
+                                <Footer />
+                            </div>
                         </Show>
                     </div>
-
-                    <Footer />
 
                     <Toasts />
 

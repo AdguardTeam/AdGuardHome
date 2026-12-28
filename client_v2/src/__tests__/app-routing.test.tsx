@@ -107,4 +107,18 @@ describe('App routing', () => {
             banners.compareDocumentPosition(sidebar) & Node.DOCUMENT_POSITION_FOLLOWING,
         ).toBeTruthy();
     });
+
+    it('renders the footer inside the route column', async () => {
+        window.location.hash = '#/dashboard';
+
+        render(() => <App />);
+
+        const route = await screen.findByTestId('route-dashboard');
+        const footer = screen.getByTestId('chrome-footer');
+
+        expect(footer.parentElement).toBe(route.parentElement);
+        expect(
+            route.compareDocumentPosition(footer) & Node.DOCUMENT_POSITION_FOLLOWING,
+        ).toBeTruthy();
+    });
 });
