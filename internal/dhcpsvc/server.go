@@ -342,16 +342,19 @@ func (srv *DHCPServer) Reset(ctx context.Context) (err error) {
 	srv.leasesMu.Lock()
 	defer srv.leasesMu.Unlock()
 
+	// Clear the index first, since it stores the leases, so that the
+	// interfaces keep their leases if the storing fails.
+	err = srv.leases.clear(ctx)
+	if err != nil {
+		// Don't wrap the error since there is already an annotation deferred.
+		return err
+	}
+
 	for _, iface := range srv.interfaces4 {
 		iface.common.reset()
 	}
 	for _, iface := range srv.interfaces6 {
 		iface.common.reset()
-	}
-	err = srv.leases.clear(ctx)
-	if err != nil {
-		// Don't wrap the error since there is already an annotation deferred.
-		return err
 	}
 
 	srv.logger.DebugContext(ctx, "reset leases")
@@ -372,15 +375,10 @@ func (srv *DHCPServer) AddLease(ctx context.Context, l *Lease) (err error) {
 	srv.leasesMu.Lock()
 	defer srv.leasesMu.Unlock()
 
-	err = srv.leases.add(l, iface)
+	err = srv.leases.add(ctx, l, iface)
 	if err != nil {
 		// Don't wrap the error since there is already an annotation deferred.
 		return err
-	}
-
-	err = srv.leases.dbStore(ctx)
-	if err != nil {
-		return fmt.Errorf("storing leases: %w", err)
 	}
 
 	iface.logger.DebugContext(
@@ -522,17 +520,19 @@ func ifaceForAddr(
 	ifaces4 dhcpInterfacesV4,
 	ifaces6 dhcpInterfacesV6,
 ) (iface *netInterface, err error) {
-	var ok bool
 	if addr.Is4() {
-		iface, ok = ifaces4.find(addr)
+		dhcpIface, ok := ifaces4.findByAddr(addr)
+		if ok {
+			return dhcpIface.common, nil
+		}
 	} else {
-		iface, ok = ifaces6.find(addr)
-	}
-	if !ok {
-		return nil, fmt.Errorf("no interface for ip %s: %w", addr, errors.ErrOutOfRange)
+		dhcpIface, ok := ifaces6.findByAddr(addr)
+		if ok {
+			return dhcpIface.common, nil
+		}
 	}
 
-	return iface, nil
+	return nil, fmt.Errorf("no interface for ip %s: %w", addr, errors.ErrOutOfRange)
 }
 
 // ifaceForLease returns the handled network interface for the given lease, or
@@ -547,17 +547,19 @@ func ifaceForLease(
 		return ifaceForAddr(l.IP, ifaces4, ifaces6)
 	}
 
-	var ok bool
 	if l.IP.Is4() {
-		iface, ok = ifaces4.findBySubnet(l.IP)
+		dhcpIface, ok := ifaces4.findBySubnet(l.IP)
+		if ok {
+			return dhcpIface.common, dhcpIface.validateStaticAddr(l.IP)
+		}
 	} else {
-		iface, ok = ifaces6.findBySubnet(l.IP)
-	}
-	if !ok {
-		return nil, fmt.Errorf("no interface for ip %s: %w", l.IP, errors.ErrOutOfRange)
+		dhcpIface, ok := ifaces6.findBySubnet(l.IP)
+		if ok {
+			return dhcpIface.common, dhcpIface.validateStaticAddr(l.IP)
+		}
 	}
 
-	return iface, nil
+	return nil, fmt.Errorf("no interface for ip %s: %w", l.IP, errors.ErrOutOfRange)
 }
 
 // respond constructs a response packet with eth, udp, ip and resp layers, and

@@ -6,7 +6,9 @@ import (
 	"net"
 	"net/netip"
 	"testing"
+	"time"
 
+	"github.com/AdguardTeam/AdGuardHome/internal/aghnet"
 	"github.com/AdguardTeam/AdGuardHome/internal/dhcpsvc"
 	"github.com/AdguardTeam/golibs/testutil"
 	"github.com/gopacket/gopacket"
@@ -31,6 +33,18 @@ var testIPv4InterfacesConf = map[string]*dhcpsvc.InterfaceConfig{
 // TODO(e.burkov):  Generate unique IDs when they will be actually used.
 const testXid = 1
 
+// newTestConfig4 returns enabled valid test configuration for the DHCPv4 server
+// using db, with the test interfaces.
+func newTestConfig4(tb testing.TB, db dhcpsvc.Database) (conf *dhcpsvc.Config) {
+	tb.Helper()
+
+	return &dhcpsvc.Config{
+		Database:   db,
+		Interfaces: testIPv4InterfacesConf,
+		Enabled:    true,
+	}
+}
+
 func TestDHCPServer_ServeEther4_discover(t *testing.T) {
 	t.Parallel()
 
@@ -41,7 +55,7 @@ func TestDHCPServer_ServeEther4_discover(t *testing.T) {
 	}{{
 		name:     "new",
 		in:       newDHCPDISCOVER(t, testHWUnknown),
-		wantOpts: newWantRespOpts4(t, layers.DHCPMsgTypeOffer, ""),
+		wantOpts: newWantRespOpts4(t, layers.DHCPMsgTypeOffer, testHostnameUnknown4),
 	}, {
 		name:     "existing_static",
 		in:       newDHCPDISCOVER(t, testHWStatic),
@@ -66,11 +80,7 @@ func TestDHCPServer_ServeEther4_discover(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			c := &dhcpsvc.Config{
-				Database:   newTestDatabase(t),
-				Interfaces: testIPv4InterfacesConf,
-				Enabled:    true,
-			}
+			c := newTestConfig4(t, newTestDatabase(t))
 
 			outCh := runAndExchange(t, testIfaceAddrV4, c, tc.in)
 			assertValidResponse4(t, req, outCh, tc.wantOpts)
@@ -100,11 +110,7 @@ func TestDHCPServer_ServeEther4_discoverBadHWAddr(t *testing.T) {
 		badPkt = newTestPacket(t, layers.LinkTypeEthernet, eth, ip, udp, dhcp)
 	}))
 
-	c := &dhcpsvc.Config{
-		Database:   newTestDatabase(t),
-		Interfaces: testIPv4InterfacesConf,
-		Enabled:    true,
-	}
+	c := newTestConfig4(t, newTestDatabase(t))
 
 	outCh := runAndExchange(t, testIfaceAddrV4, c, badPkt)
 	assertNoResponse(t, outCh)
@@ -114,33 +120,14 @@ func TestDHCPServer_ServeEther4_discoverBadHWAddr(t *testing.T) {
 func TestDHCPServer_ServeEther4_discoverZeroHWAddr(t *testing.T) {
 	t.Parallel()
 
-	pkt := newDHCPDISCOVER(t, net.HardwareAddr{0x00, 0x00, 0x00, 0x00, 0x00, 0x00})
+	pkt := newDHCPDISCOVER(t, testHWZero)
 	req := testutil.RequireTypeAssert[*layers.DHCPv4](t, pkt.Layer(layers.LayerTypeDHCPv4))
 
-	c := &dhcpsvc.Config{
-		Database:   newTestDatabase(t),
-		Interfaces: testIPv4InterfacesConf,
-		Enabled:    true,
-	}
+	c := newTestConfig4(t, newTestDatabase(t))
+	wantOpts := newWantRespOpts4(t, layers.DHCPMsgTypeOffer, testHostnameUnknown4)
 
 	outCh := runAndExchange(t, testIfaceAddrV4, c, pkt)
-	assertValidResponse4(t, req, outCh, newWantRespOpts4(t, layers.DHCPMsgTypeOffer, ""))
-}
-
-func TestDHCPServer_ServeEther4_discoverExpired(t *testing.T) {
-	t.Parallel()
-
-	pkt := newDHCPDISCOVER(t, testHWUnknown)
-	req := testutil.RequireTypeAssert[*layers.DHCPv4](t, pkt.Layer(layers.LayerTypeDHCPv4))
-
-	c := &dhcpsvc.Config{
-		Database:   newTestDatabase(t),
-		Interfaces: testIPv4InterfacesConf,
-		Enabled:    true,
-	}
-
-	outCh := runAndExchange(t, testIfaceAddrV4, c, pkt)
-	assertValidResponse4(t, req, outCh, newWantRespOpts4(t, layers.DHCPMsgTypeOffer, ""))
+	assertValidResponse4(t, req, outCh, wantOpts)
 }
 
 func TestDHCPServer_ServeEther4_discoverReset(t *testing.T) {
@@ -153,20 +140,19 @@ func TestDHCPServer_ServeEther4_discoverReset(t *testing.T) {
 		HWAddr:   testHWDynamic,
 	}
 
-	db := newTestDatabase(t)
-	db.onLoad = func(_ context.Context) (leases []*dhcpsvc.Lease, err error) {
-		return []*dhcpsvc.Lease{initialLease}, nil
+	db := &testDatabase{
+		onLoad: func(_ context.Context) (leases []*dhcpsvc.Lease, err error) {
+			return []*dhcpsvc.Lease{initialLease}, nil
+		},
+		onStore: func(_ context.Context, _ []*dhcpsvc.Lease) (err error) { return nil },
 	}
-	db.onStore = func(_ context.Context, _ []*dhcpsvc.Lease) (err error) { return nil }
 
 	ndMgr, inCh, outCh, _ := newTestNetworkDeviceManager(t, testIfaceAddrV4)
 
-	srv := startTestDHCPServer(t, &dhcpsvc.Config{
-		Database:             db,
-		Interfaces:           testIPv4InterfacesConf,
-		NetworkDeviceManager: ndMgr,
-		Enabled:              true,
-	})
+	conf := newTestConfig4(t, db)
+	conf.NetworkDeviceManager = ndMgr
+
+	srv := startTestDHCPServer(t, conf)
 
 	ctx := testutil.ContextWithTimeout(t, testTimeout)
 	require.NoError(t, srv.Reset(ctx))
@@ -180,7 +166,7 @@ func TestDHCPServer_ServeEther4_discoverReset(t *testing.T) {
 		t,
 		req,
 		outCh,
-		newWantRespOpts4(t, layers.DHCPMsgTypeOffer, ""),
+		newWantRespOpts4(t, layers.DHCPMsgTypeOffer, testHostnameUnknown4),
 	)
 	require.NotNil(t, resp)
 
@@ -190,24 +176,93 @@ func TestDHCPServer_ServeEther4_discoverReset(t *testing.T) {
 	assert.Equal(t, initialLease.IP, offered)
 }
 
+func TestDHCPServer_ServeEther4_discoverMovedLease(t *testing.T) {
+	t.Parallel()
+
+	var (
+		oldAddr = testIPv4Conf.RangeStart
+		newAddr = oldAddr.Next()
+
+		ndMgr, inCh, outCh, _ = newTestNetworkDeviceManager(t, testIfaceAddrV4)
+	)
+
+	conf := newTestConfig4(t, nil)
+	conf.NetworkDeviceManager = ndMgr
+
+	srv := startTestDHCPServer(t, conf)
+
+	initialLease := &dhcpsvc.Lease{
+		IP:       oldAddr,
+		Expiry:   time.Time{},
+		Hostname: "moving4",
+		HWAddr:   testHWAnother,
+		IsStatic: true,
+	}
+
+	require.True(t, t.Run("prepare", func(t *testing.T) {
+		ctx := testutil.ContextWithTimeout(t, testTimeout)
+		require.NoError(t, srv.AddLease(ctx, initialLease))
+
+		movedLease := initialLease.Clone()
+		movedLease.IP = newAddr
+		require.NoError(t, srv.UpdateStaticLease(ctx, movedLease))
+
+		assert.Equal(t, newAddr, srv.IPByHost(ctx, initialLease.Hostname))
+		assert.Empty(t, srv.HostByIP(ctx, oldAddr))
+	}))
+
+	require.True(t, t.Run("old_free", func(t *testing.T) {
+		ip := discoverAddr(t, inCh, outCh, testHWUnknown, testHostnameUnknown4)
+		assert.Equal(t, oldAddr, ip)
+	}))
+
+	require.True(t, t.Run("new_occupied", func(t *testing.T) {
+		ip := discoverAddr(t, inCh, outCh, testHWAnother, initialLease.Hostname)
+		assert.Equal(t, newAddr, ip)
+	}))
+
+	require.True(t, t.Run("new_free", func(t *testing.T) {
+		wantIP := newAddr.Next()
+		ip := discoverAddr(t, inCh, outCh, testHWDynamic, aghnet.GenerateHostname(wantIP))
+		assert.Equal(t, wantIP, ip)
+	}))
+}
+
+// discoverAddr sends a properly constructed DHCPDISCOVER message with hw
+// address to inCh and expects the DHCP offer in outCh.  It additionally assert
+// the the offered hostname matches wantHostname.
+func discoverAddr(
+	tb testing.TB,
+	inCh chan<- gopacket.Packet,
+	outCh <-chan []byte,
+	hw net.HardwareAddr,
+	wantHostname string,
+) (ip netip.Addr) {
+	tb.Helper()
+
+	pkt := newDHCPDISCOVER(tb, hw)
+	req := testutil.RequireTypeAssert[*layers.DHCPv4](tb, pkt.Layer(layers.LayerTypeDHCPv4))
+
+	testutil.RequireSend(tb, inCh, pkt, testTimeout)
+
+	wantOpts := newWantRespOpts4(tb, layers.DHCPMsgTypeOffer, wantHostname)
+	resp := assertValidResponse4(tb, req, outCh, wantOpts)
+
+	ip, ok := netip.AddrFromSlice(resp.YourClientIP)
+	require.True(tb, ok)
+
+	return ip
+}
+
 // TODO(e.burkov):  Assert the received addresses.
 func TestDHCPServer_ServeEther4_discoverUnavailable(t *testing.T) {
 	t.Parallel()
 
 	var (
-		busyAddr        = testIPv4Conf.RangeStart
-		wantAddr        = testLease4Renewing.IP.Next()
-		wantAddrAnother = wantAddr.Next()
+		busyAddr = testIPv4Conf.RangeStart
+		wantAddr = testLease4Renewing.IP.Next()
 
-		wantChecked = []netip.Addr{busyAddr, wantAddr, wantAddrAnother}
-
-		blockedLease = &dhcpsvc.Lease{
-			IP:       busyAddr,
-			Expiry:   testExpiryDynamicLease,
-			Hostname: "",
-			HWAddr:   dhcpsvc.BlockedHardwareAddr,
-			IsStatic: false,
-		}
+		wantChecked = []netip.Addr{busyAddr, wantAddr}
 
 		pt = testutil.NewPanicT(t)
 
@@ -233,14 +288,12 @@ func TestDHCPServer_ServeEther4_discoverUnavailable(t *testing.T) {
 		return nil
 	}
 
-	ndMgr, inCh, outCh, _ := newTestNetworkDeviceManager(t, testIfaceAddrV4)
-	startTestDHCPServer(t, &dhcpsvc.Config{
-		AddressChecker:       chk,
-		Database:             db,
-		Interfaces:           testIPv4InterfacesConf,
-		NetworkDeviceManager: ndMgr,
-		Enabled:              true,
-	})
+	ndMgr, inCh, outCh, doneCh := newTestNetworkDeviceManager(t, testIfaceAddrV4)
+	conf := newTestConfig4(t, db)
+	conf.AddressChecker = chk
+	conf.NetworkDeviceManager = ndMgr
+
+	startTestDHCPServer(t, conf)
 
 	require.True(t, t.Run("unavailable_client", func(t *testing.T) {
 		pkt := newDHCPDISCOVER(t, testHWUnknown)
@@ -251,21 +304,27 @@ func TestDHCPServer_ServeEther4_discoverUnavailable(t *testing.T) {
 		stored, ok := testutil.RequireReceive(t, storedCh, testTimeout)
 		require.True(t, ok)
 
-		assert.Contains(t, stored, blockedLease)
+		assert.Contains(t, stored, newBlockedLease(busyAddr))
 
-		assertValidResponse4(t, req, outCh, newWantRespOpts4(t, layers.DHCPMsgTypeOffer, ""))
+		wantOpts := newWantRespOpts4(t, layers.DHCPMsgTypeOffer, aghnet.GenerateHostname(wantAddr))
+
+		assertValidResponse4(t, req, outCh, wantOpts)
 	}))
 
-	require.True(t, t.Run("another_client", func(t *testing.T) {
-		pkt := newDHCPDISCOVER(t, testHWAnother)
+	require.True(t, t.Run("known_client", func(t *testing.T) {
+		pkt := newDHCPDISCOVER(t, testHWDynamic)
 		req := testutil.RequireTypeAssert[*layers.DHCPv4](t, pkt.Layer(layers.LayerTypeDHCPv4))
 
 		testutil.RequireSend(t, inCh, pkt, testTimeout)
 
-		assertValidResponse4(t, req, outCh, newWantRespOpts4(t, layers.DHCPMsgTypeOffer, ""))
+		wantOpts := newWantRespOpts4(t, layers.DHCPMsgTypeOffer, testLease4HostnameDynamic)
 
-		// The address is available, so no lease is blocked and no store is
-		// expected while handling this client.
+		assertValidResponse4(t, req, outCh, wantOpts)
+
+		close(inCh)
+		_, ok := testutil.RequireReceive(t, doneCh, testTimeout)
+		require.False(t, ok)
+
 		assert.Empty(t, storedCh)
 	}))
 
@@ -288,14 +347,8 @@ func TestDHCPServer_ServeEther4_release(t *testing.T) {
 		want *dhcpsvc.Lease
 		name string
 	}{{
-		req: newDHCPRELEASE(t, testHWDynamic, testIPv4Dynamic),
-		want: &dhcpsvc.Lease{
-			IP:       testIPv4Dynamic,
-			HWAddr:   testHWDynamic,
-			Expiry:   testExpiryDynamicLease,
-			Hostname: testLease4HostnameDynamic,
-			IsStatic: false,
-		},
+		req:  newDHCPRELEASE(t, testHWDynamic, testIPv4Dynamic),
+		want: testLease4Dynamic,
 		name: "success",
 	}, {
 		req:  newDHCPRELEASE(t, testHWUnknown, testIPv4Dynamic),
@@ -315,23 +368,8 @@ func TestDHCPServer_ServeEther4_release(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			db := newTestDatabase(t)
-
-			onStore := func(ctx context.Context, leases []*dhcpsvc.Lease) (err error) {
-				assert.NotContains(testutil.NewPanicT(t), leases, tc.want)
-
-				return nil
-			}
-
-			if tc.want != nil {
-				db.onStore = onStore
-			}
-
-			c := &dhcpsvc.Config{
-				Database:   db,
-				Interfaces: testIPv4InterfacesConf,
-				Enabled:    true,
-			}
+			db := newTestDatabaseWithRequire(t, require.Contains, tc.want)
+			c := newTestConfig4(t, db)
 
 			outCh := runAndExchange(t, testIfaceAddrV4, c, tc.req)
 			assertNoResponse(t, outCh)
@@ -354,19 +392,14 @@ func TestDHCPServer_ServeEther4_requestSelecting(t *testing.T) {
 			options: layers.DHCPOptions{
 				newOptRequestIP(t, testIPv4Conf.RangeStart),
 				newOptServerID(t, testIfaceAddrV4),
+				newOptHostname(t, testLease4HostnameUnknown),
 			},
 			clientHWAddr: testHWUnknown,
 			flags:        dhcpsvc.FlagsBroadcast,
 		}),
-		want: &dhcpsvc.Lease{
-			IP:       testIPv4Conf.RangeStart,
-			HWAddr:   testHWUnknown,
-			Expiry:   testExpiryDynamicLease,
-			Hostname: "",
-			IsStatic: false,
-		},
+		want:     testLease4Unknown,
 		name:     "success",
-		wantOpts: newWantRespOpts4(t, layers.DHCPMsgTypeAck, ""),
+		wantOpts: newWantRespOpts4(t, layers.DHCPMsgTypeAck, testLease4HostnameUnknown),
 	}, {
 		discover: newDHCPDISCOVER(t, testHWStatic),
 		request: newDHCPREQUEST(t, &dhcpRequestConfig{
@@ -410,26 +443,11 @@ func TestDHCPServer_ServeEther4_requestSelecting(t *testing.T) {
 	}}
 
 	for _, tc := range testCases {
-		db := newTestDatabase(t)
-
-		onStore := func(ctx context.Context, leases []*dhcpsvc.Lease) (err error) {
-			assert.Contains(t, leases, tc.want)
-
-			return nil
-		}
-
-		if tc.want != nil {
-			db.onStore = onStore
-		}
-
-		c := &dhcpsvc.Config{
-			Database:   db,
-			Interfaces: testIPv4InterfacesConf,
-			Enabled:    true,
-		}
-
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
+
+			db := newTestDatabaseWithRequire(t, require.Contains, tc.want)
+			c := newTestConfig4(t, db)
 
 			outCh := runAndExchange(t, testIfaceAddrV4, c, tc.discover, tc.request)
 			if tc.wantOpts != nil {
@@ -455,11 +473,7 @@ func TestDHCPServer_ServeEther4_requestSelectingNoLease(t *testing.T) {
 
 	db := newTestDatabase(t)
 
-	c := &dhcpsvc.Config{
-		Database:   db,
-		Interfaces: testIPv4InterfacesConf,
-		Enabled:    true,
-	}
+	c := newTestConfig4(t, db)
 
 	outCh := runAndExchange(t, testIfaceAddrV4, c, request)
 	assertValidResponse4(t, dhcpv4FromPacket(t, request), outCh, newWantNAKOpts4(t))
@@ -523,7 +537,7 @@ func TestDHCPServer_ServeEther4_requestInitReboot(t *testing.T) {
 			clientHWAddr: testHWExpired,
 			flags:        dhcpsvc.FlagsBroadcast,
 		}),
-		want: testLease4ExpiredRenewed,
+		want: testLease4Expired,
 		name: "expired_extends",
 		wantOpts: layers.DHCPOptions{
 			newOptMessageType(t, layers.DHCPMsgTypeAck),
@@ -547,23 +561,8 @@ func TestDHCPServer_ServeEther4_requestInitReboot(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			db := newTestDatabase(t)
-
-			onStore := func(ctx context.Context, leases []*dhcpsvc.Lease) (err error) {
-				assert.Contains(t, leases, tc.want)
-
-				return nil
-			}
-
-			if tc.want != nil {
-				db.onStore = onStore
-			}
-
-			c := &dhcpsvc.Config{
-				Database:   db,
-				Interfaces: testIPv4InterfacesConf,
-				Enabled:    true,
-			}
+			db := newTestDatabaseWithRequire(t, require.Contains, tc.want)
+			c := newTestConfig4(t, db)
 
 			outCh := runAndExchange(t, testIfaceAddrV4, c, tc.req)
 			if tc.wantOpts != nil {
@@ -633,23 +632,8 @@ func TestDHCPServer_ServeEther4_requestRenewSuccess(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			db := newTestDatabase(t)
-
-			onStore := func(ctx context.Context, leases []*dhcpsvc.Lease) (err error) {
-				assert.Contains(t, leases, tc.want)
-
-				return nil
-			}
-
-			if tc.want != nil {
-				db.onStore = onStore
-			}
-
-			c := &dhcpsvc.Config{
-				Database:   db,
-				Interfaces: testIPv4InterfacesConf,
-				Enabled:    true,
-			}
+			db := newTestDatabaseWithRequire(t, require.Contains, tc.want)
+			c := newTestConfig4(t, db)
 
 			outCh := runAndExchange(t, testIfaceAddrV4, c, tc.req)
 			assertValidResponse4(t, dhcpv4FromPacket(t, tc.req), outCh, tc.wantOpts)
@@ -694,11 +678,7 @@ func TestDHCPServer_ServeEther4_requestRenewFail(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			c := &dhcpsvc.Config{
-				Database:   newTestDatabase(t),
-				Interfaces: testIPv4InterfacesConf,
-				Enabled:    true,
-			}
+			c := newTestConfig4(t, newTestDatabase(t))
 
 			outCh := runAndExchange(t, testIfaceAddrV4, c, tc.req)
 			if tc.wantOpts != nil {
@@ -740,35 +720,17 @@ func TestDHCPServer_ServeEther4_decline(t *testing.T) {
 	}}
 
 	for _, tc := range testCases {
-		// The lease should be blocked.
-		wantLease := &dhcpsvc.Lease{
-			IP:       tc.want,
-			Expiry:   testExpiryDynamicLease,
-			Hostname: "",
-			HWAddr:   dhcpsvc.BlockedHardwareAddr,
-			IsStatic: false,
-		}
-
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			db := newTestDatabase(t)
-
-			onStore := func(ctx context.Context, leases []*dhcpsvc.Lease) (err error) {
-				assert.Contains(t, leases, wantLease)
-
-				return nil
-			}
-
+			// The lease should be blocked.
+			var wantLease *dhcpsvc.Lease
 			if tc.want != (netip.Addr{}) {
-				db.onStore = onStore
+				wantLease = newBlockedLease(tc.want)
 			}
 
-			c := &dhcpsvc.Config{
-				Database:   db,
-				Interfaces: testIPv4InterfacesConf,
-				Enabled:    true,
-			}
+			db := newTestDatabaseWithRequire(t, require.Contains, wantLease)
+			c := newTestConfig4(t, db)
 
 			outCh := runAndExchange(t, testIfaceAddrV4, c, tc.req)
 			assertNoResponse(t, outCh)
@@ -781,29 +743,22 @@ func TestDHCPServer_ServeEther4_declineReleasesHostname(t *testing.T) {
 
 	storedCh := make(chan []*dhcpsvc.Lease, 4)
 
+	pt := testutil.NewPanicT(t)
 	db := newTestDatabase(t)
 	db.onStore = func(_ context.Context, leases []*dhcpsvc.Lease) (err error) {
-		storedCh <- leases
+		testutil.RequireSend(pt, storedCh, leases, testTimeout)
 
 		return nil
 	}
 
 	ndMgr, inCh, _, _ := newTestNetworkDeviceManager(t, testIfaceAddrV4)
-	srv := startTestDHCPServer(t, &dhcpsvc.Config{
-		Database:             db,
-		Interfaces:           testIPv4InterfacesConf,
-		NetworkDeviceManager: ndMgr,
-		Enabled:              true,
-	})
+	conf := newTestConfig4(t, db)
+	conf.NetworkDeviceManager = ndMgr
+
+	srv := startTestDHCPServer(t, conf)
 
 	require.True(t, t.Run("block", func(t *testing.T) {
-		blockedLease := &dhcpsvc.Lease{
-			IP:       testIPv4Dynamic,
-			Expiry:   testExpiryDynamicLease,
-			Hostname: "",
-			HWAddr:   dhcpsvc.BlockedHardwareAddr,
-			IsStatic: false,
-		}
+		blockedLease := newBlockedLease(testIPv4Dynamic)
 
 		pkt := newDHCPDECLINE(t, testHWDynamic, testIPv4Dynamic)
 		testutil.RequireSend(t, inCh, pkt, testTimeout)
@@ -827,6 +782,46 @@ func TestDHCPServer_ServeEther4_declineReleasesHostname(t *testing.T) {
 		}
 
 		require.NoError(t, srv.AddLease(ctx, l))
+	}))
+}
+
+func TestDHCPServer_ServeEther4_declineStoreError(t *testing.T) {
+	t.Parallel()
+
+	storedCh := make(chan struct{}, 1)
+
+	pt := testutil.NewPanicT(t)
+	db := newTestDatabase(t)
+	db.onStore = func(_ context.Context, _ []*dhcpsvc.Lease) (err error) {
+		testutil.RequireSend(pt, storedCh, struct{}{}, testTimeout)
+
+		return assert.AnError
+	}
+
+	ndMgr, inCh, outCh, _ := newTestNetworkDeviceManager(t, testIfaceAddrV4)
+	conf := newTestConfig4(t, db)
+	conf.NetworkDeviceManager = ndMgr
+
+	srv := startTestDHCPServer(t, conf)
+
+	require.True(t, t.Run("decline", func(t *testing.T) {
+		pkt := newDHCPDECLINE(t, testHWDynamic, testIPv4Dynamic)
+		testutil.RequireSend(t, inCh, pkt, testTimeout)
+
+		_, ok := testutil.RequireReceive(t, storedCh, testTimeout)
+		require.True(t, ok)
+
+		// The lease must stay unchanged, since it isn't blocked in the database.
+		ctx := testutil.ContextWithTimeout(t, testTimeout)
+		assert.Equal(t, testIPv4Dynamic, srv.IPByHost(ctx, testLease4HostnameDynamic))
+		assert.Equal(t, testHWDynamic, srv.MACByIP(ctx, testIPv4Dynamic))
+		assert.Contains(t, srv.Leases(ctx), testLease4Dynamic)
+	}))
+
+	require.True(t, t.Run("discover", func(t *testing.T) {
+		// The client still has its lease, so it gets the same address.
+		ip := discoverAddr(t, inCh, outCh, testHWDynamic, testLease4HostnameDynamic)
+		assert.Equal(t, testIPv4Dynamic, ip)
 	}))
 }
 
@@ -863,12 +858,10 @@ func newDHCPREQUEST(tb testing.TB, conf *dhcpRequestConfig) (pkt gopacket.Packet
 		netip.AddrPort{},
 	)
 
-	opts := append(layers.DHCPOptions{
-		layers.NewDHCPOption(
-			layers.DHCPOptMessageType,
-			[]byte{byte(layers.DHCPMsgTypeRequest)},
-		),
-	}, conf.options...)
+	opts := append(
+		layers.DHCPOptions{newOptMessageType(tb, layers.DHCPMsgTypeRequest)},
+		conf.options...,
+	)
 
 	dhcp := &layers.DHCPv4{
 		Operation:    layers.DHCPOpRequest,

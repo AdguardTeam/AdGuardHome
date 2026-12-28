@@ -1,10 +1,9 @@
 // Package rulelist contains the implementation of the standard rule-list
 // filter that wraps an urlfilter filtering-engine.
-//
-// TODO(a.garipov): Add a new update worker.
 package rulelist
 
 import (
+	"encoding"
 	"fmt"
 	"math"
 	"uuid"
@@ -66,6 +65,22 @@ var _ fmt.Stringer = UID{}
 // String implements the [fmt.Stringer] interface for UID.
 func (id UID) String() (s string) {
 	return uuid.UUID(id).String()
+}
+
+// type check
+var _ encoding.TextMarshaler = UID{}
+
+// MarshalText implements the [encoding.TextMarshaler] interface for UID.
+func (id UID) MarshalText() (text []byte, err error) {
+	return uuid.UUID(id).MarshalText()
+}
+
+// type check
+var _ encoding.TextUnmarshaler = (*UID)(nil)
+
+// UnmarshalText implements the [encoding.TextUnmarshaler] interface for *UID.
+func (id *UID) UnmarshalText(data []byte) (err error) {
+	return (*uuid.UUID)(id).UnmarshalText(data)
 }
 
 // Common engine names.
