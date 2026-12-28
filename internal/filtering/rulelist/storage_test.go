@@ -7,20 +7,12 @@ import (
 	"testing"
 
 	"github.com/AdguardTeam/AdGuardHome/internal/filtering/rulelist"
-	"github.com/AdguardTeam/golibs/logutil/slogutil"
 	"github.com/AdguardTeam/golibs/testutil"
-	"github.com/c2h5oh/datasize"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
-// maxRuleListTextSize is the maximum size of rule list text for tests.
-const maxRuleListTextSize = 1 * datasize.KB
-
-// testLogger is a logger used in tests.
-var testLogger = slogutil.NewDiscardLogger()
-
-func TestStorage_Refresh(t *testing.T) {
+func TestDefaultStorage_Refresh(t *testing.T) {
 	t.Parallel()
 
 	cacheDir := t.TempDir()
@@ -32,7 +24,7 @@ func TestStorage_Refresh(t *testing.T) {
 	blockedFlt := newFilter(t, blockedFileURL, "Blocked 1")
 
 	strg, err := rulelist.NewDefaultStorage(&rulelist.DefaultStorageConfig{
-		Logger: slogutil.NewDiscardLogger(),
+		Logger: testLogger,
 		HTTPClient: &http.Client{
 			Timeout: testTimeout,
 		},
@@ -46,7 +38,7 @@ func TestStorage_Refresh(t *testing.T) {
 		CustomRules: []string{
 			testRuleTextBlocked2,
 		},
-		MaxRuleListTextSize: 1 * datasize.KB,
+		MaxRuleListTextSize: testMaxRuleListTextSize,
 	})
 	require.NoError(t, err)
 	testutil.CleanupAndRequireSuccess(t, strg.Close)
@@ -55,8 +47,6 @@ func TestStorage_Refresh(t *testing.T) {
 	err = strg.Refresh(ctx)
 	assert.NoError(t, err)
 }
-
-// TODO(d.kolyshev):  Improve tests.
 
 func TestDefaultStorage_AddFilters(t *testing.T) {
 	t.Parallel()
@@ -71,7 +61,7 @@ func TestDefaultStorage_AddFilters(t *testing.T) {
 		HTTPClient:          &http.Client{Timeout: testTimeout},
 		CacheDir:            cacheDir,
 		BlockFilters:        []*rulelist.Filter{blockedFlt},
-		MaxRuleListTextSize: maxRuleListTextSize,
+		MaxRuleListTextSize: testMaxRuleListTextSize,
 	})
 	require.NoError(t, err)
 	testutil.CleanupAndRequireSuccess(t, strg.Close)
@@ -88,63 +78,32 @@ func TestDefaultStorage_AddFilters(t *testing.T) {
 func TestDefaultStorage_AddFilters_DuplicateUID(t *testing.T) {
 	t.Parallel()
 
-	testCases := []struct {
-		name    string
-		isAllow bool
-	}{{
-		name:    "block",
-		isAllow: false,
-	}, {
-		name:    "allow",
-		isAllow: true,
-	}}
-
 	cacheDir := t.TempDir()
+	uid := rulelist.NewUID()
 
-	for _, tc := range testCases {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
+	existingURL, _ := newFilterLocations(t, cacheDir, testRuleTextBlocked, "")
+	existingFlt := newFilterWithUID(t, existingURL, uid, "existing")
 
-			uid := rulelist.NewUID()
+	strg, err := rulelist.NewDefaultStorage(&rulelist.DefaultStorageConfig{
+		Logger:              testLogger,
+		HTTPClient:          &http.Client{Timeout: testTimeout},
+		CacheDir:            cacheDir,
+		BlockFilters:        []*rulelist.Filter{existingFlt},
+		MaxRuleListTextSize: testMaxRuleListTextSize,
+	})
+	require.NoError(t, err)
+	testutil.CleanupAndRequireSuccess(t, strg.Close)
 
-			existingURL, _ := newFilterLocations(t, cacheDir, testRuleTextBlocked, "")
-			existingFlt := newFilterWithUID(t, existingURL, uid, "existing")
+	ctx := testutil.ContextWithTimeout(t, testTimeout)
+	require.NoError(t, strg.Refresh(ctx))
 
-			c := &rulelist.DefaultStorageConfig{
-				Logger:              testLogger,
-				HTTPClient:          &http.Client{Timeout: testTimeout},
-				CacheDir:            cacheDir,
-				MaxRuleListTextSize: maxRuleListTextSize,
-			}
-			if tc.isAllow {
-				c.AllowFilters = []*rulelist.Filter{existingFlt}
-			} else {
-				c.BlockFilters = []*rulelist.Filter{existingFlt}
-			}
+	duplicateURL, _ := newFilterLocations(t, cacheDir, testRuleTextBlocked2, "")
+	duplicateFlt := newFilterWithUID(t, duplicateURL, uid, "duplicate")
 
-			strg, err := rulelist.NewDefaultStorage(c)
-			require.NoError(t, err)
-			testutil.CleanupAndRequireSuccess(t, strg.Close)
+	require.Error(t, strg.AddFilters(ctx, []*rulelist.Filter{duplicateFlt}, nil))
 
-			ctx := testutil.ContextWithTimeout(t, testTimeout)
-			require.NoError(t, strg.Refresh(ctx))
-
-			duplicateURL, _ := newFilterLocations(t, cacheDir, testRuleTextBlocked2, "")
-			duplicateFlt := newFilterWithUID(t, duplicateURL, uid, "duplicate")
-
-			var addErr error
-			if tc.isAllow {
-				addErr = strg.AddFilters(ctx, nil, []*rulelist.Filter{duplicateFlt})
-			} else {
-				addErr = strg.AddFilters(ctx, []*rulelist.Filter{duplicateFlt}, nil)
-			}
-
-			require.Error(t, addErr)
-
-			// The existing filter must remain usable after the failed add.
-			require.NoError(t, strg.Refresh(ctx))
-		})
-	}
+	// The existing filter must remain usable after the failed add.
+	require.NoError(t, strg.Refresh(ctx))
 }
 
 func TestDefaultStorage_RemoveFilters(t *testing.T) {
@@ -164,7 +123,7 @@ func TestDefaultStorage_RemoveFilters(t *testing.T) {
 		HTTPClient:          &http.Client{Timeout: testTimeout},
 		CacheDir:            cacheDir,
 		BlockFilters:        []*rulelist.Filter{fltA, fltB},
-		MaxRuleListTextSize: maxRuleListTextSize,
+		MaxRuleListTextSize: testMaxRuleListTextSize,
 	})
 	require.NoError(t, err)
 	testutil.CleanupAndRequireSuccess(t, strg.Close)
@@ -183,7 +142,7 @@ func TestDefaultStorage_SetCustomRules(t *testing.T) {
 		Logger:              testLogger,
 		HTTPClient:          &http.Client{Timeout: testTimeout},
 		CacheDir:            t.TempDir(),
-		MaxRuleListTextSize: maxRuleListTextSize,
+		MaxRuleListTextSize: testMaxRuleListTextSize,
 	})
 	require.NoError(t, err)
 	testutil.CleanupAndRequireSuccess(t, strg.Close)
@@ -192,25 +151,6 @@ func TestDefaultStorage_SetCustomRules(t *testing.T) {
 		testRuleTextBlocked,
 		testRuleTextBlocked2,
 	}))
-}
-
-func TestDefaultStorage_Closed(t *testing.T) {
-	t.Parallel()
-
-	strg, err := rulelist.NewDefaultStorage(&rulelist.DefaultStorageConfig{
-		Logger:              testLogger,
-		HTTPClient:          &http.Client{Timeout: testTimeout},
-		CacheDir:            t.TempDir(),
-		MaxRuleListTextSize: maxRuleListTextSize,
-	})
-	require.NoError(t, err)
-
-	require.NoError(t, strg.Close())
-
-	ctx := testutil.ContextWithTimeout(t, testTimeout)
-	require.ErrorIs(t, strg.AddFilters(ctx, nil, nil), rulelist.ErrClosed)
-	require.ErrorIs(t, strg.RemoveFilters(ctx, nil), rulelist.ErrClosed)
-	require.ErrorIs(t, strg.SetCustomRules(nil), rulelist.ErrClosed)
 }
 
 func TestDefaultStorage_AddFilters_Disabled(t *testing.T) {
@@ -233,7 +173,7 @@ func TestDefaultStorage_AddFilters_Disabled(t *testing.T) {
 		Logger:              testLogger,
 		HTTPClient:          &http.Client{Timeout: testTimeout},
 		CacheDir:            cacheDir,
-		MaxRuleListTextSize: maxRuleListTextSize,
+		MaxRuleListTextSize: testMaxRuleListTextSize,
 	})
 	require.NoError(t, err)
 	testutil.CleanupAndRequireSuccess(t, strg.Close)

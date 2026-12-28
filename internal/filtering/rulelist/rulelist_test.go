@@ -11,9 +11,11 @@ import (
 	"time"
 
 	"github.com/AdguardTeam/AdGuardHome/internal/filtering/rulelist"
+	"github.com/AdguardTeam/golibs/logutil/slogutil"
 	"github.com/AdguardTeam/golibs/netutil/urlutil"
 	"github.com/AdguardTeam/golibs/testutil"
 	"github.com/AdguardTeam/urlfilter/rules"
+	"github.com/c2h5oh/datasize"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -26,6 +28,12 @@ const testURLFilterID rules.ListID = 1
 
 // testTitle is the common title for tests.
 const testTitle = "Test Title"
+
+// testMaxRuleListTextSize is the maximum size of rule list text for tests.
+const testMaxRuleListTextSize = 1 * datasize.KB
+
+// testLogger is a common logger for tests.
+var testLogger = slogutil.NewDiscardLogger()
 
 // Common rule texts for tests.
 const (
