@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/AdguardTeam/AdGuardHome/internal/aghnet"
 	"github.com/AdguardTeam/golibs/errors"
 	"github.com/AdguardTeam/golibs/logutil/slogutil"
 	"github.com/AdguardTeam/golibs/timeutil"
@@ -122,6 +123,18 @@ func (iface *netInterface) updateLease(l *Lease) (prev *Lease, err error) {
 		return nil, fmt.Errorf("no lease for mac %s", l.HWAddr)
 	}
 
+	if prev.IP != l.IP {
+		// Don't adjust the offsets for the addresses outside of the range, as
+		// that would wrongly mark the first one occupied or free.
+		if off, ok := iface.addrSpace.offset(prev.IP); ok {
+			iface.leasedOffsets.set(off, false)
+		}
+
+		if off, ok := iface.addrSpace.offset(l.IP); ok {
+			iface.leasedOffsets.set(off, true)
+		}
+	}
+
 	iface.leases[mk] = l
 
 	return prev, nil
@@ -223,10 +236,12 @@ func (iface *netInterface) findExpiredLease(now time.Time) (l *Lease) {
 	return nil
 }
 
-// allocateLease allocates a new lease for the MAC address.  If there are no IP
-// addresses left, both lease and err are nil.  mac must be a valid hardware
+// allocateLease allocates a new lease for the MAC address.  hostname is
+// generated according to the allocated IP address, if empty.  If there are no
+// IP addresses left, both lease and err are nil.  mac must be a valid hardware
 // address according to [netutil.ValidateMAC], macKey must be calculated from
-// mac.
+// mac.  hostname must be a valid hostname according to
+// [netutil.IsValidHostname] or empty.
 //
 // TODO(e.burkov):  Support allocating the exact requested address if it is
 // available.
@@ -234,22 +249,19 @@ func (iface *netInterface) allocateLease(
 	ctx context.Context,
 	mac net.HardwareAddr,
 	macKey macKey,
+	hostname string,
 	now time.Time,
 ) (lease *Lease, err error) {
 	for {
-		lease, err = iface.reserveLease(ctx, mac, now)
+		lease, err = iface.reserveLease(ctx, mac, hostname, now)
 		if err != nil {
 			return nil, err
 		}
 
 		var ok bool
-
-		// TODO(e.burkov):  Consider performing the check outside of the
-		// iface.indexMu critical section:  It's a blocking network I/O that
-		// stalls the other interfaces and the lease readers for its duration.
-		ok, err = iface.addressChecker.IsAvailable(ctx, lease.IP)
+		ok, err = iface.validateAllocation(ctx, lease, now)
 		if err != nil {
-			return nil, fmt.Errorf("checking address availability: %w", err)
+			return nil, err
 		}
 
 		if ok {
@@ -257,16 +269,44 @@ func (iface *netInterface) allocateLease(
 
 			return lease, nil
 		}
-
-		iface.logger.DebugContext(ctx, "address not available", "ip", lease.IP)
-
-		// blockLease marks the address as occupied, so the next reserveLease
-		// call returns another one.
-		err = iface.blockLease(ctx, lease, now)
-		if err != nil {
-			return nil, fmt.Errorf("blocking unavailable address: %w", err)
-		}
 	}
+}
+
+// validateAllocation checks if the lease can be allocated.  It returns true if
+// the allocation is valid and false otherwise.  lease must not be nil.
+// iface.indexMu must be locked.
+func (iface *netInterface) validateAllocation(
+	ctx context.Context,
+	lease *Lease,
+	now time.Time,
+) (ok bool, err error) {
+	dup, ok := iface.index.byName[lease.Hostname]
+	if ok {
+		return false, fmt.Errorf("hostname: %w: assigned to %s", errors.ErrDuplicated, dup.IP)
+	}
+
+	// TODO(e.burkov):  Consider performing the check outside of the
+	// iface.indexMu critical section:  It's a blocking network I/O that
+	// stalls the other interfaces and the lease readers for its duration.
+	ok, err = iface.addressChecker.IsAvailable(ctx, lease.IP)
+	if err != nil {
+		return false, fmt.Errorf("checking address availability: %w", err)
+	}
+
+	if ok {
+		return true, nil
+	}
+
+	iface.logger.DebugContext(ctx, "address not available", "ip", lease.IP)
+
+	// blockLease marks the address as occupied, so the next reserveLease
+	// call returns another one.
+	err = iface.blockLease(ctx, lease, now)
+	if err != nil {
+		return false, fmt.Errorf("blocking unavailable address: %w", err)
+	}
+
+	return false, nil
 }
 
 // addAndSetLease adds the lease to the interface's lease map and marks its
@@ -282,19 +322,26 @@ func (iface *netInterface) addAndSetLease(macKey macKey, lease *Lease) {
 
 // reserveLease reserves a lease for a client by its MAC-address.  lease is nil
 // if a new lease can't be allocated.  mac must be a valid according to
-// [netutil.ValidateMAC].  iface.indexMu mutex must be locked.
+// [netutil.ValidateMAC].  hostname must be a valid hostname according to
+// [netutil.IsValidHostname] or empty.  iface.indexMu mutex must be locked.
 func (iface *netInterface) reserveLease(
 	ctx context.Context,
 	mac net.HardwareAddr,
+	hostname string,
 	now time.Time,
 ) (lease *Lease, err error) {
 	// TODO(e.burkov):  Limit the number of attempts.
 	nextIP := iface.nextIP()
 	if nextIP != (netip.Addr{}) {
+		if hostname == "" {
+			hostname = aghnet.GenerateHostname(nextIP)
+		}
+
 		lease = &Lease{
-			HWAddr: slices.Clone(mac),
-			IP:     nextIP,
-			Expiry: now.Add(iface.leaseTTL),
+			HWAddr:   slices.Clone(mac),
+			IP:       nextIP,
+			Expiry:   now.Add(iface.leaseTTL),
+			Hostname: hostname,
 		}
 
 		return lease, nil
@@ -316,11 +363,13 @@ func (iface *netInterface) reserveLease(
 	}
 
 	lease.HWAddr = slices.Clone(mac)
-	lease.Hostname = ""
+	if hostname != "" {
+		lease.Hostname = hostname
+	} else if lease.Hostname == "" {
+		lease.Hostname = aghnet.GenerateHostname(lease.IP)
+	}
 	lease.IsStatic = false
 	lease.setExpiry(now.Add(iface.leaseTTL))
-
-	iface.leases[macToKey(mac)] = lease
 
 	return lease, nil
 }

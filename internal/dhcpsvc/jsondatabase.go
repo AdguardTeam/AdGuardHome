@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/AdguardTeam/golibs/errors"
+	"github.com/AdguardTeam/golibs/logutil/slogutil"
 	"github.com/AdguardTeam/golibs/validate"
 	"github.com/google/renameio/v2/maybe"
 )
@@ -115,7 +116,7 @@ type JSONDatabaseConfig struct {
 	// FilePath is the path to the JSON file where leases are stored.  It must
 	// not be empty.
 	//
-	// TODO(e.burkov):  Use [os.Root].
+	// TODO(e.burkov): Use [os.Root].
 	FilePath string
 }
 
@@ -124,6 +125,10 @@ var _ validate.Interface = (*JSONDatabaseConfig)(nil)
 
 // Validate implements the [validate.Interface] for *JSONDatabaseConfig.
 func (c *JSONDatabaseConfig) Validate() (err error) {
+	if c == nil {
+		return errors.ErrNoValue
+	}
+
 	return errors.Join(
 		validate.NotNil("c.Logger", c.Logger),
 		validate.NotEmpty("c.FilePath", c.FilePath),
@@ -152,8 +157,38 @@ func NewJSONDatabase(c *JSONDatabaseConfig) (db *JSONDatabase) {
 func (db *JSONDatabase) Load(ctx context.Context) (leases []*Lease, err error) {
 	defer func() { err = errors.Annotate(err, "loading db: %w") }()
 
-	db.logger.DebugContext(ctx, "loading leases")
+	l := db.logger
+	l.DebugContext(ctx, "loading leases")
 
+	dl, err := db.load(ctx, l)
+	if err != nil {
+		return nil, err
+	}
+
+	if dl == nil {
+		return nil, nil
+	}
+
+	for i, dbLease := range dl.Leases {
+		lease, lerr := dbLease.toInternal()
+		if lerr != nil {
+			l.WarnContext(ctx, "skipping lease", "idx", i, slogutil.KeyError, lerr)
+
+			continue
+		}
+
+		leases = append(leases, lease)
+	}
+
+	return leases, nil
+}
+
+// load reads the JSON database file and returns its contents unmarshaled.  If
+// the file does not exist, it returns nil without an error.  l must not be nil.
+func (db *JSONDatabase) load(
+	ctx context.Context,
+	l *slog.Logger,
+) (data *jsonLeasesData, err error) {
 	db.mu.RLock()
 	defer db.mu.RUnlock()
 
@@ -163,32 +198,19 @@ func (db *JSONDatabase) Load(ctx context.Context) (leases []*Lease, err error) {
 			return nil, fmt.Errorf("reading db: %w", err)
 		}
 
-		db.logger.DebugContext(ctx, "no db file found")
+		l.DebugContext(ctx, "no db file found")
 
 		return nil, nil
 	}
 	defer func() { err = errors.WithDeferred(err, file.Close()) }()
 
-	dl := &jsonLeasesData{}
-	err = json.NewDecoder(file).Decode(dl)
+	data = &jsonLeasesData{}
+	err = json.NewDecoder(file).Decode(data)
 	if err != nil {
 		return nil, fmt.Errorf("decoding db: %w", err)
 	}
 
-	var errs []error
-	for i, l := range dl.Leases {
-		var lease *Lease
-		lease, err = l.toInternal()
-		if err != nil {
-			errs = append(errs, fmt.Errorf("converting lease: at index %d: %w", i, err))
-
-			continue
-		}
-
-		leases = append(leases, lease)
-	}
-
-	return leases, errors.Join(errs...)
+	return data, nil
 }
 
 // Store implements the [Database] interface for *JSONDatabase.

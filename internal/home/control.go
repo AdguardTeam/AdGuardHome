@@ -177,13 +177,11 @@ func (web *webAPI) handleStatus(w http.ResponseWriter, r *http.Request) {
 
 // registerControlHandlers sets up HTTP handlers for various control endpoints.
 func (web *webAPI) registerControlHandlers() {
-	mux := web.conf.mux
-
 	web.httpReg.Register(http.MethodGet, "/control/tls/status", web.handleTLSStatus)
 	web.httpReg.Register(http.MethodPost, "/control/tls/configure", web.handleTLSConfigure)
 	web.httpReg.Register(http.MethodPost, "/control/tls/validate", web.handleTLSValidate)
 
-	mux.Handle(
+	web.mux.Handle(
 		"/control/version.json",
 		web.postInstallHandler(http.HandlerFunc(web.handleVersionJSON)),
 	)
@@ -198,11 +196,11 @@ func (web *webAPI) registerControlHandlers() {
 	})
 
 	// No authentication is required for DoH/DoT configuration endpoints.
-	mux.Handle(
+	web.mux.Handle(
 		"/apple/doh.mobileconfig",
 		web.postInstallHandler(http.HandlerFunc(mobileConfHandler.handleMobileConfigDoH)),
 	)
-	mux.Handle(
+	web.mux.Handle(
 		"/apple/dot.mobileconfig",
 		web.postInstallHandler(http.HandlerFunc(mobileConfHandler.handleMobileConfigDoT)),
 	)
@@ -329,11 +327,11 @@ func (web *webAPI) ensureContentType(w http.ResponseWriter, r *http.Request) (ok
 	return false
 }
 
-// preInstallHandler lets the handler run only if firstRun is true; it does not
-// perform redirects.
+// preInstallHandler lets the handler run only if [web.isFirstRun] is true; it
+// does not perform redirects.
 func (web *webAPI) preInstallHandler(handler http.Handler) (wrapped http.Handler) {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if !web.conf.firstRun {
+		if !web.isFirstRun.Load() {
 			// If it's not first run, do not allow access to install-only routes
 			// (for example, /install.html once configuration is complete).
 			http.Error(w, http.StatusText(http.StatusForbidden), http.StatusForbidden)
@@ -362,19 +360,6 @@ func (web *webAPI) handleHTTPSRedirect(w http.ResponseWriter, r *http.Request) (
 		return false
 	}
 
-	var (
-		forceHTTPS bool
-		serveHTTP3 bool
-		portHTTPS  uint16
-	)
-	func() {
-		config.RLock()
-		defer config.RUnlock()
-
-		serveHTTP3, portHTTPS = config.DNS.ServeHTTP3, config.TLS.PortHTTPS
-		forceHTTPS = config.TLS.ForceHTTPS && config.TLS.Enabled && config.TLS.PortHTTPS != 0
-	}()
-
 	respHdr := w.Header()
 
 	// Let the browser know that server supports HTTP/3.
@@ -383,6 +368,7 @@ func (web *webAPI) handleHTTPSRedirect(w http.ResponseWriter, r *http.Request) (
 	//
 	// TODO(a.garipov): Consider adding a configurable max-age.  Currently, the
 	// default is 24 hours.
+	portHTTPS, forceHTTPS, serveHTTP3 := config.httpsParameters()
 	if serveHTTP3 {
 		altSvc := fmt.Sprintf(`h3=":%d"`, portHTTPS)
 		respHdr.Set(httphdr.AltSvc, altSvc)
@@ -433,13 +419,13 @@ func httpsURL(u *url.URL, host string, portHTTPS uint16) (redirectURL *url.URL) 
 	}
 }
 
-// postInstallHandler lets the handler to run only if firstRun is false.
+// postInstallHandler lets the handler to run only if [web.isFirstRun] is false.
 // Otherwise, it redirects to /install.html.  It also enforces HTTPS if it is
 // enabled and configured and sets appropriate access control headers.
 func (web *webAPI) postInstallHandler(handler http.Handler) (wrapped http.Handler) {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		path := r.URL.Path
-		if web.conf.firstRun &&
+		if web.isFirstRun.Load() &&
 			!strings.HasPrefix(path, "/install.") &&
 			!strings.HasPrefix(path, "/assets/") {
 			http.Redirect(w, r, "install.html", http.StatusFound)

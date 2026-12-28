@@ -1,0 +1,26 @@
+{
+  "leases": [
+    {
+      "expires": "",
+      "ip": "192.0.2.101",
+      "hostname": "static4",
+      "mac": "00:00:5e:00:53:02",
+      "static": true
+    },
+    {
+      "expires": "2025-01-02T01:01:01Z",
+      "ip": "192.0.2.105",
+      "hostname": "badmac4",
+      "mac": "not-a-mac",
+      "static": false
+    },
+    {
+      "expires": "2025-01-02T01:01:01Z",
+      "ip": "192.0.2.102",
+      "hostname": "dynamic4",
+      "mac": "00:00:5e:00:53:03",
+      "static": false
+    }
+  ],
+  "version": 1
+}
