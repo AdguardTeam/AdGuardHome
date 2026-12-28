@@ -28,6 +28,13 @@ See also the [v1.0.4 GitHub milestone][ms-v1.0.4].
 
 NOTE: Add new changes BELOW THIS COMMENT.
 -->
+
+### Fixed
+
+- The protection pause countdown on the dashboard continuing after protection was turned on again, and turning it off without an end time ([#8888]).
+
+[#8888]: https://github.com/AdguardTeam/AdGuardHome/issues/8888
+
 <!--
 NOTE: Add new changes ABOVE THIS COMMENT.
 -->
