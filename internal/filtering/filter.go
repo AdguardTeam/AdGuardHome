@@ -189,15 +189,29 @@ func (d *DNSFilter) filterSetProperties(
 	flt := &filters[i]
 	d.logger.DebugContext(ctx, "updating filter", "name", newList.Name, "old_id", flt.ID)
 
-	defer func(oldURL, oldName string, oldEnabled bool, oldUpdated time.Time, oldRulesCount int) {
+	defer func(
+		oldURL, oldName string,
+		oldEnabled bool,
+		oldUpdated time.Time,
+		oldRulesCount int,
+		oldChecksum uint32,
+	) {
 		if err != nil {
 			flt.URL = oldURL
 			flt.Name = oldName
 			flt.Enabled = oldEnabled
 			flt.LastUpdated = oldUpdated
 			flt.RulesCount = oldRulesCount
+			flt.checksum = oldChecksum
 		}
-	}(flt.URL, flt.Name, flt.Enabled, flt.LastUpdated, flt.RulesCount)
+	}(
+		flt.URL,
+		flt.Name,
+		flt.Enabled,
+		flt.LastUpdated,
+		flt.RulesCount,
+		flt.checksum,
+	)
 
 	flt.Name = newList.Name
 
@@ -233,7 +247,9 @@ func (d *DNSFilter) filterSetProperties(
 		return false, nil
 	}
 
-	return d.update(flt)
+	_, err = d.update(flt)
+
+	return true, err
 }
 
 // findFilter returns a copy of the filter with listURL from the corresponding
