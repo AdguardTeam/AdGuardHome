@@ -23,7 +23,7 @@ func TestStorage_Refresh(t *testing.T) {
 	blockedFileURL, _ := newFilterLocations(t, cacheDir, testRuleTextBlocked, "")
 	blockedFlt := newFilter(t, blockedFileURL, "Blocked 1")
 
-	strg, err := rulelist.NewStorage(&rulelist.StorageConfig{
+	strg, err := rulelist.NewDefaultStorage(&rulelist.DefaultStorageConfig{
 		Logger: slogutil.NewDiscardLogger(),
 		HTTPClient: &http.Client{
 			Timeout: testTimeout,
