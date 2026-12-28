@@ -8,8 +8,8 @@ cloud.google.com/go/compute/metadata v0.10.0 h1:pyKMUQSwchgkIBBJGdILqQbs/BNJXqwS
 cloud.google.com/go/compute/metadata v0.10.0/go.mod h1:rGFHRrIif570kSibjFTMbt6/4/tzgJWFGI/HVol4GIk=
 github.com/AdguardTeam/dnscrypt v0.0.3 h1:o2Zg+/CRCPS2lPobMzYs59aE3RNdMKfOBk34bPbbUbg=
 github.com/AdguardTeam/dnscrypt v0.0.3/go.mod h1:qCFs51rLfNzEDZqb6nz1tocVLnEearJ1zng6O3I6ecA=
-github.com/AdguardTeam/dnsproxy v0.87.1 h1:pmdgloR+CbyhEwFjwZsSys/aq7QzGu6BeLUulwf5M80=
-github.com/AdguardTeam/dnsproxy v0.87.1/go.mod h1:hntcL1Q7RFW1i7QDprrudfzTif2vZDiybho3iat7JYs=
+github.com/AdguardTeam/dnsproxy v0.87.2 h1:1p4S0zULB+0fdZJpoDkRrqlZlBuocmmeYVI23Q0t5Aw=
+github.com/AdguardTeam/dnsproxy v0.87.2/go.mod h1:cbYkRE6E21OFdxN6XAxOgLfL04j48lT/QgNHlpbeKSM=
 github.com/AdguardTeam/golibs v0.35.22 h1:edAfdoDjGHE2WHbHg3Xcg0xRp2/JXjo5rpCSdFWALuM=
 github.com/AdguardTeam/golibs v0.35.22/go.mod h1:Rovm3RZry+uYswnZBJ/YayQAxVbA4H2+1YSXLNJ1/gI=
 github.com/AdguardTeam/urlfilter v0.23.4 h1:3cwt5xj7lpK2t3sWtr9WI8mmsKP+RtpkdnEy7lrn8cg=
