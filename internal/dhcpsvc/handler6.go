@@ -8,6 +8,7 @@ import (
 
 	"github.com/AdguardTeam/golibs/errors"
 	"github.com/AdguardTeam/golibs/logutil/slogutil"
+	"github.com/AdguardTeam/golibs/netutil"
 	"github.com/gopacket/gopacket"
 	"github.com/gopacket/gopacket/layers"
 )
@@ -131,7 +132,14 @@ func (iface *dhcpInterfaceV6) handleSolicit(
 		return nil
 	}
 
-	lease := iface.allocateForSolicit(ctx, fd.ether.SrcMAC)
+	hostname := clientFQDN6(req)
+	err = netutil.ValidateHostname(hostname)
+	if err != nil {
+		l.DebugContext(ctx, "requested hostname", slogutil.KeyError, err)
+		hostname = ""
+	}
+
+	lease := iface.allocateForSolicit(ctx, fd.ether.SrcMAC, hostname)
 	msgType := layers.DHCPv6MsgTypeAdvertise
 
 	// A Solicit with a Rapid Commit option is answered with a Reply message,
@@ -165,7 +173,7 @@ func (iface *dhcpInterfaceV6) commitRapidly(
 	req *layers.DHCPv6,
 	lease *Lease,
 ) (msgType layers.DHCPv6MsgType, committed *Lease, rapidCommit bool) {
-	err := iface.commit(ctx, req, lease)
+	committed, err := iface.commit(ctx, req, lease)
 	if err != nil {
 		l.WarnContext(ctx, "committing rapid leases", slogutil.KeyError, err)
 
@@ -176,7 +184,7 @@ func (iface *dhcpInterfaceV6) commitRapidly(
 	// Commit option.
 	//
 	// See RFC 9915 Section 18.3.
-	return layers.DHCPv6MsgTypeReply, lease, true
+	return layers.DHCPv6MsgTypeReply, committed, true
 }
 
 // handleRequest handles messages of type REQUEST.  req must not be nil and must
