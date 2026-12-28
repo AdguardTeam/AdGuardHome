@@ -86,6 +86,10 @@ func toJSONLease(l *Lease) (jl *jsonLease) {
 
 // toInternal converts jl to *Lease.
 func (jl *jsonLease) toInternal() (l *Lease, err error) {
+	if jl == nil {
+		return nil, errors.ErrNoValue
+	}
+
 	mac, err := net.ParseMAC(jl.HWAddr)
 	if err != nil {
 		return nil, fmt.Errorf("parsing hardware address: %w", err)
@@ -172,7 +176,7 @@ func (db *JSONDatabase) Load(ctx context.Context) (leases []*Lease, err error) {
 	for i, dbLease := range dl.Leases {
 		lease, lerr := dbLease.toInternal()
 		if lerr != nil {
-			l.WarnContext(ctx, "skipping lease", "idx", i, slogutil.KeyError, lerr)
+			l.WarnContext(ctx, "bad lease", "idx", i, "lease", dbLease, slogutil.KeyError, lerr)
 
 			continue
 		}
