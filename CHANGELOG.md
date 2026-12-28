@@ -28,6 +28,13 @@ See also the [v1.0.4 GitHub milestone][ms-v1.0.4].
 
 NOTE: Add new changes BELOW THIS COMMENT.
 -->
+
+### Fixed
+
+- DHCP static leases being rejected as duplicates when their hostname belongs to a dynamic lease, or when a static lease is changed to use the IP address or hostname of an expired one ([#8891]).
+
+[#8891]: https://github.com/AdguardTeam/AdGuardHome/issues/8891
+
 <!--
 NOTE: Add new changes ABOVE THIS COMMENT.
 -->

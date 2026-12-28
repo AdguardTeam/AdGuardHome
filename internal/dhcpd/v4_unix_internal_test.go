@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net"
 	"net/netip"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -982,6 +983,227 @@ func TestV4Server_validateStaticLease_emptyHostname(t *testing.T) {
 			testutil.AssertErrorMsg(t, tc.wantErr, err)
 		})
 	}
+}
+
+// MAC addresses used for testing static and dynamic leases.
+var (
+	testStaticMAC  = net.HardwareAddr{0x02, 0x00, 0x00, 0x00, 0x00, 0x01}
+	testDynamicMAC = net.HardwareAddr{0x02, 0x00, 0x00, 0x00, 0x00, 0x02}
+	testExpiredMAC = net.HardwareAddr{0x02, 0x00, 0x00, 0x00, 0x00, 0x03}
+	testNewMAC     = net.HardwareAddr{0x02, 0x00, 0x00, 0x00, 0x00, 0x04}
+)
+
+// newTestLeases returns an active dynamic lease, an expired dynamic lease, and
+// a static lease, in that order.
+func newTestLeases() (leases []*dhcpsvc.Lease) {
+	return []*dhcpsvc.Lease{{
+		Expiry:   time.Now().Add(time.Hour),
+		Hostname: dynamicName,
+		HWAddr:   slices.Clone(testDynamicMAC),
+		IP:       DefaultRangeStart,
+	}, {
+		Expiry:   time.Unix(10, 0),
+		Hostname: dynamicNameExpired,
+		HWAddr:   slices.Clone(testExpiredMAC),
+		IP:       DefaultRangeStart.Next(),
+	}, {
+		Hostname: staticName,
+		HWAddr:   slices.Clone(testStaticMAC),
+		IP:       DefaultRangeEnd,
+		IsStatic: true,
+	}}
+}
+
+// newTestV4ServerWithLeases returns a *v4Server with the leases from
+// [newTestLeases].
+func newTestV4ServerWithLeases(tb testing.TB) (s *v4Server) {
+	tb.Helper()
+
+	s = testutil.RequireTypeAssert[*v4Server](tb, defaultSrv(tb))
+	require.NoError(tb, s.ResetLeases(newTestLeases()))
+
+	return s
+}
+
+// assertLeases checks that the leases of s are the same as want, disregarding
+// the order, and that the indexes of s only contain these leases.
+func assertLeases(tb testing.TB, s *v4Server, want []*dhcpsvc.Lease) {
+	tb.Helper()
+
+	hosts := map[string]*dhcpsvc.Lease{}
+	ips := map[netip.Addr]*dhcpsvc.Lease{}
+	for _, l := range s.leases {
+		ips[l.IP] = l
+		if l.Hostname != "" {
+			hosts[l.Hostname] = l
+		}
+	}
+
+	assert.Equal(tb, hosts, s.hostsIndex)
+	assert.Equal(tb, ips, s.ipIndex)
+
+	require.Len(tb, s.leases, len(want))
+	for _, l := range want {
+		got := ips[l.IP]
+		require.NotNil(tb, got)
+
+		assert.Equal(tb, l.Hostname, got.Hostname)
+		assert.Equal(tb, l.HWAddr, got.HWAddr)
+		assert.Equal(tb, l.IsStatic, got.IsStatic)
+	}
+}
+
+func TestV4Server_AddStaticLease_dynamicConflict(t *testing.T) {
+	t.Parallel()
+
+	freeIP := DefaultRangeEnd.Prev()
+	leases := newTestLeases()
+	active, expired, static := leases[0], leases[1], leases[2]
+
+	unnamedActive := active.Clone()
+	unnamedActive.Hostname = ""
+
+	unnamedExpired := expired.Clone()
+	unnamedExpired.Hostname = ""
+
+	testCases := []struct {
+		name       string
+		lease      *dhcpsvc.Lease
+		wantErrMsg string
+		wantOld    []*dhcpsvc.Lease
+	}{{
+		name:    "expired_hostname",
+		lease:   &dhcpsvc.Lease{Hostname: expired.Hostname, HWAddr: testNewMAC, IP: freeIP},
+		wantOld: []*dhcpsvc.Lease{active, unnamedExpired, static},
+	}, {
+		name:    "active_hostname",
+		lease:   &dhcpsvc.Lease{Hostname: active.Hostname, HWAddr: testNewMAC, IP: freeIP},
+		wantOld: []*dhcpsvc.Lease{unnamedActive, expired, static},
+	}, {
+		name:    "different_leases",
+		lease:   &dhcpsvc.Lease{Hostname: "new", HWAddr: active.HWAddr, IP: expired.IP},
+		wantOld: []*dhcpsvc.Lease{static},
+	}, {
+		name:       "static_hostname",
+		lease:      &dhcpsvc.Lease{Hostname: static.Hostname, HWAddr: testNewMAC, IP: expired.IP},
+		wantErrMsg: "dhcpv4: adding static lease: hostname: duplicated value",
+		wantOld:    leases,
+	}, {
+		name:  "static_ip",
+		lease: &dhcpsvc.Lease{Hostname: active.Hostname, HWAddr: active.HWAddr, IP: static.IP},
+		wantErrMsg: "dhcpv4: adding static lease: removing dynamic leases for " +
+			static.IP.String() + " (" + active.HWAddr.String() + "): " +
+			"static lease already exists",
+		wantOld: leases,
+	}, {
+		name:  "bad_subnet",
+		lease: &dhcpsvc.Lease{Hostname: active.Hostname, HWAddr: active.HWAddr, IP: testIP},
+		wantErrMsg: "dhcpv4: adding static lease: " +
+			`subnet 192.168.10.1/24 does not contain the ip "192.0.2.1"`,
+		wantOld: leases,
+	}}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			s := newTestV4ServerWithLeases(t)
+
+			err := s.AddStaticLease(tc.lease)
+			testutil.AssertErrorMsg(t, tc.wantErrMsg, err)
+
+			want := slices.Clone(tc.wantOld)
+			if tc.wantErrMsg == "" {
+				want = append(want, tc.lease)
+			}
+
+			assertLeases(t, s, want)
+		})
+	}
+}
+
+func TestV4Server_UpdateStaticLease_dynamicConflict(t *testing.T) {
+	t.Parallel()
+
+	leases := newTestLeases()
+	active, expired, static := leases[0], leases[1], leases[2]
+
+	unnamedExpired := expired.Clone()
+	unnamedExpired.Hostname = ""
+
+	testCases := []struct {
+		name       string
+		hostname   string
+		ip         netip.Addr
+		wantErrMsg string
+		wantOld    []*dhcpsvc.Lease
+	}{{
+		name:     "expired_ip",
+		hostname: static.Hostname,
+		ip:       expired.IP,
+		wantOld:  []*dhcpsvc.Lease{active},
+	}, {
+		name:     "expired_hostname",
+		hostname: expired.Hostname,
+		ip:       static.IP,
+		wantOld:  []*dhcpsvc.Lease{active, unnamedExpired},
+	}, {
+		name:       "active_ip",
+		hostname:   static.Hostname,
+		ip:         active.IP,
+		wantErrMsg: "dhcpv4: updating static lease: ip address: duplicated value",
+		wantOld:    leases,
+	}, {
+		name:       "active_hostname",
+		hostname:   active.Hostname,
+		ip:         static.IP,
+		wantErrMsg: "dhcpv4: updating static lease: hostname: duplicated value",
+		wantOld:    leases,
+	}}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			s := newTestV4ServerWithLeases(t)
+
+			l := &dhcpsvc.Lease{
+				Hostname: tc.hostname,
+				HWAddr:   static.HWAddr,
+				IP:       tc.ip,
+				IsStatic: true,
+			}
+			err := s.UpdateStaticLease(l)
+			testutil.AssertErrorMsg(t, tc.wantErrMsg, err)
+
+			want := slices.Clone(tc.wantOld)
+			if tc.wantErrMsg == "" {
+				want = append(want, l)
+			}
+
+			assertLeases(t, s, want)
+		})
+	}
+}
+
+func TestV4Server_reserveLease_expired(t *testing.T) {
+	t.Parallel()
+
+	conf := defaultV4ServerConf()
+	conf.RangeEnd = conf.RangeStart.Next()
+
+	s, err := newV4Server(conf)
+	require.NoError(t, err)
+
+	leases := newTestLeases()
+	active, expired := leases[0], leases[1]
+	require.NoError(t, s.ResetLeases([]*dhcpsvc.Lease{active, expired}))
+
+	l, err := s.reserveLease(testNewMAC)
+	require.NoError(t, err)
+	require.Same(t, expired, l)
+
+	assertLeases(t, s, []*dhcpsvc.Lease{active, {HWAddr: testNewMAC, IP: expired.IP}})
 }
 
 // Common IPv4 address from the TEST-NET-1 range used for tests.
