@@ -15,6 +15,7 @@ import (
 	"github.com/AdguardTeam/AdGuardHome/internal/aghrenameio"
 	"github.com/AdguardTeam/golibs/errors"
 	"github.com/AdguardTeam/golibs/ioutil"
+	"github.com/AdguardTeam/golibs/netutil/urlutil"
 	"github.com/AdguardTeam/urlfilter/filterlist"
 	"github.com/AdguardTeam/urlfilter/rules"
 	"github.com/c2h5oh/datasize"
@@ -187,6 +188,7 @@ func (f *Filter) loadFromCache(parseBuf []byte, cacheDir string) (ok bool, err e
 	f.checksum = parseRes.Checksum
 	f.rulesCount = parseRes.RulesCount
 	f.updated = fi.ModTime()
+	// TODO(d.kolyshev):  Set the filter name as well.
 
 	return true, nil
 }
@@ -235,6 +237,8 @@ func (f *Filter) readFromHTTP(
 	// #nosec G704 -- Trust the URL explicitly given by the user.
 	resp, err := cli.Do(req)
 	if err != nil {
+		urlutil.RedactUserinfoInURLError(f.url, err)
+
 		return nil, nil, fmt.Errorf("requesting from http url: %w", err)
 	}
 	defer func() { err = errors.WithDeferred(err, resp.Body.Close()) }()

@@ -37,7 +37,7 @@ func (web *webAPI) handleVersionJSON(w http.ResponseWriter, r *http.Request) {
 	l := web.logger
 
 	resp := &versionResponse{}
-	if web.conf.disableUpdate {
+	if web.disableUpdate {
 		resp.Disabled = true
 		aghhttp.WriteJSONResponseOK(ctx, l, w, r, resp)
 
@@ -85,9 +85,8 @@ func (web *webAPI) requestVersionInfo(
 	resp *versionResponse,
 	recheck bool,
 ) (err error) {
-	updater := web.conf.updater
 	for range 3 {
-		resp.VersionInfo, err = updater.VersionInfo(ctx, recheck)
+		resp.VersionInfo, err = web.updater.VersionInfo(ctx, recheck)
 		if err == nil {
 			return nil
 		}
@@ -124,8 +123,7 @@ func (web *webAPI) handleUpdate(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	l := web.logger
 
-	updater := web.conf.updater
-	if updater.NewVersion() == "" {
+	if web.updater.NewVersion() == "" {
 		aghhttp.ErrorAndLog(
 			ctx,
 			l,
@@ -149,7 +147,7 @@ func (web *webAPI) handleUpdate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	err = updater.Update(ctx, false)
+	err = web.updater.Update(ctx, false)
 	if err != nil {
 		aghhttp.ErrorAndLog(ctx, l, r, w, http.StatusInternalServerError, "%s", err)
 
@@ -248,7 +246,7 @@ func (web *webAPI) finalizeWindowsUpdate(
 ) {
 	var commandConf *executil.CommandConfig
 
-	if web.conf.runningAsService {
+	if web.runningAsService {
 		// NOTE: We can't restart the service via "kardianos/service" package,
 		// because it kills the process first we can't start a new instance,
 		// because Windows doesn't allow it.

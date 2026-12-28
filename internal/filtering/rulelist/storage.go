@@ -29,8 +29,9 @@ type Storage interface {
 	// engines.  It must be safe for concurrent use.
 	LoadFromCache(ctx context.Context) (err error)
 
-	// IsLoadedFromCache returns true if the rule lists have been loaded from
-	// cache files.  It must be safe for concurrent use.
+	// IsLoadedFromCache returns true if all enabled rule lists were loaded from
+	// their cache files by LoadFromCache.  A periodic Refresh does not update
+	// this value.  It must be safe for concurrent use.
 	IsLoadedFromCache(ctx context.Context) (ok bool)
 
 	// AddFilters adds the given filters to the corresponding engines and
@@ -115,7 +116,8 @@ type DefaultStorage struct {
 	parseBuf []byte
 	maxSize  datasize.ByteSize
 
-	// loadedFromCache is true if rule lists have been loaded from cache.
+	// loadedFromCache is true if all enabled rule lists were loaded from their
+	// cache files by LoadFromCache.  Refresh does not change it.
 	loadedFromCache bool
 
 	// closed is true if s has been closed.

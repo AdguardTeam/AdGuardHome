@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/AdguardTeam/AdGuardHome/internal/aghnet"
 	"github.com/AdguardTeam/AdGuardHome/internal/dhcpsvc"
 	"github.com/AdguardTeam/golibs/errors"
 	"github.com/AdguardTeam/golibs/logutil/slogutil"
@@ -275,6 +276,10 @@ var (
 
 	// testIPv4RelayAgent is the test IP address of the relay agent.
 	testIPv4RelayAgent = netip.MustParseAddr("10.0.0.1")
+
+	// testIPv4OutOfRange is the test IP address outside the configured range
+	// for [testIPv4Conf].
+	testIPv4OutOfRange = testIPv4Conf.RangeEnd.Next()
 )
 
 // IPv6 addresses for tests.
@@ -461,6 +466,10 @@ var (
 		testLease6Static,
 	}
 )
+
+// testHostnameUnknown4 is the hostname generated for an unknown client, taking the
+// first IPv4 address from the test range.
+var testHostnameUnknown4 = aghnet.GenerateHostname(testIPv4Conf.RangeStart)
 
 // fullLayersStack4 is the complete stack of layers expected to appear in the
 // DHCP response packets.

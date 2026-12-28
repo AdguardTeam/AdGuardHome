@@ -438,7 +438,7 @@ func (r *engineRefresh) process(
 			ctx,
 			"updating rule list",
 			"uid", f.uid,
-			"url", f.url,
+			"url", f.url.Redacted(),
 			slogutil.KeyError, err,
 		)
 	}

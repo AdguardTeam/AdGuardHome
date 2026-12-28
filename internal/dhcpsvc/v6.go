@@ -271,11 +271,11 @@ func (srv *DHCPServer) newDHCPInterfaceV6(
 // dhcpInterfacesV6 is a slice of network interfaces of IPv6 address family.
 type dhcpInterfacesV6 []*dhcpInterfaceV6
 
-// find returns the first network interface within ifaces whose address space
-// contains ip.  It returns false if there is no such interface.
+// findByAddr returns the first network interface within ifaces whose address
+// space contains ip.  It returns false if there is no such interface.
 //
 // TODO(e.burkov):  Consider DRYing with generics.
-func (ifaces dhcpInterfacesV6) find(ip netip.Addr) (iface6 *netInterface, ok bool) {
+func (ifaces dhcpInterfacesV6) findByAddr(ip netip.Addr) (iface6 *dhcpInterfaceV6, ok bool) {
 	i := slices.IndexFunc(ifaces, func(iface *dhcpInterfaceV6) (contains bool) {
 		return iface.common.addrSpace.contains(ip)
 	})
@@ -283,14 +283,14 @@ func (ifaces dhcpInterfacesV6) find(ip netip.Addr) (iface6 *netInterface, ok boo
 		return nil, false
 	}
 
-	return ifaces[i].common, true
+	return ifaces[i], true
 }
 
 // findBySubnet returns the first network interface within ifaces whose subnet
 // prefix contains ip.  It returns false if there is no such interface.
 //
 // TODO(e.burkov):  Consider DRYing with generics.
-func (ifaces dhcpInterfacesV6) findBySubnet(ip netip.Addr) (iface6 *netInterface, ok bool) {
+func (ifaces dhcpInterfacesV6) findBySubnet(ip netip.Addr) (iface6 *dhcpInterfaceV6, ok bool) {
 	i := slices.IndexFunc(ifaces, func(iface *dhcpInterfaceV6) (contains bool) {
 		return iface.common.subnet.Contains(ip)
 	})
@@ -298,7 +298,7 @@ func (ifaces dhcpInterfacesV6) findBySubnet(ip netip.Addr) (iface6 *netInterface
 		return nil, false
 	}
 
-	return ifaces[i].common, true
+	return ifaces[i], true
 }
 
 // options returns the implicit and explicit options for the interface.  The two
@@ -479,6 +479,7 @@ func respond6(fd *frameData6, resp *layers.DHCPv6) (err error) {
 func (iface *dhcpInterfaceV6) allocateForSolicit(
 	ctx context.Context,
 	mac net.HardwareAddr,
+	hostname string,
 ) (lease *Lease) {
 	l := iface.common.logger
 	key := macToKey(mac)
@@ -488,7 +489,7 @@ func (iface *dhcpInterfaceV6) allocateForSolicit(
 		return lease
 	}
 
-	lease, err := iface.common.allocateLease(ctx, mac, key, iface.common.clock.Now())
+	lease, err := iface.common.allocateLease(ctx, mac, key, hostname, iface.common.clock.Now())
 	if err != nil {
 		l.DebugContext(ctx, "no address available", slogutil.KeyError, err)
 
@@ -861,8 +862,16 @@ func (iface *dhcpInterfaceV6) ianaForRequest(
 
 	lease, ok := iface.common.leases[key]
 	if !ok {
-		var err error
-		lease, err = iface.common.allocateLease(ctx, mac, key, iface.common.clock.Now())
+		now := iface.common.clock.Now()
+
+		hostname := clientFQDN6(req)
+		err := netutil.ValidateHostname(hostname)
+		if err != nil {
+			l.DebugContext(ctx, "requested hostname", slogutil.KeyError, err)
+			hostname = ""
+		}
+
+		lease, err = iface.common.allocateLease(ctx, mac, key, hostname, now)
 		if err != nil {
 			l.ErrorContext(ctx, "allocating lease", slogutil.KeyError, err)
 
@@ -939,16 +948,19 @@ func (iface *dhcpInterfaceV6) commit(
 	l := iface.common.logger
 
 	// Don't change the hostname if it is already set.
-	if !netutil.IsValidHostname(lease.Hostname) {
-		hostname := clientFQDN6(req)
-		if !netutil.IsValidHostname(hostname) {
-			hostname = aghnet.GenerateHostname(lease.IP)
-		}
-
+	hostname := clientFQDN6(req)
+	if netutil.IsValidHostname(hostname) {
 		lease.Hostname = hostname
-
-		l.DebugContext(ctx, "updated lease hostname", "hostname", hostname, "ip", lease.IP)
+	} else if !netutil.IsValidHostname(lease.Hostname) {
+		hostname = aghnet.GenerateHostname(lease.IP)
 	}
+
+	dup, ok := iface.common.index.byName[hostname]
+	if ok {
+		return fmt.Errorf("hostname: %w: assigned to %s", errors.ErrDuplicated, dup.IP)
+	}
+
+	l.DebugContext(ctx, "updated lease hostname", "hostname", hostname, "ip", lease.IP)
 
 	// Every successful commit extends the lifetimes of the addresses of a
 	// dynamic lease, in particular, on receiving the RENEW and REBIND messages.
