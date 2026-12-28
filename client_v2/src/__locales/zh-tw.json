@@ -783,6 +783,7 @@
   "tls_setup_enable_anyway": "仍要啟用",
   "tls_setup_error_cert_incomplete": "憑證不完整。請貼上完整文字，包括 BEGIN 和 END 行。",
   "tls_setup_error_duplicate_port": "連接埠 %port% 被多個協定使用。請為每個加密 DNS 協定選擇不同的連接埠。",
+  "tls_setup_error_ecdh_key": "X25519 金鑰僅用於金鑰交換，不能用於簽署憑證。請改用 RSA 或 ECDSA 金鑰。",
   "tls_setup_error_ed25519_key": "瀏覽器不支援此金鑰類型。請改用 RSA 或 ECDSA 金鑰。",
   "tls_setup_error_enable_failed": "無法啟用加密 DNS。請檢查設定並重試。",
   "tls_setup_error_key_incomplete": "私密金鑰不完整。請貼上完整文字，包括 BEGIN 和 END 行。",
