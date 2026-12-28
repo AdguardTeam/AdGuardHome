@@ -23,6 +23,7 @@ import (
 	"github.com/AdguardTeam/AdGuardHome/internal/filtering/rulelist"
 	"github.com/AdguardTeam/AdGuardHome/internal/schedule"
 	"github.com/AdguardTeam/dnsproxy/proxy"
+	"github.com/AdguardTeam/golibs/container"
 	"github.com/AdguardTeam/golibs/errors"
 	"github.com/AdguardTeam/golibs/logutil/slogutil"
 	"github.com/AdguardTeam/golibs/netutil"
@@ -407,6 +408,17 @@ func parseConfig(
 		return err
 	}
 
+	seen := container.NewMapSet[rulelist.UID]()
+	err = assignFilterUIDs(seen, config.Filters)
+	if err != nil {
+		return fmt.Errorf("assigning blocklist filter uids: %w", err)
+	}
+
+	err = assignFilterUIDs(seen, config.WhitelistFilters)
+	if err != nil {
+		return fmt.Errorf("assigning allowlist filter uids: %w", err)
+	}
+
 	err = validateConfig(ctx, l, config.fileData)
 	if err != nil {
 		// Don't wrap the error since it's informative enough as is.
@@ -415,6 +427,34 @@ func parseConfig(
 
 	if config.DNS.UpstreamTimeout == 0 {
 		config.DNS.UpstreamTimeout = timeutil.Duration(dnsforward.DefaultTimeout)
+	}
+
+	return nil
+}
+
+// assignFilterUIDs gives each filter in the given flts a unique UID.  Filters
+// without UIDs get newly generated ones.  The resulting UIDs are added to seen.
+// seen must not be nil.
+func assignFilterUIDs(
+	seen *container.MapSet[rulelist.UID],
+	flts []filtering.FilterYAML,
+) (err error) {
+	for i, f := range flts {
+		uid := f.UID
+		if uid == (rulelist.UID{}) {
+			uid = rulelist.NewUID()
+
+			if seen.Has(uid) {
+				// Should not happen.
+				panic(fmt.Errorf("filters: at index %d: generated duplicate uid %s", i, uid))
+			}
+
+			flts[i].UID = uid
+		} else if seen.Has(uid) {
+			return fmt.Errorf("filters: at index %d: duplicate uid %s", i, uid)
+		}
+
+		seen.Add(uid)
 	}
 
 	return nil
@@ -596,6 +636,18 @@ func readConfigFile(
 
 	// Do not wrap the error because it's informative enough as is.
 	return os.ReadFile(confPath)
+}
+
+// httpsParameters returns HTTP configuration necessary to determine if a
+// redirect to HTTPS is required.  It is safe for concurrent use.
+func (c *configuration) httpsParameters() (portHTTPS uint16, forceHTTPS, serveHTTP3 bool) {
+	c.RLock()
+	defer c.RUnlock()
+
+	serveHTTP3, portHTTPS = c.DNS.ServeHTTP3, c.TLS.PortHTTPS
+	forceHTTPS = c.TLS.ForceHTTPS && c.TLS.Enabled && c.TLS.PortHTTPS != 0
+
+	return portHTTPS, forceHTTPS, serveHTTP3
 }
 
 // write saves configuration to the YAML file and also saves the user filter

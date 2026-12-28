@@ -60,7 +60,7 @@ type clientsContainer struct {
 
 	// safeSearchCacheSize is the size of the safe search cache to use for
 	// persistent clients.
-	safeSearchCacheSize uint
+	safeSearchCacheSize datasize.ByteSize
 
 	// safeSearchCacheTTL is the TTL of the safe search cache to use for
 	// persistent clients.
@@ -99,7 +99,7 @@ func (clients *clientsContainer) Init(
 
 	clients.baseLogger = baseLogger
 	clients.logger = baseLogger.With(slogutil.KeyPrefix, "client_container")
-	clients.safeSearchCacheSize = filteringConf.SafeSearchCacheSize
+	clients.safeSearchCacheSize = datasize.ByteSize(filteringConf.SafeSearchCacheSize)
 	clients.safeSearchCacheTTL = time.Minute * time.Duration(filteringConf.CacheTime)
 	clients.confModifier = confModifier
 	clients.httpReg = httpReg
@@ -173,7 +173,7 @@ func newPersistentClient(
 	ctx context.Context,
 	conf *configmgr.Client,
 	baseLogger *slog.Logger,
-	safeSearchCacheSize uint,
+	safeSearchCacheSize datasize.ByteSize,
 	safeSearchCacheTTL time.Duration,
 ) (cli *client.Persistent, err error) {
 	ssConf := cmp.Or(conf.SafeSearchConf, &configmgr.SafeSearch{})
@@ -248,7 +248,7 @@ func newSafeSearch(
 	baseLogger *slog.Logger,
 	cliName string,
 	conf *filtering.SafeSearchConfig,
-	cacheSize uint,
+	cacheSize datasize.ByteSize,
 	cacheTTL time.Duration,
 ) (ss *safesearch.Default, err error) {
 	logger := baseLogger.With(
