@@ -9,6 +9,7 @@ import (
 
 	"github.com/AdguardTeam/AdGuardHome/internal/aghhttp"
 	"github.com/AdguardTeam/AdGuardHome/internal/aghtls"
+	"github.com/AdguardTeam/golibs/errors"
 	"github.com/AdguardTeam/golibs/httphdr"
 )
 
@@ -56,7 +57,17 @@ func httpClient(tlsMgr aghtls.Manager) (c *http.Client) {
 	// Do not use Context.dnsServer.DialContext directly in the struct literal
 	// below, since Context.dnsServer may be nil when this function is called.
 	dialContext := func(ctx context.Context, network, addr string) (conn net.Conn, err error) {
-		return globalContext.dnsServer.DialContext(ctx, network, addr)
+		// The DNS server may already be torn down, so do not dereference a nil
+		// server.
+		//
+		// TODO(d.kolyshev):  Make filter-list downloads cancellable and stop
+		// them before the DNS server is torn down.  See AGH-748.
+		srv := globalContext.dnsServer
+		if srv == nil {
+			return nil, errors.Error("dns server is not initialized")
+		}
+
+		return srv.DialContext(ctx, network, addr)
 	}
 
 	tr := newCustomUserAgentTransport(&http.Transport{
