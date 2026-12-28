@@ -266,19 +266,19 @@ func (d *DNSFilter) updateStorageFilter(
 		return nil
 	}
 
+	strg := d.currentStorage()
+	if strg == nil {
+		d.logger.DebugContext(ctx, "storage is not initialized")
+
+		return nil
+	}
+
 	var rlFlt *rulelist.Filter
 	if flt.Enabled {
 		rlFlt, err = flt.toInternal(d.safeFSPatterns)
 		if err != nil {
 			return fmt.Errorf("converting filter: %w", err)
 		}
-	}
-
-	strg := d.currentStorage()
-	if strg == nil {
-		d.logger.DebugContext(ctx, "storage doesn't exist")
-
-		return nil
 	}
 
 	err = strg.RemoveFilters(ctx, []rulelist.UID{flt.UID})
@@ -293,14 +293,20 @@ func (d *DNSFilter) updateStorageFilter(
 	return d.addRulelistFilterToStorage(ctx, strg, rlFlt, isAllowlist)
 }
 
-// addFilterToStorage adds flt to the rule-list storage strg.  isAllowlist
-// selects the allowlist.  strg must not be nil.
+// addFilterToStorage adds flt to the current rule-list storage.  isAllowlist
+// selects the allowlist.
 func (d *DNSFilter) addFilterToStorage(
 	ctx context.Context,
-	strg rulelist.Storage,
 	flt FilterYAML,
 	isAllowlist bool,
 ) (err error) {
+	strg := d.currentStorage()
+	if strg == nil {
+		d.logger.DebugContext(ctx, "storage is not initialized")
+
+		return nil
+	}
+
 	rlFlt, err := flt.toInternal(d.safeFSPatterns)
 	if err != nil {
 		return fmt.Errorf("converting filter: %w", err)

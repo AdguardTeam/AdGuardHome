@@ -169,12 +169,10 @@ func (d *DNSFilter) handleFilteringAddURL(w http.ResponseWriter, r *http.Request
 		return
 	}
 
-	if strg := d.currentStorage(); strg != nil {
-		err = d.addFilterToStorage(ctx, strg, filt, filt.white)
-		if err != nil {
-			// TODO(d.kolyshev):  Write HTTP error.
-			l.ErrorContext(ctx, "adding filter to storage", slogutil.KeyError, err)
-		}
+	err = d.addFilterToStorage(ctx, filt, filt.white)
+	if err != nil {
+		// TODO(d.kolyshev):  Write HTTP error.
+		l.ErrorContext(ctx, "adding filter to storage", slogutil.KeyError, err)
 	}
 
 	d.conf.ConfModifier.Apply(ctx)

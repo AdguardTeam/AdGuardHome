@@ -36,9 +36,9 @@ type Storage interface {
 
 	// AddFilters adds the given filters to the corresponding engines and
 	// rebuilds their rule storages from the rule lists already loaded in
-	// memory.  Each item in blockFilters and allowFilters must be valid and
-	// must have a unique [Filter.uid] across both filter slices.  It must be
-	// safe for concurrent use.
+	// memory.  Each item in blockFilters and allowFilters must not be nil and
+	// must have a unique [Filter.uid] across both slices and relative to the
+	// existing filters.  It must be safe for concurrent use.
 	AddFilters(ctx context.Context, blockFilters, allowFilters []*Filter) (err error)
 
 	// RemoveFilters removes the filters with the given UIDs from the storage.
@@ -327,6 +327,9 @@ func (s *DefaultStorage) AddFilters(
 	if s.isClosed() {
 		return ErrClosed
 	}
+
+	// TODO(d.kolyshev):  Validate filters have unique identifiers within both
+	// slices.
 
 	var errs []error
 
