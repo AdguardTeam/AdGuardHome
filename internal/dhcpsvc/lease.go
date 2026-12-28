@@ -52,12 +52,15 @@ func (l *Lease) Validate() (err error) {
 		errs = append(errs, fmt.Errorf("IP: %s: must be valid", l.IP))
 	}
 
+	isBlocked := false
 	err = netutil.ValidateMAC(l.HWAddr)
 	if err != nil {
 		errs = append(errs, fmt.Errorf("HWAddr: %w", err))
+	} else {
+		isBlocked = l.IsBlocked()
 	}
 
-	if l.IsStatic && l.Hostname == "" {
+	if (l.IsStatic || isBlocked) && l.Hostname == "" {
 		return errors.Join(errs...)
 	}
 
