@@ -655,15 +655,10 @@ func (s *Server) setConfig(dc *jsonDNSConfig) (shouldRestart bool) {
 		s.dnsFilter.SetProtectionEnabled(*dc.ProtectionEnabled)
 	}
 
-	if dc.UpstreamMode != nil {
-		s.conf.UpstreamMode = mustParseUpstreamMode(*dc.UpstreamMode)
-	}
-
 	if dc.EDNSCSUseCustom != nil && *dc.EDNSCSUseCustom {
 		s.conf.EDNSClientSubnet.CustomIP = dc.EDNSCSCustomIP
 	}
 
-	setIfNotNil(&s.conf.EnableDNSSEC, dc.DNSSECEnabled)
 	setIfNotNil(&s.conf.AAAADisabled, dc.DisableIPv6)
 
 	return s.setConfigRestartable(dc)
@@ -712,6 +707,7 @@ func (s *Server) setConfigRestartable(dc *jsonDNSConfig) (shouldRestart bool) {
 		setIfNotNil(&s.conf.FallbackDNS, dc.Fallbacks),
 		setIfNotNil(&s.conf.EDNSClientSubnet.Enabled, dc.EDNSCSEnabled),
 		setIfNotNil(&s.conf.EDNSClientSubnet.UseCustom, dc.EDNSCSUseCustom),
+		setIfNotNil(&s.conf.EnableDNSSEC, dc.DNSSECEnabled),
 		setIfNotNil(&s.conf.CacheEnabled, dc.CacheEnabled),
 		setIfNotNil(&s.conf.CacheSize, dc.CacheSize),
 		setIfNotNil(&s.conf.CacheMinTTL, dc.CacheMinTTL),
@@ -727,6 +723,11 @@ func (s *Server) setConfigRestartable(dc *jsonDNSConfig) (shouldRestart bool) {
 		if shouldRestart {
 			break
 		}
+	}
+
+	if dc.UpstreamMode != nil {
+		s.conf.UpstreamMode = mustParseUpstreamMode(*dc.UpstreamMode)
+		shouldRestart = true
 	}
 
 	if dc.Ratelimit != nil && s.conf.Ratelimit != *dc.Ratelimit {
