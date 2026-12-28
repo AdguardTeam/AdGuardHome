@@ -147,7 +147,7 @@ func (c *IPv6Config) validateRange(orig []error) (errs []error) {
 	}
 
 	if c.RangeStart.Compare(c.RangeEnd) >= 0 {
-		errs = append(
+		return append(
 			errs,
 			fmt.Errorf(
 				"range end: %s: must be greater than range start %s",
@@ -155,11 +155,35 @@ func (c *IPv6Config) validateRange(orig []error) (errs []error) {
 				c.RangeStart,
 			),
 		)
-	} else if !c.SubnetPrefix.Contains(c.RangeStart) {
+	}
+
+	return c.validateRangeAddrs(errs)
+}
+
+// validateRangeAddrs validates that the range belongs to the on-link prefix and
+// doesn't contain the addresses with reserved interface identifiers.  The range
+// bounds must be valid IPv6 addresses, and the range start must be less than
+// the range end.
+func (c *IPv6Config) validateRangeAddrs(orig []error) (errs []error) {
+	errs = orig
+
+	if !c.SubnetPrefix.Contains(c.RangeStart) {
 		errs = append(
 			errs,
 			fmt.Errorf("range start %s is not within %s", c.RangeStart, c.SubnetPrefix),
 		)
+	}
+
+	if !c.SubnetPrefix.Contains(c.RangeEnd) {
+		errs = append(
+			errs,
+			fmt.Errorf("range end %s is not within %s", c.RangeEnd, c.SubnetPrefix),
+		)
+	}
+
+	_, err := newIPRange(c.RangeStart, c.RangeEnd)
+	if err != nil {
+		return append(errs, err)
 	}
 
 	return errs
@@ -240,7 +264,7 @@ func (srv *DHCPServer) newDHCPInterfaceV6(
 		common: &netInterface{
 			logger:         l,
 			addressChecker: srv.addrChecker,
-			subnet:         conf.SubnetPrefix,
+			subnet:         conf.SubnetPrefix.Masked(),
 			leases:         map[macKey]*Lease{},
 			indexMu:        srv.leasesMu,
 			index:          srv.leases,
@@ -250,6 +274,7 @@ func (srv *DHCPServer) newDHCPInterfaceV6(
 			leaseTTL:       conf.LeaseDuration,
 			readTimeout:    conf.ReadTimeout,
 			clock:          conf.Clock,
+			family:         netutil.AddrFamilyIPv6,
 		},
 		// Recommended values for T1 and T2 are 0.5 and 0.8 times the shortest
 		// preferred lifetime of the addresses in the IA that the server is
@@ -299,6 +324,23 @@ func (ifaces dhcpInterfacesV6) findBySubnet(ip netip.Addr) (iface6 *dhcpInterfac
 	}
 
 	return ifaces[i], true
+}
+
+// validateStaticAddr returns an error if addr cannot be assigned to a static
+// lease.  addr must be within iface.subnet.
+//
+// See RFC 9915 Section 13.1.
+func (iface *dhcpInterfaceV6) validateStaticAddr(addr netip.Addr) (err error) {
+	_, iid := iidFromAddr(addr)
+
+	ok := slices.ContainsFunc(reservedIIDs, func(r iidRange) (contains bool) {
+		return r.start <= iid && iid <= r.end
+	})
+	if ok {
+		return fmt.Errorf("lease IP %q can't use a reserved interface identifier", addr)
+	}
+
+	return nil
 }
 
 // options returns the implicit and explicit options for the interface.  The two
@@ -482,7 +524,7 @@ func (iface *dhcpInterfaceV6) allocateForSolicit(
 	hostname string,
 ) (lease *Lease) {
 	l := iface.common.logger
-	key := macToKey(mac)
+	key := iface.common.indexKey(mac)
 
 	lease, ok := iface.common.leases[key]
 	if ok {
@@ -551,7 +593,7 @@ func (iface *dhcpInterfaceV6) leaseForIANAAddr(
 		return 0, nil, false
 	}
 
-	lease, hasLease := iface.common.leases[macToKey(mac)]
+	lease, hasLease := iface.common.leases[iface.common.indexKey(mac)]
 	if !hasLease || lease.IP != ip {
 		return iaid, nil, true
 	}
@@ -857,7 +899,7 @@ func (iface *dhcpInterfaceV6) ianaForRequest(
 	iaid uint32,
 	mac net.HardwareAddr,
 ) (iana layers.DHCPv6Option) {
-	key := macToKey(mac)
+	key := iface.common.indexKey(mac)
 	l := iface.common.logger
 
 	lease, ok := iface.common.leases[key]
@@ -881,7 +923,7 @@ func (iface *dhcpInterfaceV6) ianaForRequest(
 
 	// A Request may come without a preceding Solicit, so commit the lease to
 	// make it visible to the lease index and the database.
-	err := iface.commit(ctx, req, lease)
+	lease, err := iface.commit(ctx, req, lease)
 	if err != nil {
 		l.WarnContext(ctx, "committing lease", slogutil.KeyError, err)
 
@@ -904,7 +946,7 @@ func (iface *dhcpInterfaceV6) ianaForUpdate(
 	reqIANA *IANAOption,
 	mac net.HardwareAddr,
 ) (iana layers.DHCPv6Option) {
-	key := macToKey(mac)
+	key := iface.common.indexKey(mac)
 	l := iface.common.logger
 
 	reqIP, hasReqIP := reqIANA.requestedAddr()
@@ -925,7 +967,7 @@ func (iface *dhcpInterfaceV6) ianaForUpdate(
 		return newIANAWithStatus(reqIANA.ID, layers.DHCPv6StatusCodeNoBinding)
 	}
 
-	err := iface.commit(ctx, req, lease)
+	lease, err := iface.commit(ctx, req, lease)
 	if err != nil {
 		l.WarnContext(ctx, "committing lease", slogutil.KeyError, err)
 
@@ -937,45 +979,44 @@ func (iface *dhcpInterfaceV6) ianaForUpdate(
 
 // commit updates the lease allocated previously via a SOLICIT, or during
 // handling the Rapid Commit option, assigning a hostname according to req and
-// extending the expiry of a dynamic lease.  It deallocates the lease if the one
-// fails to be committed.  lease must be non-nil and allocated for the client
-// corresponding to req, iface.common.indexMu mutex must be locked.
+// extending the expiry of a dynamic lease.  It returns the committed lease,
+// which replaces lease within iface.  If the commit fails, iface keeps lease as
+// it was before the call, and the address stays reserved for the client.
+// lease must be non-nil and allocated for the client corresponding to req,
+// iface.common.indexMu mutex must be locked.
 func (iface *dhcpInterfaceV6) commit(
 	ctx context.Context,
 	req *layers.DHCPv6,
 	lease *Lease,
-) (err error) {
+) (committed *Lease, err error) {
 	l := iface.common.logger
 
-	// Don't change the hostname if it is already set.
+	// Don't modify the stored lease, so that it stays the same if the commit
+	// fails.
+	committed = lease.Clone()
+
+	// Don't change the hostname if it's already set and not requested by the
+	// client.
 	hostname := clientFQDN6(req)
 	if netutil.IsValidHostname(hostname) {
-		lease.Hostname = hostname
-	} else if !netutil.IsValidHostname(lease.Hostname) {
-		hostname = aghnet.GenerateHostname(lease.IP)
+		committed.Hostname = hostname
+	} else if !netutil.IsValidHostname(committed.Hostname) {
+		committed.Hostname = aghnet.GenerateHostname(committed.IP)
 	}
 
-	dup, ok := iface.common.index.byName[hostname]
-	if ok {
-		return fmt.Errorf("hostname: %w: assigned to %s", errors.ErrDuplicated, dup.IP)
-	}
-
-	l.DebugContext(ctx, "updated lease hostname", "hostname", hostname, "ip", lease.IP)
+	l.DebugContext(ctx, "updated lease hostname", "hostname", committed.Hostname, "ip", committed.IP)
 
 	// Every successful commit extends the lifetimes of the addresses of a
 	// dynamic lease, in particular, on receiving the RENEW and REBIND messages.
 	// Static leases have no expiry.
 	//
 	// See RFC 9915 Sections 18.3.4 and 18.3.5.
-	lease.setExpiry(iface.common.clock.Now().Add(iface.common.leaseTTL))
+	committed.setExpiry(iface.common.clock.Now().Add(iface.common.leaseTTL))
 
-	err = iface.common.index.update(ctx, lease, iface.common)
+	err = iface.common.index.update(ctx, committed, iface.common)
 	if err != nil {
-		rmErr := iface.common.removeLease(lease)
-		err = errors.WithDeferred(err, rmErr)
-
-		return fmt.Errorf("committing lease for ip %s: %w", lease.IP, err)
+		return nil, fmt.Errorf("committing lease for ip %s: %w", committed.IP, err)
 	}
 
-	return nil
+	return committed, nil
 }

@@ -13,6 +13,7 @@ const { mocks, capturedUndo } = vi.hoisted(() => {
         testUpstreamDNS: vi.fn(),
         addSuccessToast: vi.fn(),
         addErrorToast: vi.fn(),
+        addWarningToast: vi.fn(),
         createUndoToast: vi.fn(
             (message: string, actionLabel: string, onUndo: () => Promise<void>) => {
                 capturedUndo.current = onUndo;
@@ -37,6 +38,7 @@ vi.mock('panel/api/generated', () => ({
 vi.mock('panel/stores/toasts', () => ({
     addSuccessToast: mocks.addSuccessToast,
     addErrorToast: mocks.addErrorToast,
+    addWarningToast: mocks.addWarningToast,
     createUndoToast: mocks.createUndoToast,
 }));
 
@@ -52,6 +54,7 @@ import {
     disableSafeSearch,
     initSettings,
     settingsState,
+    testUpstreamWithFormValues,
 } from 'panel/stores/settings';
 import { resetStore } from 'panel/__tests__/helpers/resetStore';
 
@@ -189,6 +192,118 @@ describe('disableSafeSearch', () => {
         expect(result).toBe(false);
         expect(mocks.addErrorToast).toHaveBeenCalled();
         expect(settingsState.settingsList.safesearch).toEqual(seedSafeSearchConfig);
+    });
+});
+
+describe('testUpstreamWithFormValues', () => {
+    const formValues = {
+        bootstrap_dns: '1.1.1.1',
+        upstream_dns: 'https://cloudflare-dns.com/dns-query',
+        local_ptr_upstreams: '',
+        fallback_dns: '',
+    };
+
+    it('warns instead of reporting success when an upstream file is configured', async () => {
+        mocks.testUpstreamDNS.mockResolvedValueOnce({});
+
+        await testUpstreamWithFormValues(formValues, '/etc/upstreams');
+
+        expect(mocks.testUpstreamDNS).toHaveBeenCalledWith({
+            bootstrap_dns: ['1.1.1.1'],
+            private_upstream: [],
+            fallback_dns: [],
+        });
+        expect(mocks.addWarningToast).toHaveBeenCalledWith({
+            error: 'dns_test_upstream_file_skipped_toast',
+        });
+        expect(mocks.addSuccessToast).not.toHaveBeenCalled();
+    });
+
+    it('still checks fallback and private servers and warns when an upstream file is configured', async () => {
+        mocks.testUpstreamDNS.mockResolvedValueOnce({ fallback: 'OK', private: 'OK' });
+
+        await testUpstreamWithFormValues(
+            {
+                ...formValues,
+                local_ptr_upstreams: '192.168.1.1',
+                fallback_dns: '9.9.9.9\n149.112.112.112',
+            },
+            '/etc/upstreams',
+        );
+
+        expect(mocks.testUpstreamDNS).toHaveBeenCalledWith({
+            bootstrap_dns: ['1.1.1.1'],
+            private_upstream: ['192.168.1.1'],
+            fallback_dns: ['9.9.9.9', '149.112.112.112'],
+        });
+        expect(mocks.addWarningToast).toHaveBeenCalledWith({
+            error: 'dns_test_upstream_file_skipped_toast',
+        });
+        expect(mocks.addErrorToast).not.toHaveBeenCalled();
+        expect(mocks.addSuccessToast).not.toHaveBeenCalled();
+    });
+
+    it('reports a failing fallback server and the skipped upstream file', async () => {
+        mocks.testUpstreamDNS.mockResolvedValueOnce({
+            fallback: 'WARNING: server did not respond',
+        });
+
+        await testUpstreamWithFormValues(formValues, '/etc/upstreams');
+
+        expect(mocks.addErrorToast).toHaveBeenCalledWith({
+            error: 'dns_test_warning_toast',
+        });
+        expect(mocks.addWarningToast).toHaveBeenCalledWith({
+            error: 'dns_test_upstream_file_skipped_toast',
+        });
+        expect(mocks.addSuccessToast).not.toHaveBeenCalled();
+    });
+
+    it('reports success when no upstream file is configured', async () => {
+        mocks.testUpstreamDNS.mockResolvedValueOnce({ upstream: 'OK' });
+
+        await testUpstreamWithFormValues(formValues);
+
+        expect(mocks.addSuccessToast).toHaveBeenCalledWith('dns_test_ok_toast');
+        expect(mocks.addWarningToast).not.toHaveBeenCalled();
+    });
+
+    it('does not report success when an upstream responds with a warning', async () => {
+        mocks.testUpstreamDNS.mockResolvedValueOnce({
+            upstream: 'WARNING: server did not respond',
+        });
+
+        await testUpstreamWithFormValues(formValues);
+
+        expect(mocks.addErrorToast).toHaveBeenCalledWith({
+            error: 'dns_test_warning_toast',
+        });
+        expect(mocks.addSuccessToast).not.toHaveBeenCalled();
+        expect(mocks.addWarningToast).not.toHaveBeenCalled();
+    });
+
+    it('does not report success when the response contains no tested upstreams', async () => {
+        mocks.testUpstreamDNS.mockResolvedValueOnce({});
+
+        await testUpstreamWithFormValues(formValues);
+
+        expect(mocks.addSuccessToast).not.toHaveBeenCalled();
+        expect(mocks.addWarningToast).not.toHaveBeenCalled();
+        expect(mocks.addErrorToast).not.toHaveBeenCalled();
+    });
+
+    it('does not report success for comment-only upstreams', async () => {
+        mocks.testUpstreamDNS.mockResolvedValueOnce({});
+
+        await testUpstreamWithFormValues({
+            ...formValues,
+            upstream_dns: '# comment\n! comment',
+        });
+
+        expect(mocks.testUpstreamDNS).toHaveBeenCalledWith(
+            expect.objectContaining({ upstream_dns: [] }),
+        );
+        expect(mocks.addSuccessToast).not.toHaveBeenCalled();
     });
 });
 
