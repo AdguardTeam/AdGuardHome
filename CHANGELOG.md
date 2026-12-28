@@ -28,6 +28,13 @@ See also the [v1.0.4 GitHub milestone][ms-v1.0.4].
 
 NOTE: Add new changes BELOW THIS COMMENT.
 -->
+
+### Fixed
+
+- New persistent clients being added with *Use global settings for Protection* and *Use global blocked services* turned off in the new web interface, which left them without filtering ([#8890]).
+
+[#8890]: https://github.com/AdguardTeam/AdGuardHome/issues/8890
+
 <!--
 NOTE: Add new changes ABOVE THIS COMMENT.
 -->

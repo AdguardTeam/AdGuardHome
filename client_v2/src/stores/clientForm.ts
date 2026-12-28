@@ -15,7 +15,7 @@ const getInitialClientFormState = (): ClientFormState => ({
     name: '',
     ids: [''],
     tags: [],
-    use_global_settings: false,
+    use_global_settings: true,
     filtering_enabled: false,
     safebrowsing_enabled: false,
     parental_enabled: false,
@@ -32,7 +32,7 @@ const getInitialClientFormState = (): ClientFormState => ({
     ignore_querylog: false,
     ignore_statistics: false,
     blocked_services: [],
-    use_global_blocked_services: false,
+    use_global_blocked_services: true,
     blocked_services_schedule: {
         time_zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
     },
