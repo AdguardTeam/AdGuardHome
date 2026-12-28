@@ -29,6 +29,12 @@ See also the [v1.0.4 GitHub milestone][ms-v1.0.4].
 NOTE: Add new changes BELOW THIS COMMENT.
 -->
 
+### Security
+
+- Fixed potential DNS response spoofing when using plain-DNS upstreams over UDP due to low message ID entropy.
+
+  This is [GHSA-cjhf-r4mv-jm8j]. We thank @NotAFlightRisk for reporting this security issue.
+
 ### Fixed
 
 - DNS responses waiting for unrelated IP set writes on Linux.
@@ -37,6 +43,10 @@ NOTE: Add new changes BELOW THIS COMMENT.
 
 - Incorrect average DNS processing time when traffic varied between hours or the reporting interval was long.
 
+- The upstream test in the new web interface reporting success when file-based upstreams were skipped, results contained warnings, or no servers were tested ([#8883]).
+
+[#8883]:                https://github.com/AdguardTeam/AdGuardHome/issues/8883
+[GHSA-cjhf-r4mv-jm8j]: https://github.com/AdguardTeam/dnsproxy/security/advisories/GHSA-cjhf-r4mv-jm8j
 <!--
 NOTE: Add new changes ABOVE THIS COMMENT.
 -->

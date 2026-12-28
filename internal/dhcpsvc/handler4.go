@@ -136,7 +136,7 @@ func (iface *dhcpInterfaceV4) handleDiscover(
 	fd *frameData4,
 ) {
 	mac := req.ClientHWAddr
-	mk := macToKey(mac)
+	mk := iface.common.indexKey(mac)
 	idOpt := clientIdentifier4(req)
 
 	// Check if there's an existing lease for this MAC address.
@@ -152,13 +152,22 @@ func (iface *dhcpInterfaceV4) handleDiscover(
 			l.DebugContext(ctx, "different requested ip", "requested", reqIP, "lease", lease.IP)
 		}
 
+		// Change the stored lease, since the offer isn't stored into the
+		// database.  The other changes of the stored leases use clones.
 		lease.setExpiry(now.Add(iface.common.leaseTTL))
 		iface.respondOffer(ctx, req, fd, lease, idOpt)
 
 		return
 	}
 
-	lease, err := iface.common.allocateLease(ctx, mac, mk, now)
+	hostname := hostname4(req)
+	err := netutil.ValidateHostname(hostname)
+	if err != nil {
+		l.DebugContext(ctx, "requrested hostname", slogutil.KeyError, err)
+		hostname = ""
+	}
+
+	lease, err = iface.common.allocateLease(ctx, mac, mk, hostname, now)
 	if err != nil {
 		l.ErrorContext(ctx, "allocating a lease", slogutil.KeyError, err)
 
@@ -240,7 +249,7 @@ func (iface *dhcpInterfaceV4) handleSelecting(
 	}
 
 	mac := req.ClientHWAddr
-	mk := macToKey(mac)
+	mk := iface.common.indexKey(mac)
 	idOpt := clientIdentifier4(req)
 
 	iface.common.indexMu.Lock()
@@ -261,6 +270,7 @@ func (iface *dhcpInterfaceV4) handleSelecting(
 		return
 	}
 
+	lease = lease.Clone()
 	lease.Hostname = cmp.Or(hostname4(req), lease.Hostname)
 
 	iface.updateAndRespond(ctx, l, fd, req, idOpt, lease)
@@ -287,7 +297,7 @@ func (iface *dhcpInterfaceV4) handleInitReboot(
 
 	// Check if the lease exists and matches.
 	mac := req.ClientHWAddr
-	mk := macToKey(mac)
+	mk := iface.common.indexKey(mac)
 	idOpt := clientIdentifier4(req)
 
 	iface.common.indexMu.Lock()
@@ -311,6 +321,7 @@ func (iface *dhcpInterfaceV4) handleInitReboot(
 		return
 	}
 
+	lease = lease.Clone()
 	lease.Hostname = cmp.Or(hostname4(req), lease.Hostname)
 
 	// If the client has not requested a specific lease in the DHCPDISCOVER
@@ -335,7 +346,7 @@ func (iface *dhcpInterfaceV4) handleRenew(
 ) {
 	// Check if the lease exists and matches.
 	mac := req.ClientHWAddr
-	mk := macToKey(mac)
+	mk := iface.common.indexKey(mac)
 	idOpt := clientIdentifier4(req)
 
 	iface.common.indexMu.Lock()
@@ -357,6 +368,7 @@ func (iface *dhcpInterfaceV4) handleRenew(
 		return
 	}
 
+	lease = lease.Clone()
 	lease.Hostname = cmp.Or(hostname4(req), lease.Hostname)
 
 	// Update the lease's expiry so that the client extending the lease will not
@@ -448,7 +460,7 @@ func (iface *dhcpInterfaceV4) leaseByMacWithIP(
 	mac net.HardwareAddr,
 	ip netip.Addr,
 ) (lease *Lease) {
-	lease, ok := iface.common.leases[macToKey(mac)]
+	lease, ok := iface.common.leases[iface.common.indexKey(mac)]
 	if !ok {
 		l.WarnContext(ctx, "non-existent lease", "mac", mac)
 
@@ -475,7 +487,15 @@ func (iface *dhcpInterfaceV4) updateAndRespond(
 	idOpt []byte,
 	lease *Lease,
 ) {
-	err := iface.updateLease(ctx, lease)
+	err := lease.Validate()
+	if err != nil {
+		l.DebugContext(ctx, "invalid lease", slogutil.KeyError, err)
+		iface.respondNAK(ctx, req, fd, idOpt)
+
+		return
+	}
+
+	err = iface.updateLease(ctx, lease)
 	if err != nil {
 		l.ErrorContext(ctx, "request failed", slogutil.KeyError, err)
 		iface.respondNAK(ctx, req, fd, idOpt)
