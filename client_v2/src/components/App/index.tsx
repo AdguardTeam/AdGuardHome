@@ -1,5 +1,5 @@
 import { createEffect, onMount, onCleanup, Show } from 'solid-js';
-import { HashRouter, Route, Navigate } from '@solidjs/router';
+import { HashRouter, Route, Navigate, useMatch } from '@solidjs/router';
 
 import { Sidebar } from 'panel/common/ui/Sidebar';
 import { Icons } from 'panel/common/ui/Icons';
@@ -58,6 +58,16 @@ const ClientScheduleRoute = () => <ClientSchedule />;
 const ClientBlockedServicesRoute = () => <ClientBlockedServices />;
 const ProtectionRoute = () => <Protection />;
 const AddClientRoute = () => <AddClient />;
+
+const RootFooter = () => {
+    const isQueryLog = useMatch(() => Paths.Logs);
+
+    return (
+        <Show when={!isQueryLog()}>
+            <Footer />
+        </Show>
+    );
+};
 
 const App = () => {
     // A failed profile request has no other retry path, and the operator's
@@ -189,7 +199,7 @@ const App = () => {
                         >
                             <div class={s.bodyWrapper}>
                                 {props.children}
-                                <Footer />
+                                <RootFooter />
                             </div>
                         </Show>
                     </div>

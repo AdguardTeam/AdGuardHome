@@ -38,6 +38,8 @@ NOTE: Add new changes ABOVE THIS COMMENT.
 
 - The left sidebar in the new web interface no longer jumps when new query log entries load during scroll ([#8904]).
 
+- The Query Log page in the new web interface no longer shows the footer.
+
 [#8904]: https://github.com/AdguardTeam/AdGuardHome/issues/8904
 [#8909]: https://github.com/AdguardTeam/AdGuardHome/issues/8909
 

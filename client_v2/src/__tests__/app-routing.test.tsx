@@ -54,6 +54,9 @@ vi.mock('panel/components/Toasts', () => ({ Toasts: (): null => null }));
 vi.mock('panel/components/Dashboard', () => ({
     Dashboard: () => <div data-testid="route-dashboard" />,
 }));
+vi.mock('panel/components/QueryLog', () => ({
+    QueryLog: () => <div data-testid="route-query-log" />,
+}));
 vi.mock('panel/components/Stats', () => ({
     TopClientsPage: () => <div data-testid="route-top-clients" />,
     TopQueriedDomainsPage: () => <div data-testid="route-top-queried-domains" />,
@@ -120,5 +123,14 @@ describe('App routing', () => {
         expect(
             route.compareDocumentPosition(footer) & Node.DOCUMENT_POSITION_FOLLOWING,
         ).toBeTruthy();
+    });
+
+    it('hides the footer on the query log page', async () => {
+        window.location.hash = '#/logs';
+
+        render(() => <App />);
+
+        expect(await screen.findByTestId('route-query-log')).toBeInTheDocument();
+        expect(screen.queryByTestId('chrome-footer')).not.toBeInTheDocument();
     });
 });
