@@ -19,11 +19,14 @@ The information about older versions may be migrated into a separate document in
 
 ### Fixed
 
+- The upstream test in the new web interface reporting success when file-based upstreams were skipped, results contained warnings, or no servers were tested ([#8883]).
+
 - The *Top clients* column and mobile card label in the new web interface showing *IP address* instead of *Identifier* ([#8742]).
 
 - The client name display order on the *Dashboard* and in the *Query log* in the new web interface showing identifiers before client names ([#8742]).
 
 [#8742]: https://github.com/AdguardTeam/AdGuardHome/issues/8742
+[#8883]: https://github.com/AdguardTeam/AdGuardHome/issues/8883
 
 <!--
 ## [v1.1.0] – TBA
