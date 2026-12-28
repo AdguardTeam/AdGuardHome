@@ -360,7 +360,14 @@ func (d *DNSFilter) handleFilteringSetURL(w http.ResponseWriter, r *http.Request
 		URL:     fj.Data.URL,
 	}
 
-	restart, err := d.filterSetProperties(fj.URL, filt, fj.Whitelist)
+	existingFlt, ok := d.findFilter(fj.URL, fj.Whitelist)
+	if !ok {
+		aghhttp.ErrorAndLog(ctx, l, r, w, http.StatusBadRequest, "%s", errFilterNotExist)
+
+		return
+	}
+
+	restart, err := d.filterSetProperties(ctx, existingFlt.UID, filt, fj.Whitelist)
 	if err != nil {
 		aghhttp.ErrorAndLog(ctx, l, r, w, http.StatusBadRequest, "%s", err)
 
@@ -368,7 +375,7 @@ func (d *DNSFilter) handleFilteringSetURL(w http.ResponseWriter, r *http.Request
 	}
 
 	if restart {
-		err = d.updateStorageFilter(ctx, fj.Data.URL, fj.Whitelist)
+		err = d.updateStorageFilter(ctx, existingFlt.UID, fj.Whitelist)
 		if err != nil {
 			// TODO(d.kolyshev):  Write HTTP error.
 			l.ErrorContext(ctx, "updating filter in storage", slogutil.KeyError, err)

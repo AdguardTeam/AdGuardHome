@@ -164,11 +164,12 @@ const (
 	errFilterExists errors.Error = "url already exists"
 )
 
-// filterSetProperties searches for the particular filter list by url and sets
-// the values of newList to it, updating afterwards if needed.  It returns true
-// if the update was performed and the filtering engine restart is required.
+// filterSetProperties updates the filter with the given uid with the values of
+// newList, updating it afterwards if needed.  Returns true if the filtering
+// engine restart is required.
 func (d *DNSFilter) filterSetProperties(
-	listURL string,
+	ctx context.Context,
+	uid rulelist.UID,
 	newList FilterYAML,
 	isAllowlist bool,
 ) (shouldRestart bool, err error) {
@@ -180,13 +181,13 @@ func (d *DNSFilter) filterSetProperties(
 		filters = d.conf.WhitelistFilters
 	}
 
-	i := slices.IndexFunc(filters, func(flt FilterYAML) bool { return flt.URL == listURL })
+	i := slices.IndexFunc(filters, func(flt FilterYAML) bool { return flt.UID == uid })
 	if i == -1 {
 		return false, errFilterNotExist
 	}
 
 	flt := &filters[i]
-	d.logger.DebugContext(context.TODO(), "updating filter", "name", newList.Name, "old_id", flt.ID)
+	d.logger.DebugContext(ctx, "updating filter", "name", newList.Name, "old_id", flt.ID)
 
 	defer func(oldURL, oldName string, oldEnabled bool, oldUpdated time.Time, oldRulesCount int) {
 		if err != nil {
@@ -254,14 +255,33 @@ func (d *DNSFilter) findFilter(listURL string, isAllowlist bool) (flt FilterYAML
 	return filters[i], true
 }
 
-// updateStorageFilter updates current rule-list storage for the filter with
-// listURL, removing it and, if it is enabled, adding it back.
+// findFilterByUID returns a copy of the filter with uid from the corresponding
+// list.  ok is false if there is no such filter.
+func (d *DNSFilter) findFilterByUID(uid rulelist.UID, isAllowlist bool) (flt FilterYAML, ok bool) {
+	d.conf.filtersMu.RLock()
+	defer d.conf.filtersMu.RUnlock()
+
+	filters := d.conf.Filters
+	if isAllowlist {
+		filters = d.conf.WhitelistFilters
+	}
+
+	i := slices.IndexFunc(filters, func(f FilterYAML) bool { return f.UID == uid })
+	if i == -1 {
+		return FilterYAML{}, false
+	}
+
+	return filters[i], true
+}
+
+// updateStorageFilter updates current rule-list storage for the filter with the
+// given uid, removing it and, if it is enabled, adding it back.
 func (d *DNSFilter) updateStorageFilter(
 	ctx context.Context,
-	listURL string,
+	uid rulelist.UID,
 	isAllowlist bool,
 ) (err error) {
-	flt, ok := d.findFilter(listURL, isAllowlist)
+	flt, ok := d.findFilterByUID(uid, isAllowlist)
 	if !ok {
 		return nil
 	}
