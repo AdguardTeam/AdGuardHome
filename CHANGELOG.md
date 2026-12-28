@@ -32,6 +32,12 @@ NOTE: Add new changes BELOW THIS COMMENT.
 NOTE: Add new changes ABOVE THIS COMMENT.
 -->
 
+### Fixed
+
+- Vietnamese text in the new web interface no longer has misplaced diacritics or mixed typefaces ([#8909]).
+
+[#8909]: https://github.com/AdguardTeam/AdGuardHome/issues/8909
+
 ## [v1.0.3] - 2026-12-21
 
 See also the [v1.0.3 GitHub milestone][ms-v1.0.3].

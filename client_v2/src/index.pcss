@@ -10,6 +10,22 @@
         Rubik, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif;
 }
 
+/* Rubik has no glyphs for these locales, so use the system font to keep one typeface. */
+:root:is(
+    :lang(ar),
+    :lang(fa),
+    :lang(ja),
+    :lang(ko),
+    :lang(si-lk),
+    :lang(th),
+    :lang(vi),
+    :lang(zh-cn),
+    :lang(zh-tw)
+) {
+    --font-family-base:
+        -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif;
+}
+
 html {
     -webkit-tap-highlight-color: transparent;
 }
