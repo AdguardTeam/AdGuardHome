@@ -243,14 +243,18 @@ func (a countPair) compareUpstream(b countPair) (res int) {
 
 // convertMapToSlice returns the maxVal largest counters in descending order.
 func convertMapToSlice(m map[string]uint64, maxVal int) (s []countPair) {
-	return topCounts(m, maxVal, countPair.compareCount)
+	return topCounts(m, maxVal, countPair.compareCount, nil)
 }
 
-// topCounts keeps the highest counts, with compare breaking ties.  Both
-// orderings rank by descending count, so a count below the heap root can
-// be discarded without calling compare.  This bounds allocations and
-// avoids sorting every domain under the unit lock.
-func topCounts(m map[string]uint64, limit int, compare func(a, b countPair) int) (s []countPair) {
+// topCounts keeps the highest counts, skipping domains matched by ignored,
+// which may be nil.  Both orderings rank by descending count, so only
+// candidates that can enter the heap need to be checked for exclusions.
+func topCounts(
+	m map[string]uint64,
+	limit int,
+	compare func(a, b countPair) int,
+	ignored *aghnet.IgnoreEngine,
+) (s []countPair) {
 	limit = min(limit, len(m))
 	if limit <= 0 {
 		return []countPair{}
@@ -259,17 +263,21 @@ func topCounts(m map[string]uint64, limit int, compare func(a, b countPair) int)
 	s = make([]countPair, 0, limit)
 	for name, count := range m {
 		p := countPair{Name: name, Count: count}
-		if len(s) < limit {
+		switch {
+		case len(s) == limit && (p.Count < s[0].Count || compare(p, s[0]) >= 0):
+			continue
+		case ignored.Has(name):
+			continue
+		case len(s) < limit:
 			s = append(s, p)
 			if len(s) == limit && limit < len(m) {
 				initCountHeap(s, compare)
 			}
-		} else if count >= s[0].Count && compare(p, s[0]) < 0 {
+		default:
 			s[0] = p
 			siftDown(s, 0, compare)
 		}
 	}
-
 	slices.SortFunc(s, compare)
 
 	return s
@@ -306,9 +314,15 @@ func convertSliceToMap(a []countPair) (m map[string]uint64) {
 	return m
 }
 
-// serialize converts u to the *unitDB.  It's safe for concurrent use.  u must
-// not be nil.
+// serialize retains unfiltered rankings for storage, regardless of the
+// current dashboard exclusions.
 func (u *unit) serialize() (udb *unitDB) {
+	return u.snapshot(nil)
+}
+
+// snapshot ranks the live counters.  Apply exclusions before truncating
+// each domain list, while all names are still available.  ignored may be nil.
+func (u *unit) snapshot(ignored *aghnet.IgnoreEngine) (udb *unitDB) {
 	var timeAvg uint32 = 0
 	if u.nTotal != 0 {
 		timeAvg = uint32(u.timeSum / u.nTotal)
@@ -316,7 +330,7 @@ func (u *unit) serialize() (udb *unitDB) {
 
 	// Keep the same upstreams for counts and durations.  Ranking each
 	// independently can pair a duration with a count from a different hour.
-	responses := topCounts(u.upstreamsResponses, maxUpstreams, countPair.compareUpstream)
+	responses := topCounts(u.upstreamsResponses, maxUpstreams, countPair.compareUpstream, nil)
 	times := make([]countPair, 0, len(responses))
 	for _, p := range responses {
 		if sum, ok := u.upstreamsTimeSum[p.Name]; ok && !u.missingTimes[p.Name] {
@@ -327,8 +341,8 @@ func (u *unit) serialize() (udb *unitDB) {
 	return &unitDB{
 		NTotal:             u.nTotal,
 		NResult:            append([]uint64{}, u.nResult...),
-		Domains:            convertMapToSlice(u.domains, maxDomains),
-		BlockedDomains:     convertMapToSlice(u.blockedDomains, maxDomains),
+		Domains:            topCounts(u.domains, maxDomains, countPair.compareCount, ignored),
+		BlockedDomains:     topCounts(u.blockedDomains, maxDomains, countPair.compareCount, ignored),
 		Clients:            convertMapToSlice(u.clients, maxClients),
 		UpstreamsResponses: responses,
 		UpstreamsTimeSum:   times,
@@ -452,30 +466,36 @@ func convertTopSlice(a []countPair) (m []map[string]uint64) {
 // pairsGetter is a signature for topsCollector argument.
 type pairsGetter func(u *unitDB) (pairs []countPair)
 
-// topsCollector collects statistics about highest values from the given *unitDB
-// slice using pg to retrieve data.
-func topsCollector(units []*unitDB, max int, ignored *aghnet.IgnoreEngine, pg pairsGetter) []map[string]uint64 {
+// topsCollector combines the highest counters from pg.  The last unit is
+// the live snapshot, already ranked with the request's exclusions.  Apply
+// ignored to the retained history only.  It may be nil.
+func topsCollector(
+	units []*unitDB,
+	max int,
+	ignored *aghnet.IgnoreEngine,
+	pg pairsGetter,
+) (top []topAddrs) {
 	if max <= 0 {
 		return []topAddrs{}
 	}
 
-	// For one hour, serialize has already ranked the unique counters.
-	// The client selector preserves that order.  Apply the requested cap
-	// directly when no domain exclusions need to be evaluated.
-	if len(units) == 1 && (ignored == nil || !ignored.IsEnabled()) {
+	// The client selector preserves the order of the live counters.
+	if len(units) == 1 {
 		pairs := pg(units[0])
 
 		return convertTopSlice(pairs[:min(max, len(pairs))])
 	}
 
 	m := map[string]uint64{}
-	for _, u := range units {
+	for i, u := range units {
+		live := i == len(units)-1
 		for _, cp := range pg(u) {
-			if !ignored.Has(cp.Name) {
+			if live || !ignored.Has(cp.Name) {
 				m[cp.Name] += cp.Count
 			}
 		}
 	}
+
 	a2 := convertMapToSlice(m, max)
 
 	return convertTopSlice(a2)
@@ -518,7 +538,7 @@ func (s *StatsCtx) getData(limit uint32, ignored *aghnet.IgnoreEngine) (resp *St
 		}, true
 	}
 
-	units, curID := s.loadUnits(limit)
+	units, curID := s.loadUnitsFor(limit, ignored)
 	if units == nil {
 		return &StatsResp{}, false
 	}
@@ -753,7 +773,7 @@ func topUpstreamsPairs(
 		}
 	}
 
-	upstreamsPairs := topCounts(upstreamsResponses, maxUpstreams, countPair.compareUpstream)
+	upstreamsPairs := topCounts(upstreamsResponses, maxUpstreams, countPair.compareUpstream, nil)
 	topUpstreamsResponses = convertTopSlice(upstreamsPairs)
 
 	return topUpstreamsResponses, prepareTopUpstreamsAvgTime(upstreamsAvgTime)

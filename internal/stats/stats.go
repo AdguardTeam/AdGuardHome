@@ -547,6 +547,15 @@ func (s *StatsCtx) clear() (err error) {
 
 // loadUnits returns stored units from the database and current unit ID.
 func (s *StatsCtx) loadUnits(limit uint32) (units []*unitDB, curID uint32) {
+	return s.loadUnitsFor(limit, nil)
+}
+
+// loadUnitsFor returns the stored units and a snapshot of the current unit.
+// ignored applies only to the live domain rankings and may be nil.
+func (s *StatsCtx) loadUnitsFor(
+	limit uint32,
+	ignored *aghnet.IgnoreEngine,
+) (units []*unitDB, curID uint32) {
 	db := s.db.Load()
 	if db == nil {
 		return nil, 0
@@ -590,7 +599,7 @@ func (s *StatsCtx) loadUnits(limit uint32) (units []*unitDB, curID uint32) {
 	}
 
 	if cur != nil {
-		units = append(units, cur.serialize())
+		units = append(units, cur.snapshot(ignored))
 	}
 
 	if unitsLen := len(units); unitsLen != int(limit) {

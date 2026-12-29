@@ -49,6 +49,8 @@ NOTE: Add new changes BELOW THIS COMMENT.
 
 - Statistics could mix two configurations during a settings change and retain more counters than needed when ranking results.
 
+- Excluded domains taking up places in the current hour's lists of most queried and most blocked domains.
+
 - Upstream response times could include durations from a different hour than the response counts, and the dashboard could return more than 100 averages.
 
 [#8882]:                https://github.com/AdguardTeam/AdGuardHome/issues/8882

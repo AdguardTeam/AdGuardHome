@@ -53,14 +53,17 @@ func TestStatsCtx_TopClientsIP_largeLimit(t *testing.T) {
 }
 
 func TestTopsCollector(t *testing.T) {
+	t.Parallel()
+
 	// Use the same sorted snapshots as a one-hour statistics request.
 	current := newUnit(2)
 	current.domains = map[string]uint64{TestDomain1: 3, TestDomain2: 2}
-	units := []*unitDB{current.serialize()}
 	domains := func(u *unitDB) (pairs []countPair) { return u.Domains }
 
 	disabled, err := aghnet.NewIgnoreEngine([]string{TestDomain1}, false)
 	require.NoError(t, err)
+
+	units := []*unitDB{current.snapshot(disabled)}
 	assert.Equal(t, []topAddrs{{TestDomain1: 3}}, topsCollector(units, 1, disabled, domains))
 	assert.Equal(t, []topAddrs{}, topsCollector(units, 0, nil, domains))
 	assert.Equal(t, []topAddrs{}, topsCollector(units, -1, nil, domains))
@@ -68,13 +71,75 @@ func TestTopsCollector(t *testing.T) {
 	// Exclusions must be applied before limiting the results.
 	enabled, err := aghnet.NewIgnoreEngine([]string{TestDomain1}, true)
 	require.NoError(t, err)
-	assert.Equal(t, []topAddrs{{TestDomain2: 2}}, topsCollector(units, 1, enabled, domains))
+
+	filtered := []*unitDB{current.snapshot(enabled)}
+	assert.Equal(t, []topAddrs{{TestDomain2: 2}}, topsCollector(filtered, 1, enabled, domains))
 
 	// A second hour can change the ranking when the same domain recurs.
 	previous := newUnit(1)
 	previous.domains[TestDomain2] = 4
 	both := []*unitDB{previous.serialize(), units[0]}
 	assert.Equal(t, []topAddrs{{TestDomain2: 6}}, topsCollector(both, 1, nil, domains))
+}
+
+func TestStatsCtx_getData_liveExclusions(t *testing.T) {
+	t.Parallel()
+
+	hour := uint32(1000)
+	s := newTestStatsCtx(t, Config{
+		UnitID:  func() (id uint32) { return hour },
+		Enabled: true,
+		Limit:   2 * time.Hour,
+	})
+	testutil.CleanupAndRequireSuccess(t, s.Close)
+
+	add := func(domain string, n int) {
+		for range n {
+			s.Update(&Entry{Domain: domain, Client: "192.0.2.1", Result: RNotFiltered})
+			s.Update(&Entry{Domain: domain, Client: "192.0.2.1", Result: RFiltered})
+		}
+	}
+
+	add(TestDomain1, 3)
+	add(TestDomain2, 2)
+	hour++
+	s.flush()
+
+	// Both live rankings contain one more domain than the hourly cap.
+	// The least frequent domain should replace the leader when it is hidden.
+	add(TestDomain1, 3)
+	for i := range maxDomains - 1 {
+		add(fmt.Sprintf("other-%d.example", i), 2)
+	}
+
+	add(TestDomain2, 1)
+
+	ignored, err := aghnet.NewIgnoreEngine([]string{TestDomain1}, true)
+	require.NoError(t, err)
+
+	check := func(hours uint32, wantCount uint64) {
+		t.Helper()
+
+		resp, ok := s.getData(hours, ignored)
+		require.True(t, ok)
+
+		for _, top := range [][]topAddrs{resp.TopQueried, resp.TopBlocked} {
+			assert.Len(t, top, maxDomains)
+			assert.Contains(t, top, topAddrs{TestDomain2: wantCount})
+			for _, entry := range top {
+				assert.NotContains(t, entry, TestDomain1)
+			}
+		}
+	}
+	check(1, 1)
+	check(2, 3)
+
+	// Querying with an exclusion must not change the stored rankings.
+	raw := s.curr.serialize()
+	require.Len(t, raw.Domains, maxDomains)
+	require.Len(t, raw.BlockedDomains, maxDomains)
+	assert.Equal(t, countPair{Name: TestDomain1, Count: 3}, raw.Domains[0])
+	assert.Equal(t, raw.Domains[0], raw.BlockedDomains[0])
 }
 
 // BenchmarkStatsCtx_handleStats measures a complete one-hour response.
