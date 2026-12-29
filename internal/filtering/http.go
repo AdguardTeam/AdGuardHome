@@ -462,6 +462,14 @@ func (d *DNSFilter) handleFilteringRefresh(w http.ResponseWriter, r *http.Reques
 		return
 	}
 
+	if strg := d.currentStorage(); strg != nil {
+		err = strg.RefreshLists(ctx, req.White, !req.White)
+		if err != nil {
+			// TODO(d.kolyshev):  Write HTTP error.
+			l.ErrorContext(ctx, "refreshing rule-list storage", slogutil.KeyError, err)
+		}
+	}
+
 	aghhttp.WriteJSONResponseOK(ctx, l, w, r, resp)
 }
 

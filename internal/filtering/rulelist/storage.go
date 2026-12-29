@@ -22,6 +22,10 @@ type Storage interface {
 	// Refresher updates the stored data.  It must be safe for concurrent use.
 	service.Refresher
 
+	// RefreshLists refreshes the allowlist if allow is true and the blocklist
+	// if block is true.  It must be safe for concurrent use.
+	RefreshLists(ctx context.Context, allow, block bool) (err error)
+
 	// Closer closes the storage.  It must be safe for concurrent use.
 	//
 	// TODO(d.kolyshev):  Consider changing to [service.Shutdowner].
@@ -70,6 +74,12 @@ var _ Storage = EmptyStorage{}
 // Refresh implements the [Storage] interface for EmptyStorage.  It always
 // returns nil.
 func (EmptyStorage) Refresh(_ context.Context) (err error) {
+	return nil
+}
+
+// RefreshLists implements the [Storage] interface for EmptyStorage.  It always
+// returns nil.
+func (EmptyStorage) RefreshLists(_ context.Context, _, _ bool) (err error) {
 	return nil
 }
 
@@ -272,9 +282,13 @@ func (s *DefaultStorage) isClosed() (ok bool) {
 
 // Refresh implements the [Storage] interface for *DefaultStorage.  It returns
 // [ErrClosed] if s has already been closed.
-//
-// TODO(a.garipov): Refresh allow and block separately?
 func (s *DefaultStorage) Refresh(ctx context.Context) (err error) {
+	return s.RefreshLists(ctx, true, true)
+}
+
+// RefreshLists implements the [Storage] interface for *DefaultStorage.  It
+// returns [ErrClosed] if s has already been closed.
+func (s *DefaultStorage) RefreshLists(ctx context.Context, allow, block bool) (err error) {
 	s.lifecycleMu.Lock()
 	defer s.lifecycleMu.Unlock()
 
@@ -282,11 +296,17 @@ func (s *DefaultStorage) Refresh(ctx context.Context) (err error) {
 		return ErrClosed
 	}
 
+	var errs []error
+	if allow {
+		errs = append(errs, s.allow.Refresh(ctx, s.parseBuf, s.httpCli, s.cacheDir, s.maxSize))
+	}
+
+	if block {
+		errs = append(errs, s.block.Refresh(ctx, s.parseBuf, s.httpCli, s.cacheDir, s.maxSize))
+	}
+
 	// Don't wrap the errors since they are informative enough as is.
-	return errors.Join(
-		s.allow.Refresh(ctx, s.parseBuf, s.httpCli, s.cacheDir, s.maxSize),
-		s.block.Refresh(ctx, s.parseBuf, s.httpCli, s.cacheDir, s.maxSize),
-	)
+	return errors.Join(errs...)
 }
 
 // LoadFromCache implements the [Storage] interface for *DefaultStorage.  It
