@@ -5,12 +5,16 @@ import { LocalStorageHelper, LOCAL_STORAGE_KEYS } from 'panel/helpers/localStora
 import {
     clampStatsPeriod,
     computePercent,
+    formatDnsQueriesTooltip,
+    formatIntervalText,
+    formatLastIntervalText,
     formatPercent,
     getEffectiveStatsPeriod,
     getStoredStatsPeriod,
     resolveStatsPeriod,
     sumUpstreamResponses,
 } from 'panel/helpers/statistics';
+import { copy, copyPlural } from './copy';
 
 const storePeriod = (period: number) =>
     LocalStorageHelper.setItem(LOCAL_STORAGE_KEYS.STATS_PERIOD, period);
@@ -100,6 +104,65 @@ describe('formatPercent', () => {
     it('keeps one decimal for small non-zero shares', () => {
         expect(formatPercent(8.5)).toBe('8.5');
         expect(formatPercent(9.99)).toBe('10.0');
+    });
+});
+
+describe('formatIntervalText', () => {
+    it('formats 24 hours with the hours key', () => {
+        expect(formatIntervalText(DAY)).toBe(copyPlural('settings_hours', 24));
+    });
+
+    it('formats whole days with the days key', () => {
+        expect(formatIntervalText(DAY * 7)).toBe(copyPlural('settings_days', 7));
+        expect(formatIntervalText(DAY * 365)).toBe(copyPlural('settings_days', 365));
+    });
+
+    it('formats partial days with the floored hours key', () => {
+        expect(formatIntervalText(DAY + 12 * HOUR)).toBe(copyPlural('settings_hours', 36));
+    });
+});
+
+describe('formatLastIntervalText', () => {
+    it('formats 24 hours with the last-hours key', () => {
+        expect(formatLastIntervalText(DAY)).toBe(copyPlural('last_hours', 24));
+    });
+
+    it('formats whole days with the last-days key', () => {
+        expect(formatLastIntervalText(DAY * 7)).toBe(copyPlural('last_days', 7));
+    });
+
+    it('formats partial days with the floored last-hours key', () => {
+        expect(formatLastIntervalText(DAY + 12 * HOUR)).toBe(copyPlural('last_hours', 36));
+    });
+});
+
+describe('formatDnsQueriesTooltip', () => {
+    it('uses the default 24-hour tooltip for DAY', () => {
+        expect(formatDnsQueriesTooltip(DAY)).toBe(copy('dns_queries_tooltip'));
+    });
+
+    it('formats whole-day periods with the days plural key', () => {
+        expect(formatDnsQueriesTooltip(DAY * 7)).toBe(
+            copyPlural('dns_queries_tooltip_period_days', 7),
+        );
+        expect(formatDnsQueriesTooltip(DAY * 365)).toBe(
+            copyPlural('dns_queries_tooltip_period_days', 365),
+        );
+    });
+
+    it('formats hour periods with the hours plural key', () => {
+        expect(formatDnsQueriesTooltip(HOUR)).toBe(
+            copyPlural('dns_queries_tooltip_period_hours', 1),
+        );
+        expect(formatDnsQueriesTooltip(HOUR * 6)).toBe(
+            copyPlural('dns_queries_tooltip_period_hours', 6),
+        );
+    });
+
+    it('formats partial days with the floored hours plural key', () => {
+        expect(formatDnsQueriesTooltip(DAY + 12 * HOUR)).toBe(
+            copyPlural('dns_queries_tooltip_period_hours', 36),
+        );
     });
 });
 
