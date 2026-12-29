@@ -37,9 +37,12 @@ NOTE: Add new changes BELOW THIS COMMENT.
 
 ### Fixed
 
+- The left sidebar in the new web interface no longer jumps when new query log entries load during scroll, and the Query Log page no longer shows the footer ([#8904]).
+
 - The upstream test in the new web interface reporting success when file-based upstreams were skipped, results contained warnings, or no servers were tested ([#8883]).
 
 [#8883]:                https://github.com/AdguardTeam/AdGuardHome/issues/8883
+[#8904]:                https://github.com/AdguardTeam/AdGuardHome/issues/8904
 [GHSA-cjhf-r4mv-jm8j]: https://github.com/AdguardTeam/dnsproxy/security/advisories/GHSA-cjhf-r4mv-jm8j
 <!--
 NOTE: Add new changes ABOVE THIS COMMENT.
