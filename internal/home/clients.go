@@ -401,13 +401,15 @@ func (clients *clientsContainer) clientOrArtificial(
 		_, host := rc.Info()
 
 		return &querylog.Client{
-			Name:  host,
-			WHOIS: rc.WHOIS(),
+			Name:       host,
+			Persistent: false,
+			WHOIS:      rc.WHOIS(),
 		}, false
 	}
 
 	return &querylog.Client{
-		Name: "",
+		Name:       "",
+		Persistent: false,
 	}, true
 }
 
