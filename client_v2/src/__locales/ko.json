@@ -783,6 +783,7 @@
   "tls_setup_enable_anyway": "그래도 활성화",
   "tls_setup_error_cert_incomplete": "인증서가 불완전합니다. BEGIN 및 END 줄을 포함한 전체 텍스트를 붙여 넣으세요.",
   "tls_setup_error_duplicate_port": "%port% 포트가 둘 이상의 프로토콜에서 사용되고 있습니다. 암호화된 DNS 프로토콜마다 다른 포트를 선택하세요.",
+  "tls_setup_error_ecdh_key": "X25519 키는 키 교환에만 사용되며 인증서 서명에는 사용할 수 없습니다. 대신 RSA 또는 ECDSA 키를 사용하세요.",
   "tls_setup_error_ed25519_key": "이 키 유형은 브라우저에서 지원되지 않습니다. 대신 RSA 또는 ECDSA 키를 사용하세요.",
   "tls_setup_error_enable_failed": "암호화된 DNS를 활성화할 수 없습니다. 설정을 확인한 후 다시 시도하세요.",
   "tls_setup_error_key_incomplete": "개인 키가 불완전합니다. BEGIN 및 END 줄을 포함한 전체 텍스트를 붙여 넣으세요.",
