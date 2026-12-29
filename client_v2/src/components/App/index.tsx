@@ -1,5 +1,5 @@
 import { createEffect, onMount, onCleanup, Show } from 'solid-js';
-import { HashRouter, Route, Navigate } from '@solidjs/router';
+import { HashRouter, Route, Navigate, useMatch } from '@solidjs/router';
 
 import { Sidebar } from 'panel/common/ui/Sidebar';
 import { Icons } from 'panel/common/ui/Icons';
@@ -58,6 +58,16 @@ const ClientScheduleRoute = () => <ClientSchedule />;
 const ClientBlockedServicesRoute = () => <ClientBlockedServices />;
 const ProtectionRoute = () => <Protection />;
 const AddClientRoute = () => <AddClient />;
+
+const RootFooter = () => {
+    const isQueryLog = useMatch(() => Paths.Logs);
+
+    return (
+        <Show when={!isQueryLog()}>
+            <Footer />
+        </Show>
+    );
+};
 
 const App = () => {
     // A failed profile request has no other retry path, and the operator's
@@ -149,49 +159,55 @@ const App = () => {
                 <>
                     <Header />
 
-                    <Banners />
+                    <div class={s.banners}>
+                        <Banners />
+                    </div>
 
                     <div class={s.wrapper}>
                         <Sidebar />
 
-                        <Show when={dashboardState.statusFailed || !dashboardState.isCoreRunning}>
+                        <div class={s.bodyWrapper}>
                             <Show
-                                when={dashboardState.statusFailed}
-                                fallback={
+                                when={dashboardState.statusFailed || !dashboardState.isCoreRunning}
+                            >
+                                <Show
+                                    when={dashboardState.statusFailed}
+                                    fallback={
+                                        <StatusError
+                                            message={intl.getMessage('dns_start_error_title')}
+                                            processing={dashboardState.processing}
+                                            reasons={[
+                                                intl.getMessage('dns_start_error_port', {
+                                                    port: dashboardState.dnsPort,
+                                                }),
+                                                intl.getMessage('dns_start_error_permission'),
+                                                intl.getMessage('dns_start_error_address'),
+                                            ]}
+                                            action={intl.getMessage('dns_start_error_action')}
+                                        />
+                                    }
+                                >
                                     <StatusError
-                                        message={intl.getMessage('dns_start_error_title')}
+                                        message={intl.getMessage('dns_status_error_short')}
                                         processing={dashboardState.processing}
-                                        reasons={[
-                                            intl.getMessage('dns_start_error_port', {
-                                                port: dashboardState.dnsPort,
-                                            }),
-                                            intl.getMessage('dns_start_error_permission'),
-                                            intl.getMessage('dns_start_error_address'),
-                                        ]}
-                                        action={intl.getMessage('dns_start_error_action')}
+                                        onRetry={handleStatusRetry}
                                     />
+                                </Show>
+                            </Show>
+
+                            <Show
+                                when={
+                                    !dashboardState.processing &&
+                                    !dashboardState.statusFailed &&
+                                    dashboardState.isCoreRunning
                                 }
                             >
-                                <StatusError
-                                    message={intl.getMessage('dns_status_error_short')}
-                                    processing={dashboardState.processing}
-                                    onRetry={handleStatusRetry}
-                                />
+                                {props.children}
                             </Show>
-                        </Show>
 
-                        <Show
-                            when={
-                                !dashboardState.processing &&
-                                !dashboardState.statusFailed &&
-                                dashboardState.isCoreRunning
-                            }
-                        >
-                            <div class={s.bodyWrapper}>{props.children}</div>
-                        </Show>
+                            <RootFooter />
+                        </div>
                     </div>
-
-                    <Footer />
 
                     <Toasts />
 
