@@ -9,7 +9,7 @@ import s from './GeneralStatistics.module.pcss';
 import { StatRow } from '../StatRow';
 import { RoutePath } from 'panel/components/Routes/Paths';
 import { DAY, QUERY_LOG_REASON_FILTER, QUERY_LOG_STATUS_FILTER } from 'panel/helpers/constants';
-import { formatIntervalText } from 'panel/helpers/statistics';
+import { formatDnsQueriesTooltip } from 'panel/helpers/statistics';
 
 type Props = {
     period?: number;
@@ -33,15 +33,7 @@ export const GeneralStatistics = (props: Props) => {
 
     const hasStats = () => props.numDnsQueries > 0;
 
-    const dnsQueriesTooltip = () => {
-        const period = props.period ?? DAY;
-        if (period === DAY) {
-            return intl.getMessage('dns_queries_tooltip');
-        }
-        return intl.getMessage('dns_queries_tooltip_period', {
-            period: formatIntervalText(period),
-        });
-    };
+    const dnsQueriesTooltip = () => formatDnsQueriesTooltip(props.period ?? DAY);
 
     return (
         <div class={s.card}>

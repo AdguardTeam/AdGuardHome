@@ -88,6 +88,17 @@ export const formatLastIntervalText = (intervalMs: number): string => {
         : intl.getPlural('last_hours', count);
 };
 
+/** Formats the DNS queries tooltip for a statistics period. */
+export const formatDnsQueriesTooltip = (intervalMs: number): string => {
+    if (intervalMs === DAY) {
+        return intl.getMessage('dns_queries_tooltip');
+    }
+    const { count, unit } = getIntervalParts(intervalMs);
+    return unit === 'days'
+        ? intl.getPlural('dns_queries_tooltip_period_days', count)
+        : intl.getPlural('dns_queries_tooltip_period_hours', count);
+};
+
 /** Percentage of a part in a total; 0 when the total is 0 (never NaN). */
 export const computePercent = (count: number, total: number): number =>
     total > 0 ? (count / total) * 100 : 0;

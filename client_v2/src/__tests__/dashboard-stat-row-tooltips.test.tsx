@@ -3,7 +3,12 @@ import { HashRouter, Route } from '@solidjs/router';
 import { describe, it, expect, beforeEach } from 'vitest';
 
 import { GeneralStatistics } from 'panel/components/Dashboard/blocks/GeneralStatistics';
-import { DAY, QUERY_LOG_REASON_FILTER, QUERY_LOG_STATUS_FILTER } from 'panel/helpers/constants';
+import {
+    DAY,
+    HOUR,
+    QUERY_LOG_REASON_FILTER,
+    QUERY_LOG_STATUS_FILTER,
+} from 'panel/helpers/constants';
 import { formatNumber } from 'panel/helpers/helpers';
 import { copy, copyPlural } from 'panel/__tests__/helpers/copy';
 import { mockMatchMedia } from 'panel/__tests__/helpers/matchMedia';
@@ -107,7 +112,7 @@ describe('Dashboard general statistics row tooltips', () => {
 
         await hover(
             rowTrigger(copy('dns_queries')),
-            copy('dns_queries_tooltip_period', { period: copyPlural('settings_days', 7) }),
+            copyPlural('dns_queries_tooltip_period_days', 7),
         );
     });
 
@@ -116,7 +121,25 @@ describe('Dashboard general statistics row tooltips', () => {
 
         await hover(
             rowTrigger(copy('dns_queries')),
-            copy('dns_queries_tooltip_period', { period: copyPlural('settings_days', 365) }),
+            copyPlural('dns_queries_tooltip_period_days', 365),
+        );
+    });
+
+    it('describes an hourly stats period in the DNS queries tooltip', async () => {
+        renderCard({ period: HOUR });
+
+        await hover(
+            rowTrigger(copy('dns_queries')),
+            copyPlural('dns_queries_tooltip_period_hours', 1),
+        );
+    });
+
+    it('describes a partial-day stats period in the DNS queries tooltip', async () => {
+        renderCard({ period: DAY + 12 * HOUR });
+
+        await hover(
+            rowTrigger(copy('dns_queries')),
+            copyPlural('dns_queries_tooltip_period_hours', 36),
         );
     });
 
