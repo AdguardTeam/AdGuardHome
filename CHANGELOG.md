@@ -41,6 +41,8 @@ NOTE: Add new changes BELOW THIS COMMENT.
 
 - Stale search text and results after changing query log filters, and repeated page requests after a loading error in the new web interface.
 
+- The query log requesting unnecessary pages for incompatible status and reason filters, and an earlier request delaying pagination of a new search.
+
 - The left sidebar in the new web interface no longer jumps when new query log entries load during scroll, and the Query Log page no longer shows the footer ([#8904]).
 
 - The upstream test in the new web interface reporting success when file-based upstreams were skipped, results contained warnings, or no servers were tested ([#8883]).
