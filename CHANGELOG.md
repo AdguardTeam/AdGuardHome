@@ -17,12 +17,6 @@ The information about older versions may be migrated into a separate document in
 
 ## [Unreleased]
 
-### Fixed
-
-- The upstream test in the new web interface reporting success when file-based upstreams were skipped, results contained warnings, or no servers were tested ([#8883]).
-
-[#8883]: https://github.com/AdguardTeam/AdGuardHome/issues/8883
-
 <!--
 ## [v1.1.0] – TBA
 
@@ -35,12 +29,25 @@ See also the [v1.0.4 GitHub milestone][ms-v1.0.4].
 NOTE: Add new changes BELOW THIS COMMENT.
 -->
 
+### Security
+
+- Fixed potential DNS response spoofing when using plain-DNS upstreams over UDP due to low message ID entropy.
+
+  This is [GHSA-cjhf-r4mv-jm8j]. We thank @NotAFlightRisk for reporting this security issue.
+
 ### Fixed
+
+- The left sidebar in the new web interface no longer jumps when new query log entries load during scroll, and the Query Log page no longer shows the footer ([#8904]).
+
+- The upstream test in the new web interface reporting success when file-based upstreams were skipped, results contained warnings, or no servers were tested ([#8883]).
 
 - Leading and trailing whitespace and empty lines in the *Allowed clients*, *Disallowed clients*, and *Disallowed domains* dialogs of the new web interface being trimmed or removed when saving the lists.
 
 - Uppercase ClientIDs being rejected in the *Allowed clients* and *Disallowed clients* dialogs of the new web interface ([#8817]).
 
+[#8883]:                https://github.com/AdguardTeam/AdGuardHome/issues/8883
+[#8904]:                https://github.com/AdguardTeam/AdGuardHome/issues/8904
+[GHSA-cjhf-r4mv-jm8j]: https://github.com/AdguardTeam/dnsproxy/security/advisories/GHSA-cjhf-r4mv-jm8j
 <!--
 NOTE: Add new changes ABOVE THIS COMMENT.
 -->
