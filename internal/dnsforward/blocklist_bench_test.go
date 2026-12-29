@@ -73,9 +73,14 @@ func BenchmarkServer_Blocklist(b *testing.B) {
 			s.conf.UpstreamConfig.Upstreams = []upstream.Upstream{ups}
 			startDeferStop(b, s)
 
-			// Prime the cache and check the initial upstream count.
+			// Check the exact address while priming the cache, before timing.
+			wantIP := net.IPv4(192, 0, 2, 1).To4()
+			if tc.blocked {
+				wantIP = net.IPv4zero.To4()
+			}
+
 			run := newBlocklistQuery(b, s, tc.name, tc.blocked)
-			run()
+			require.Equal(b, wantIP, run().A)
 			requireBlocklistCalls(b, calls.Load(), 1, tc.blocked)
 
 			calls.Store(0)
@@ -91,12 +96,12 @@ func BenchmarkServer_Blocklist(b *testing.B) {
 }
 
 // newBlocklistQuery returns a single A query with its response checks.
-func newBlocklistQuery(b *testing.B, s *Server, name string, blocked bool) (run func()) {
+func newBlocklistQuery(b *testing.B, s *Server, name string, blocked bool) (run func() *dns.A) {
 	h := s.Wrap(s)
 	ctx := slogutil.ContextWithLogger(b.Context(), testLogger)
 	req := new(dns.Msg).SetQuestion(name, dns.TypeA)
 
-	return func() {
+	return func() *dns.A {
 		dctx := &proxy.DNSContext{Proto: proxy.ProtoUDP, Req: req, Addr: testClientAddrPort}
 		err := h.ServeDNS(ctx, nil, dctx)
 		if err != nil || dctx.Res == nil || len(dctx.Res.Answer) != 1 {
@@ -107,6 +112,8 @@ func newBlocklistQuery(b *testing.B, s *Server, name string, blocked bool) (run 
 		if !ok || a.A.IsUnspecified() != blocked {
 			b.Fatalf("unexpected answer %v", dctx.Res.Answer)
 		}
+
+		return a
 	}
 }
 

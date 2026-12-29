@@ -339,6 +339,12 @@ func TestServer_HandleSetConfig_cacheTTL(t *testing.T) {
 		wantMin:  30,
 		wantMax:  60,
 	}, {
+		name:     "invalid_ttl_with_other_changes",
+		body:     `{"disable_ipv6":true,"cache_ttl_min":120}`,
+		wantCode: http.StatusBadRequest,
+		wantMin:  30,
+		wantMax:  60,
+	}, {
 		name:     "equal_bounds",
 		body:     `{"cache_ttl_min":60}`,
 		wantCode: http.StatusOK,
@@ -362,6 +368,10 @@ func TestServer_HandleSetConfig_cacheTTL(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
+			applied := false
+			modifier := &aghtest.ConfigModifier{}
+			modifier.OnApply = func(_ context.Context) { applied = true }
+
 			conf := ServerConfig{
 				CacheMinTTL:      30,
 				CacheMaxTTL:      60,
@@ -372,7 +382,7 @@ func TestServer_HandleSetConfig_cacheTTL(t *testing.T) {
 				UpstreamDNS:      []string{"192.0.2.1:53"},
 				UpstreamMode:     proxy.UpstreamModeLoadBalance,
 				ClientsContainer: EmptyClientsContainer{},
-				ConfModifier:     agh.EmptyConfigModifier{},
+				ConfModifier:     modifier,
 				ServePlainDNS:    true,
 			}
 			filterConf := &filtering.Config{BlockingMode: filtering.BlockingModeDefault}
@@ -385,6 +395,8 @@ func TestServer_HandleSetConfig_cacheTTL(t *testing.T) {
 			s.handleSetConfig(w, r)
 
 			assert.Equalf(t, tc.wantCode, w.Code, "response: %s", w.Body.String())
+			assert.Equal(t, tc.wantCode == http.StatusOK, applied)
+			assert.False(t, s.conf.AAAADisabled)
 			assert.Equal(t, tc.wantMin, s.conf.CacheMinTTL)
 			assert.Equal(t, tc.wantMax, s.conf.CacheMaxTTL)
 		})

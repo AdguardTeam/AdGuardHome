@@ -43,20 +43,23 @@ NOTE: Add new changes BELOW THIS COMMENT.
 
 - The dashboard DNS queries tooltip in the new web interface now shows the selected statistics period ([#8882]).
 
+- Stale search text and results after changing query log filters, and repeated page requests after a loading error in the new web interface.
+
+- The query log requesting unnecessary pages for incompatible status and reason filters, and an earlier request delaying pagination of a new search.
+
 - The left sidebar in the new web interface no longer jumps when new query log entries load during scroll, and the Query Log page no longer shows the footer ([#8904]).
 
 - The upstream test in the new web interface reporting success when file-based upstreams were skipped, results contained warnings, or no servers were tested ([#8883]).
 
-- Updating only one DNS cache TTL bound could leave an invalid configuration if it conflicted with the other bound.
+- Updating only one DNS cache TTL bound could leave an invalid configuration if it conflicted with the other bound ([#8887]).
 
 - Client lookups waiting for slow ARP table refreshes.
 
 - Statistics flushing could continue after shutdown, and a failed database reopen could appear to reset statistics successfully.
 
-- The query log requesting unnecessary pages for incompatible status and reason filters, and an earlier request delaying pagination of a new search.
-
 [#8882]:                https://github.com/AdguardTeam/AdGuardHome/issues/8882
 [#8883]:                https://github.com/AdguardTeam/AdGuardHome/issues/8883
+[#8887]:                https://github.com/AdguardTeam/AdGuardHome/issues/8887
 [#8904]:                https://github.com/AdguardTeam/AdGuardHome/issues/8904
 [GHSA-cjhf-r4mv-jm8j]: https://github.com/AdguardTeam/dnsproxy/security/advisories/GHSA-cjhf-r4mv-jm8j
 <!--

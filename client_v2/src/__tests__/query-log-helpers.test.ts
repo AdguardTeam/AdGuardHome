@@ -10,11 +10,30 @@ import {
     getQueryReasonDetails,
     getQueryReasonKey,
     getQueryStatusLabel,
+    hasPersistentClient,
 } from '../components/QueryLog/helpers';
 import { copy } from './helpers/copy';
 
 afterEach(() => {
     vi.restoreAllMocks();
+});
+
+describe('hasPersistentClient', () => {
+    const ids = new Set(['192.0.2.1', 'laptop', 'phone', '']);
+
+    test('matches the client address, client ID or an additional identifier', () => {
+        expect(hasPersistentClient({ client: '192.0.2.1' }, ids)).toBe(true);
+        expect(hasPersistentClient({ client: '192.0.2.2', client_id: 'laptop' }, ids)).toBe(true);
+        expect(
+            hasPersistentClient({ client: '192.0.2.3', client_info: { ids: ['x', 'phone'] } }, ids),
+        ).toBe(true);
+    });
+
+    test('ignores empty identifiers and does not match partial addresses', () => {
+        expect(hasPersistentClient({ client: '192.0.2.11', client_info: null }, ids)).toBe(false);
+        const empty = { client: '', client_id: '', client_info: { ids: [''] } };
+        expect(hasPersistentClient(empty, ids)).toBe(false);
+    });
 });
 
 describe('getQueryStatusKey', () => {
