@@ -139,6 +139,63 @@ func TestQueryLog_flushLogBuffer_automatic(t *testing.T) {
 	})
 }
 
+func TestQueryLog_flushLogBuffer_busyWriter(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		l := newFlushLog(t, 2)
+		ctx := t.Context()
+		require.NoError(t, os.Mkdir(l.conf.BaseDir, 0o700))
+		hosts := []string{
+			"one.example", "two.example", "three.example",
+			"four.example", "five.example", "six.example",
+		}
+
+		// The writer cannot drain the pending batch before the next
+		// full ring is displaced.  Add must still return immediately.
+		l.fileFlushLock.Lock()
+		for _, host := range hosts {
+			addTestEntry(l, host, testAnswerIPv4, testClientIPv4, filtering.Rewritten)
+		}
+		l.fileFlushLock.Unlock()
+		synctest.Wait()
+
+		require.NoError(t, l.Shutdown(ctx))
+		assert.Equal(t, hosts, readLogHosts(t, l.logFile))
+		assert.Zero(t, l.buffer.Len())
+	})
+}
+
+func TestQueryLog_flushLogBuffer_overflow(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		l := newFlushLog(t, 2)
+		ctx := t.Context()
+		l.fileFlushLock.Lock()
+		for _, host := range []string{"a", "b", "c", "d", "e", "f", "g"} {
+			addTestEntry(l, host, testAnswerIPv4, testClientIPv4, filtering.Rewritten)
+		}
+		l.fileFlushLock.Unlock()
+		synctest.Wait()
+
+		// Once the extra batch fills, only the live ring rolls over.
+		// The missing directory keeps both older batches in memory.
+		require.Equal(t, uint(6), l.buffer.Len())
+		var hosts []string
+		l.buffer.ReverseRange(func(e *logEntry) (cont bool) {
+			hosts = append(hosts, e.QHost)
+
+			return true
+		})
+		assert.Equal(t, []string{"g", "f", "d", "c", "b", "a"}, hosts)
+
+		entries, total := l.searchMemory(ctx, &searchParams{limit: 3}, clientCache{})
+		assert.Equal(t, len(hosts), total)
+		require.Len(t, entries, 3)
+		assert.Equal(t, "d", entries[2].QHost)
+
+		l.clear(ctx)
+		assert.Zero(t, l.buffer.Len())
+	})
+}
+
 func TestQueryLog_flushLogBuffer_partial(t *testing.T) {
 	for _, mode := range []string{"line_boundary", "prefix", "mid_line", "replaced"} {
 		t.Run(mode, func(t *testing.T) {
@@ -195,6 +252,57 @@ func TestQueryLog_flushLogBuffer_partial(t *testing.T) {
 			require.NoError(t, l.flushLogBuffer(ctx))
 			require.NoError(t, l.flushLogBuffer(ctx))
 			assert.Equal(t, want, readLogHosts(t, l.logFile))
+		})
+	}
+}
+
+func TestQueryLog_flushLogBuffer_unexpectedTail(t *testing.T) {
+	for _, mode := range []string{"truncated", "changed", "misaligned", "reopened"} {
+		t.Run(mode, func(t *testing.T) {
+			ctx := t.Context()
+			l := newFlushLog(t, 2)
+			require.NoError(t, os.Mkdir(l.conf.BaseDir, 0o700))
+			pushLogEntry(l, "first.example", 1)
+			require.NoError(t, l.flushLogBuffer(ctx))
+			complete, err := os.ReadFile(l.logFile)
+			require.NoError(t, err)
+
+			pushLogEntry(l, "second.example", 2)
+			l.buffer.stage()
+			batch := &l.buffer.pending
+			line, err := json.Marshal(batch.entries[0])
+			require.NoError(t, err)
+			prefix := line[:len(line)/2]
+			batch.recordProgress(prefix)
+
+			switch mode {
+			case "truncated":
+				prefix = prefix[:len(prefix)-1]
+			case "changed":
+				prefix[len(prefix)-1] = 'X'
+			case "misaligned":
+				// The suffix matches, but does not start on a line boundary.
+				prefix = append([]byte{'X'}, prefix...)
+			case "reopened":
+				// A new writer has no record of the previous partial write.
+				batch.partial = 0
+			}
+
+			broken := append(complete, prefix...)
+			require.NoError(t, os.WriteFile(l.logFile, broken, 0o600))
+			for range 2 {
+				require.ErrorIs(t, l.flushLogBuffer(ctx), errUnexpectedTail)
+				got, readErr := os.ReadFile(l.logFile)
+				require.NoError(t, readErr)
+				assert.Equal(t, broken, got)
+				assert.Equal(t, uint(1), l.buffer.Len())
+			}
+
+			// A repair that restores the line boundary permits a full retry.
+			require.NoError(t, os.Truncate(l.logFile, int64(len(complete))))
+			require.NoError(t, l.flushLogBuffer(ctx))
+			assert.Equal(t, []string{"first.example", "second.example"}, readLogHosts(t, l.logFile))
+			assert.Zero(t, l.buffer.Len())
 		})
 	}
 }

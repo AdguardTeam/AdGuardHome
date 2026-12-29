@@ -248,7 +248,7 @@ func (l *queryLog) Add(params *AddParams) {
 	l.bufferLock.Lock()
 	defer l.bufferLock.Unlock()
 
-	l.buffer.Push(entry)
+	l.buffer.push(entry, fileIsEnabled && l.flushPending)
 
 	if fileIsEnabled && !l.flushPending && l.shouldFlush() {
 		l.scheduleFlush(ctx)

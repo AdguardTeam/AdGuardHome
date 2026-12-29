@@ -17,6 +17,9 @@ import (
 // flushRetryInterval limits failed automatic writes to one per interval.
 const flushRetryInterval = 5 * time.Second
 
+// errUnexpectedTail indicates that appending would corrupt an unfinished record.
+const errUnexpectedTail errors.Error = "unexpected incomplete query log record"
+
 // flushLogBuffer retries a failed batch first, then flushes the live ring.
 // Only one writer can detach entries, write, or restore a batch at a time.
 func (l *queryLog) flushLogBuffer(ctx context.Context) (err error) {
@@ -92,12 +95,7 @@ func (l *queryLog) writeBatch(ctx context.Context, batch *logBatch) (err error) 
 	)
 
 	filename := l.logFile
-	mode := os.O_WRONLY
-	if batch.partial > 0 {
-		mode = os.O_RDWR
-	}
-
-	f, err := os.OpenFile(filename, mode|os.O_CREATE|os.O_APPEND, aghos.DefaultPermFile)
+	f, err := os.OpenFile(filename, os.O_RDWR|os.O_CREATE|os.O_APPEND, aghos.DefaultPermFile)
 	if err != nil {
 		return fmt.Errorf("creating file %q: %w", filename, err)
 	}
@@ -113,40 +111,47 @@ func (l *queryLog) writeBatch(ctx context.Context, batch *logBatch) (err error) 
 	return nil
 }
 
-// checkPartial resets the write offset if the file no longer ends with
-// the acknowledged prefix of the first pending entry.
+// checkPartial permits a fresh append at a line boundary, or a retry after
+// the exact prefix acknowledged by the previous write.  Check the boundary
+// even on the first write after a restart.
 func (b *logBatch) checkPartial(f *os.File, data []byte) (err error) {
-	if b.partial == 0 {
-		return nil
-	}
-
 	info, err := f.Stat()
 	if err != nil {
 		return err
 	}
 
-	offset := info.Size() - int64(b.partial)
-	if offset < 0 || b.partial >= len(data) {
+	size := info.Size()
+	if size == 0 {
 		b.partial = 0
 
 		return nil
 	}
 
-	tail := make([]byte, b.partial)
-	_, err = f.ReadAt(tail, offset)
+	// Include the byte before the prefix so a matching suffix of a longer
+	// fragment cannot be mistaken for the start of our record.
+	n := min(size, int64(b.partial)+1)
+	tail := make([]byte, n)
+	_, err = f.ReadAt(tail, size-n)
 	if err != nil {
 		return err
 	}
 
-	if !bytes.Equal(tail, data[:b.partial]) {
+	fragment := tail[bytes.LastIndexByte(tail, '\n')+1:]
+	if len(fragment) == 0 {
 		b.partial = 0
+
+		return nil
+	}
+
+	if len(fragment) != b.partial || !bytes.HasPrefix(data, fragment) {
+		return errUnexpectedTail
 	}
 
 	return nil
 }
 
 // appendTo resumes a short write only if the file still ends with the
-// incomplete JSON line.  A replacement file needs the whole entry.
+// incomplete JSON line.  Leave the batch pending if the tail has changed.
 func (b *logBatch) appendTo(f *os.File, data []byte) (n int, err error) {
 	err = b.checkPartial(f, data)
 	if err != nil {

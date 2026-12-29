@@ -87,8 +87,11 @@ func (r *qLogReader) seekRecord(ctx context.Context, olderThan time.Time) (err e
 				_, err = q.SeekStart()
 
 				return err
-			case errors.Is(err, errTSNotFound):
-				return err
+			case errors.Is(err, errTSBetween):
+				// The older record is already in position.
+				r.currentFile = i
+
+				return nil
 			default:
 				return fmt.Errorf("seekts: file at index %d: %w", i, err)
 			}

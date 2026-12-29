@@ -64,6 +64,7 @@ func (l *queryLog) searchMemory(
 	l.bufferLock.Lock()
 	defer l.bufferLock.Unlock()
 
+	totalLimit := params.offset + params.limit
 	l.buffer.ReverseRange(func(entry *logEntry) (cont bool) {
 		// A shallow clone is enough, since the only thing that this loop
 		// modifies is the client field.
@@ -88,7 +89,7 @@ func (l *queryLog) searchMemory(
 			entries = append(entries, e)
 		}
 
-		return true
+		return len(entries) < totalLimit
 	})
 
 	return entries, int(l.buffer.Len())

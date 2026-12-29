@@ -6,11 +6,13 @@ import (
 	"github.com/AdguardTeam/golibs/container"
 )
 
-// logBuffer keeps at most one pending batch in addition to the live ring.
-// New arrivals can overwrite older entries in the ring during a prolonged
-// outage, but never overwrite a failed batch.
+// logBuffer keeps one pending batch and a live ring.  While a writer is
+// busy, the next batch can grow by at most one ring's worth of entries.
 type logBuffer struct {
 	*container.RingBuffer[*logEntry]
+
+	// spill holds entries displaced from the live ring, oldest first.
+	spill []*logEntry
 
 	pending logBatch
 	size    uint
@@ -24,20 +26,31 @@ type logBatch struct {
 	partial int
 }
 
+// push saves the entry about to be overwritten during a slow flush.  Don't
+// block DNS requests or grow the buffer indefinitely if writes stall.
+func (b *logBuffer) push(entry *logEntry, writing bool) {
+	if writing && b.RingBuffer.Len() == b.size && uint(len(b.spill)) < b.size {
+		b.spill = append(b.spill, b.RingBuffer.Current())
+	}
+
+	b.RingBuffer.Push(entry)
+}
+
 // Len returns the number of searchable entries.
 func (b *logBuffer) Len() (n uint) {
-	return b.RingBuffer.Len() + uint(len(b.pending.entries))
+	return b.RingBuffer.Len() + uint(len(b.spill)) + uint(len(b.pending.entries))
 }
 
 // Clear discards both live and failed entries.
 func (b *logBuffer) Clear() {
 	b.RingBuffer.Clear()
+	b.spill = nil
 	b.pending = logBatch{}
 }
 
 // ReverseRange visits the live ring first, then any older failed entries.
 func (b *logBuffer) ReverseRange(visit func(*logEntry) bool) {
-	if len(b.pending.entries) == 0 {
+	if len(b.spill) == 0 && len(b.pending.entries) == 0 {
 		b.RingBuffer.ReverseRange(visit)
 
 		return
@@ -54,9 +67,11 @@ func (b *logBuffer) ReverseRange(visit func(*logEntry) bool) {
 		return
 	}
 
-	for _, e := range slices.Backward(b.pending.entries) {
-		if !visit(e) {
-			return
+	for _, entries := range [][]*logEntry{b.spill, b.pending.entries} {
+		for _, e := range slices.Backward(entries) {
+			if !visit(e) {
+				return
+			}
 		}
 	}
 }
@@ -68,7 +83,8 @@ func (b *logBuffer) stage() {
 		return
 	}
 
-	b.pending.entries = make([]*logEntry, 0, b.RingBuffer.Len())
+	b.pending.entries = slices.Grow(b.spill, int(b.RingBuffer.Len()))
+	b.spill = nil
 	b.RingBuffer.Range(func(e *logEntry) (cont bool) {
 		b.pending.entries = append(b.pending.entries, e)
 
