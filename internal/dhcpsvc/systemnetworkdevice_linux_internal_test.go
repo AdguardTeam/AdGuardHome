@@ -5,6 +5,8 @@ package dhcpsvc
 import (
 	"io"
 	"net"
+	"sync"
+	"sync/atomic"
 	"testing"
 
 	"github.com/AdguardTeam/golibs/timeutil"
@@ -67,7 +69,10 @@ func TestIsOwnPacket(t *testing.T) {
 func TestPacketDevice_WritePacketData_short(t *testing.T) {
 	t.Parallel()
 
-	dev := &packetDevice{}
+	dev := &packetDevice{
+		closeOnce: &sync.Once{},
+		closed:    &atomic.Bool{},
+	}
 	err := dev.WritePacketData(make([]byte, ethernetHeaderLen-1))
 	require.ErrorIs(t, err, io.ErrShortBuffer)
 }
@@ -76,7 +81,9 @@ func TestPacketDevice_ReadPacketData_closed(t *testing.T) {
 	t.Parallel()
 
 	dev := &packetDevice{
-		clock: timeutil.SystemClock{},
+		clock:     timeutil.SystemClock{},
+		closeOnce: &sync.Once{},
+		closed:    &atomic.Bool{},
 	}
 	dev.closed.Store(true)
 

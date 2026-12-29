@@ -132,33 +132,29 @@ func openBPFConn(
 // openBPFFile opens the first available BPF device.  It tries the /dev/bpf
 // clone device first, since some systems don't provide numbered devices.
 func openBPFFile() (f *os.File, err error) {
-	f, err = openBPFDevice(bpfDevicePath)
-	if err == nil {
-		return f, nil
-	} else if !errors.Is(err, unix.EBUSY) && !errors.Is(err, unix.ENOENT) {
-		return nil, err
-	}
-
 	var busyErr error
-	if errors.Is(err, unix.EBUSY) {
+	f, err = openBPFDevice(bpfDevicePath)
+	switch {
+	case err == nil:
+		return f, nil
+	case errors.Is(err, unix.EBUSY):
 		busyErr = err
+	case errors.Is(err, unix.ENOENT):
+		// Go on, try numbered devices.
+	default:
+		return nil, err
 	}
 
 	for i := range bpfDeviceLimit {
 		f, err = openBPFDevice(bpfDevicePath + strconv.Itoa(i))
-		if err == nil {
+		switch {
+		case err == nil:
 			return f, nil
-		} else if errors.Is(err, unix.EBUSY) {
+		case errors.Is(err, unix.EBUSY):
 			busyErr = err
-
-			continue
-		} else if errors.Is(err, unix.ENOENT) {
-			// Numbered devices are sequential, so stop at the first missing
-			// one.
-			break
+		default:
+			return nil, err
 		}
-
-		return nil, err
 	}
 
 	return nil, cmp.Or(busyErr, err)

@@ -34,11 +34,24 @@ type packetDevice struct {
 	// clock is used for obtaining the current time.
 	clock timeutil.Clock
 
+	// multicast holds the socket memberships in the DHCPv6 multicast groups,
+	// if any.  It's nil for IPv4 devices.
+	multicast io.Closer
+
+	// closeErr is the error returned by Close.
+	closeErr error
+
 	// conn is the underlying packet socket.
 	conn *packet.Conn
 
 	// ifi is the network interface the device is bound to.
 	ifi *net.Interface
+
+	// closeOnce ensures that the device is closed only once.
+	closeOnce *sync.Once
+
+	// closed is set when the device is closing or closed.
+	closed *atomic.Bool
 
 	// addrs are the IP addresses of the network interface.  They are captured
 	// when the device is opened.
@@ -47,21 +60,8 @@ type packetDevice struct {
 	// buf is the buffer for reading packets.
 	buf []byte
 
-	// multicast holds the socket memberships in the DHCPv6 multicast groups,
-	// if any.  It's nil for IPv4 devices.
-	multicast io.Closer
-
 	// readTimeout is the maximum duration to wait for a packet.
 	readTimeout time.Duration
-
-	// closeErr is the error returned by Close.
-	closeErr error
-
-	// closeOnce ensures that the device is closed only once.
-	closeOnce sync.Once
-
-	// closed is set when the device is closing or closed.
-	closed atomic.Bool
 }
 
 // type check
@@ -98,11 +98,13 @@ func openPacketDevice(
 
 	return &packetDevice{
 		clock:       conf.Clock,
+		multicast:   multicast,
 		conn:        conn,
 		ifi:         ifi,
+		closeOnce:   &sync.Once{},
+		closed:      &atomic.Bool{},
 		addrs:       addrs,
 		buf:         make([]byte, maxPacketLen),
-		multicast:   multicast,
 		readTimeout: conf.ReadTimeout,
 	}, nil
 }
