@@ -783,6 +783,7 @@
   "tls_setup_enable_anyway": "Abilita comunque",
   "tls_setup_error_cert_incomplete": "Il certificato è incompleto. Incolla il testo completo, incluse le righe BEGIN ed END",
   "tls_setup_error_duplicate_port": "La porta %port% è utilizzata da più di un protocollo. Scegli una porta diversa per ciascun protocollo DNS crittografato",
+  "tls_setup_error_ecdh_key": "Le chiavi X25519 sono solo per lo scambio di chiavi e non possono firmare certificati. Usa invece una chiave RSA o ECDSA",
   "tls_setup_error_ed25519_key": "Questo tipo di chiave non è supportato dai browser. Utilizza invece una chiave RSA o ECDSA",
   "tls_setup_error_enable_failed": "Impossibile abilitare il DNS crittografato. Controlla le impostazioni e riprova",
   "tls_setup_error_key_incomplete": "La chiave privata è incompleta. Incolla il testo completo, incluse le righe BEGIN ed END",

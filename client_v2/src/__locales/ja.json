@@ -783,6 +783,7 @@
   "tls_setup_enable_anyway": "それでも有効にする",
   "tls_setup_error_cert_incomplete": "証明書が不完全です。BEGIN行とEND行を含む全文を貼り付けてください",
   "tls_setup_error_duplicate_port": "ポート %port% は複数のプロトコルで使用されています。暗号化DNSプロトコルごとに異なるポートを選択してください",
+  "tls_setup_error_ecdh_key": "X25519キーは鍵交換専用であり、証明書に署名できません。代わりにRSAまたはECDSAキーを使用してください",
   "tls_setup_error_ed25519_key": "このキータイプはブラウザでサポートされていません。代わりにRSAまたはECDSAキーを使用してください",
   "tls_setup_error_enable_failed": "暗号化DNSを有効にできません。設定を確認してもう一度お試しください",
   "tls_setup_error_key_incomplete": "秘密鍵が不完全です。BEGIN 行および END 行を含む全文を貼り付けてください",
