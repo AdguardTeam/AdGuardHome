@@ -24,7 +24,8 @@ func newResponseFilterServer(tb testing.TB, blockRules string) (s *Server) {
 	}}
 
 	f, err := filtering.New(&filtering.Config{
-		Logger: testLogger,
+		Logger:       testLogger,
+		BlockingMode: filtering.BlockingModeDefault,
 	}, filters)
 	require.NoError(tb, err)
 	tb.Cleanup(f.Close)
@@ -65,7 +66,9 @@ func TestServer_filterDNSResponse(t *testing.T) {
 		passedIPv4Str  = "1.1.1.1"
 		blockedIPv4Str = "1.2.3.4"
 		blockedIPv6Str = "1234::cdef"
-		blockRules     = blockedIPv4Str + "\n" + blockedIPv6Str + "\n"
+		alias          = "allowed.ads.example."
+		blockRules     = blockedIPv4Str + "\n" + blockedIPv6Str + "\n" +
+			"||ads.example^\n@@||allowed.ads.example^\n"
 	)
 
 	var (
@@ -75,6 +78,11 @@ func TestServer_filterDNSResponse(t *testing.T) {
 	)
 
 	s := newResponseFilterServer(t, blockRules)
+	cname := &dns.CNAME{
+		Hdr:    dns.RR_Header{Name: aghtest.ReqFQDN, Rrtype: dns.TypeCNAME, Class: dns.ClassINET},
+		Target: alias,
+	}
+	aliasHdr := dns.RR_Header{Name: alias, Rrtype: dns.TypeA, Class: dns.ClassINET}
 
 	testCases := []struct {
 		req      *dns.Msg
@@ -93,6 +101,23 @@ func TestServer_filterDNSResponse(t *testing.T) {
 			},
 			A: passedIPv4,
 		}},
+	}, {
+		name:     "allowlisted_cname_then_pass",
+		req:      createTestMessage(aghtest.ReqFQDN),
+		wantRule: "",
+		respAns: []dns.RR{
+			cname,
+			&dns.A{Hdr: aliasHdr, A: passedIPv4},
+		},
+	}, {
+		name:     "allowlisted_cname_then_pass_then_block",
+		req:      createTestMessage(aghtest.ReqFQDN),
+		wantRule: blockedIPv4Str,
+		respAns: []dns.RR{
+			cname,
+			&dns.A{Hdr: aliasHdr, A: passedIPv4},
+			&dns.A{Hdr: aliasHdr, A: blockedIPv4},
+		},
 	}, {
 		name:     "ipv4",
 		req:      createTestMessageWithType(aghtest.ReqFQDN, dns.TypeA),
@@ -172,7 +197,7 @@ func TestServer_filterDNSResponse(t *testing.T) {
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			resp := newResp(dns.RcodeSuccess, tc.req, tc.respAns)
+			resp := newResp(dns.RcodeSuccess, tc.req, tc.respAns).Copy()
 
 			pctx := &proxy.DNSContext{
 				Proto: proxy.ProtoUDP,
@@ -181,8 +206,10 @@ func TestServer_filterDNSResponse(t *testing.T) {
 				Addr:  testClientAddrPort,
 			}
 
+			reqResult := &filtering.Result{}
 			dctx := &dnsContext{
 				proxyCtx: pctx,
+				result:   reqResult,
 				setts: &filtering.Settings{
 					ProtectionEnabled: true,
 					FilteringEnabled:  true,
@@ -192,10 +219,14 @@ func TestServer_filterDNSResponse(t *testing.T) {
 			ctx := testutil.ContextWithTimeout(t, testTimeout)
 			fltErr := s.filterDNSResponse(ctx, testLogger, dctx)
 			require.NoError(t, fltErr)
+			assert.Equal(t, tc.respAns, resp.Answer)
+			assert.Equal(t, &filtering.Result{}, reqResult)
 
 			res := dctx.result
 			if tc.wantRule == "" {
-				assert.Nil(t, res)
+				assert.Same(t, reqResult, res)
+				assert.Nil(t, dctx.origResp)
+				assert.Same(t, resp, pctx.Res)
 
 				return
 			}
@@ -209,7 +240,9 @@ func TestServer_filterDNSResponse(t *testing.T) {
 			}
 
 			assert.Equal(t, wantResult, res)
-			assert.Equal(t, resp, dctx.origResp)
+			assert.Same(t, resp, dctx.origResp)
+			require.NotNil(t, pctx.Res)
+			assert.NotSame(t, resp, pctx.Res)
 		})
 	}
 }
