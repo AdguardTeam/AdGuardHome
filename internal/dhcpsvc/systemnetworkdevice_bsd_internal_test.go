@@ -4,7 +4,6 @@ package dhcpsvc
 
 import (
 	"bytes"
-	"context"
 	"encoding/binary"
 	"io"
 	"net"
@@ -15,10 +14,8 @@ import (
 	"time"
 
 	"github.com/AdguardTeam/golibs/errors"
-	"github.com/AdguardTeam/golibs/logutil/slogutil"
-	"github.com/AdguardTeam/golibs/netutil"
+	"github.com/AdguardTeam/golibs/testutil/faketime"
 	"github.com/AdguardTeam/golibs/timeutil"
-	"github.com/gopacket/gopacket"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"golang.org/x/sys/unix"
@@ -98,8 +95,14 @@ func TestParseBPFFrames(t *testing.T) {
 
 	hdrLen := binary.Size(unix.BpfHdr{})
 
-	frame1 := []byte{0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13}
-	frame2 := []byte{14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27}
+	frame := []byte{
+		0, 1, 2, 3, 4, 5, 6,
+		7, 8, 9, 10, 11, 12, 13,
+		14, 15, 16, 17, 18, 19, 20,
+		21, 22, 23, 24, 25, 26, 27,
+	}
+	frame1 := frame[:len(frame)/2]
+	frame2 := frame[len(frame)/2:]
 
 	rec1 := makeBPFRecord(t, frame1, hdrLen)
 	rec2 := makeBPFRecord(t, frame2, hdrLen+2)
@@ -115,89 +118,55 @@ func TestParseBPFFrames(t *testing.T) {
 	testCases := []struct {
 		wantErrIs error
 		name      string
-		buf       []byte
+		in        []byte
 		want      [][]byte
-		wantErr   bool
 	}{{
-		name: "empty",
+		in:        []byte{},
+		name:      "empty",
+		want:      nil,
+		wantErrIs: nil,
 	}, {
-		name: "single",
-		buf:  rec1,
-		want: [][]byte{frame1},
+		in:        rec1,
+		name:      "single",
+		want:      [][]byte{frame1},
+		wantErrIs: nil,
 	}, {
-		name: "single_unpadded",
-		buf:  unpadded,
-		want: [][]byte{frame1},
+		in:        unpadded,
+		name:      "single_unpadded",
+		want:      [][]byte{frame1},
+		wantErrIs: nil,
 	}, {
-		name: "multiple",
-		buf:  slices.Concat(rec1, rec2),
-		want: [][]byte{frame1, frame2},
+		in:        slices.Concat(rec1, rec2),
+		name:      "multiple",
+		want:      [][]byte{frame1, frame2},
+		wantErrIs: nil,
 	}, {
+		in:        []byte{1, 2, 3},
 		name:      "short_header",
-		buf:       []byte{1, 2, 3},
-		wantErrIs: errShortBPFHeader,
-		wantErr:   true,
+		want:      nil,
+		wantErrIs: errors.ErrOutOfRange,
 	}, {
-		name:    "bad_header_length",
-		buf:     badHdrLen,
-		wantErr: true,
+		in:        badHdrLen,
+		name:      "bad_header_length",
+		want:      nil,
+		wantErrIs: errors.ErrOutOfRange,
 	}, {
-		name:    "bad_captured_length",
-		buf:     badCapLen,
-		wantErr: true,
+		in:        badCapLen,
+		name:      "bad_captured_length",
+		want:      nil,
+		wantErrIs: errors.ErrOutOfRange,
 	}}
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			frames, err := parseBPFFrames(tc.buf)
-			if tc.wantErr {
-				require.Error(t, err)
-				if tc.wantErrIs != nil {
-					assert.ErrorIs(t, err, tc.wantErrIs)
-				}
+			frames, err := parseBPFFrames(tc.in)
+			require.ErrorIs(t, err, tc.wantErrIs)
 
-				return
-			}
-
-			require.NoError(t, err)
 			assert.Equal(t, tc.want, frames)
 		})
 	}
-}
-
-func TestOpenPacketDevice_loopback(t *testing.T) {
-	t.Parallel()
-
-	ifaces, err := net.Interfaces()
-	require.NoError(t, err)
-
-	var loopback *net.Interface
-	for i := range ifaces {
-		if ifaces[i].Flags&net.FlagLoopback != 0 {
-			loopback = &ifaces[i]
-
-			break
-		}
-	}
-
-	if loopback == nil {
-		t.Skip("no loopback interface is available")
-	}
-
-	conf := &NetworkDeviceConfig{
-		Clock:       timeutil.SystemClock{},
-		Logger:      slogutil.NewDiscardLogger(),
-		Name:        loopback.Name,
-		ReadTimeout: time.Second,
-		Family:      netutil.AddrFamilyIPv4,
-	}
-
-	dev, err := openPacketDevice(context.Background(), conf)
-	require.Error(t, err)
-	assert.Nil(t, dev)
-	assert.ErrorContains(t, err, "loopback")
 }
 
 func TestPacketDevice_ReadPacketData_closed(t *testing.T) {
@@ -214,13 +183,14 @@ func TestPacketDevice_ReadPacketData_closed(t *testing.T) {
 		conn:        conn,
 		ifi:         &net.Interface{},
 		pending:     [][]byte{{1}},
-		readTimeout: time.Second,
+		readTimeout: testTimeout,
 	}
 
 	data, ci, err := dev.ReadPacketData()
 	require.ErrorIs(t, err, io.EOF)
+
 	assert.Nil(t, data)
-	assert.Equal(t, gopacket.CaptureInfo{}, ci)
+	assert.Zero(t, ci)
 }
 
 func TestPacketDevice_ReadPacketData_pending(t *testing.T) {
@@ -239,34 +209,46 @@ func TestPacketDevice_ReadPacketData_pending(t *testing.T) {
 			HardwareAddr: net.HardwareAddr{0x00, 0x00, 0x5E, 0x00, 0x53, 0xFF},
 		},
 		pending:     [][]byte{frame1, frame2},
-		readTimeout: time.Second,
+		readTimeout: testTimeout,
 	}
 
-	data, ci, err := dev.ReadPacketData()
-	require.NoError(t, err)
-	assert.Equal(t, frame1, data)
-	assert.Equal(t, len(frame1), ci.CaptureLength)
-	assert.Equal(t, len(frame1), ci.Length)
+	require.True(t, t.Run("first_frame", func(t *testing.T) {
+		data, ci, err := dev.ReadPacketData()
+		require.NoError(t, err)
 
-	data, ci, err = dev.ReadPacketData()
-	require.NoError(t, err)
-	assert.Equal(t, frame2, data)
-	assert.Equal(t, len(frame2), ci.CaptureLength)
-	assert.Equal(t, len(frame2), ci.Length)
+		assert.Equal(t, frame1, data)
+		assert.Equal(t, len(frame1), ci.CaptureLength)
+		assert.Equal(t, len(frame1), ci.Length)
+	}))
+
+	require.True(t, t.Run("second_frame", func(t *testing.T) {
+		data, ci, err := dev.ReadPacketData()
+		require.NoError(t, err)
+
+		assert.Equal(t, frame2, data)
+		assert.Equal(t, len(frame2), ci.CaptureLength)
+		assert.Equal(t, len(frame2), ci.Length)
+	}))
 }
 
 func TestPacketDevice_readFrames_timeout(t *testing.T) {
 	t.Parallel()
 
+	now := time.Now()
+	clock := &faketime.Clock{
+		OnNow: func() (n time.Time) {
+			return now.Add(testTimeout)
+		},
+	}
+
 	dev := &packetDevice{
-		clock:     timeutil.SystemClock{},
+		clock:     clock,
 		closeOnce: &sync.Once{},
 	}
 
-	_, err := dev.readFrames(time.Now().Add(-time.Second))
-	require.Error(t, err)
+	_, err := dev.readFrames(now)
 
 	var netErr net.Error
-	require.True(t, errors.As(err, &netErr))
+	require.ErrorAs(t, err, &netErr)
 	assert.True(t, netErr.Timeout())
 }

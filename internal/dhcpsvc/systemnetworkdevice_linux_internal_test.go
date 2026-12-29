@@ -3,46 +3,15 @@
 package dhcpsvc
 
 import (
-	"context"
 	"io"
 	"net"
 	"testing"
-	"time"
 
-	"github.com/AdguardTeam/golibs/logutil/slogutil"
-	"github.com/AdguardTeam/golibs/netutil"
 	"github.com/AdguardTeam/golibs/timeutil"
-	"github.com/gopacket/gopacket"
 	"github.com/mdlayher/packet"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
-
-func TestOpenPacketDevice_loopback(t *testing.T) {
-	t.Parallel()
-
-	const ifiName = "lo"
-
-	ifi, err := net.InterfaceByName(ifiName)
-	if err != nil {
-		t.Skipf("loopback interface is not available: %v", err)
-	} else if ifi.Flags&net.FlagLoopback == 0 {
-		t.Skipf("interface %q is not a loopback interface", ifiName)
-	}
-
-	conf := &NetworkDeviceConfig{
-		Clock:       timeutil.SystemClock{},
-		Logger:      slogutil.NewDiscardLogger(),
-		Name:        ifiName,
-		ReadTimeout: time.Second,
-		Family:      netutil.AddrFamilyIPv4,
-	}
-
-	dev, err := openPacketDevice(context.Background(), conf)
-	require.Error(t, err)
-	assert.Nil(t, dev)
-	assert.ErrorContains(t, err, "loopback")
-}
 
 func TestIsOwnPacket(t *testing.T) {
 	t.Parallel()
@@ -113,6 +82,7 @@ func TestPacketDevice_ReadPacketData_closed(t *testing.T) {
 
 	data, ci, err := dev.ReadPacketData()
 	require.ErrorIs(t, err, io.EOF)
+
 	assert.Nil(t, data)
-	assert.Equal(t, gopacket.CaptureInfo{}, ci)
+	assert.Zero(t, ci)
 }

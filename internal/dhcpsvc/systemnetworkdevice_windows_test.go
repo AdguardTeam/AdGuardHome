@@ -4,7 +4,6 @@ package dhcpsvc_test
 
 import (
 	"testing"
-	"time"
 
 	"github.com/AdguardTeam/AdGuardHome/internal/dhcpsvc"
 	"github.com/AdguardTeam/golibs/errors"
@@ -21,7 +20,7 @@ func TestSystemNetworkDeviceManager_Open(t *testing.T) {
 		Clock:       testClock,
 		Logger:      testLogger,
 		Name:        "iface0",
-		ReadTimeout: time.Second,
+		ReadTimeout: testTimeout,
 		Family:      netutil.AddrFamilyIPv4,
 	}
 

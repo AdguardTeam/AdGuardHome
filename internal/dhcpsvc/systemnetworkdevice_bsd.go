@@ -59,9 +59,6 @@ const (
 	bpfMinHdrLen = bpfHdrLenOffset + bpfHdrLenSize
 )
 
-// errShortBPFHeader is returned when a BPF record header is truncated.
-const errShortBPFHeader errors.Error = "short bpf header"
-
 // bpfIfreq is the layout of the interface request structure passed to the
 // BIOCSETIF ioctl.  Only the name field is used, and the size of the structure
 // is 32 bytes on all supported BSD systems.
@@ -570,22 +567,26 @@ func parseBPFFrames(buf []byte) (frames [][]byte, err error) {
 	var off int
 	for off < len(buf) {
 		remaining := len(buf) - off
-		if remaining < bpfMinHdrLen {
-			return nil, fmt.Errorf("at offset %d: %w", off, errShortBPFHeader)
+
+		err = validate.NoLessThan("remaining buffer", remaining, bpfMinHdrLen)
+		if err != nil {
+			return nil, fmt.Errorf("at offset %d: %w", off, err)
 		}
 
 		record := buf[off:]
 		caplenU := binary.NativeEndian.Uint32(record[bpfCaplenOffset:])
 		hdrlen := int(binary.NativeEndian.Uint16(record[bpfHdrLenOffset:]))
 
-		if hdrlen < bpfMinHdrLen || hdrlen > remaining {
-			return nil, fmt.Errorf("at offset %d: invalid header length %d", off, hdrlen)
+		err = validate.InRange("header length", hdrlen, bpfMinHdrLen, remaining)
+		if err != nil {
+			return nil, fmt.Errorf("at offset %d: %w", off, err)
 		}
 
 		// #nosec G115 -- The difference is non-negative and bounded by the
 		// buffer length.
-		if caplenU > uint32(remaining-hdrlen) {
-			return nil, fmt.Errorf("at offset %d: captured length %d exceeds buffer", off, caplenU)
+		err = validate.NoGreaterThan("captured length", caplenU, uint32(remaining-hdrlen))
+		if err != nil {
+			return nil, fmt.Errorf("at offset %d: %w", off, err)
 		}
 
 		caplen := int(caplenU)
@@ -618,25 +619,25 @@ func isOwnFrame(frame []byte, hw net.HardwareAddr) (own bool) {
 
 // Close implements the [io.Closer] interface for *packetDevice.
 func (c *packetDevice) Close() (err error) {
-	c.closeOnce.Do(func() {
-		c.closeErr = c.close()
-	})
+	c.closeOnce.Do(c.close)
 
 	return c.closeErr
 }
 
 // close closes the underlying BPF connection and multicast memberships.
-func (c *packetDevice) close() (err error) {
-	connErr := c.conn.close()
+func (c *packetDevice) close() {
+	errs := []error{
+		c.conn.close(),
+	}
 
 	if c.multicast != nil {
 		multicastErr := c.multicast.Close()
 		if !errors.Is(multicastErr, net.ErrClosed) && !errors.Is(multicastErr, os.ErrClosed) {
-			err = errors.Join(err, multicastErr)
+			errs = append(errs, multicastErr)
 		}
 	}
 
-	return errors.Join(connErr, err)
+	c.closeErr = errors.Join(errs...)
 }
 
 // Addresses implements the [NetworkDevice] interface for *packetDevice.  It
