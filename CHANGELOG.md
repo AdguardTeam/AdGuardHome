@@ -37,6 +37,8 @@ NOTE: Add new changes BELOW THIS COMMENT.
 
 ### Fixed
 
+- The dashboard DNS queries tooltip in the new web interface now shows the selected statistics period ([#8882]).
+
 - The *Top clients* column and mobile card label in the new web interface showing *IP address* instead of *Identifier* ([#8742]).
 
 - The client name display order on the *Dashboard* and in the *Query log* in the new web interface showing identifiers before client names ([#8742]).
@@ -46,6 +48,7 @@ NOTE: Add new changes BELOW THIS COMMENT.
 - The upstream test in the new web interface reporting success when file-based upstreams were skipped, results contained warnings, or no servers were tested ([#8883]).
 
 [#8742]:                https://github.com/AdguardTeam/AdGuardHome/issues/8742
+[#8882]:                https://github.com/AdguardTeam/AdGuardHome/issues/8882
 [#8883]:                https://github.com/AdguardTeam/AdGuardHome/issues/8883
 [#8904]:                https://github.com/AdguardTeam/AdGuardHome/issues/8904
 [GHSA-cjhf-r4mv-jm8j]: https://github.com/AdguardTeam/dnsproxy/security/advisories/GHSA-cjhf-r4mv-jm8j
