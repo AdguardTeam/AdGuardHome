@@ -1,5 +1,6 @@
 import { test, expect, Page } from '@playwright/test';
 
+import en from '../../src/__locales/en.json' with { type: 'json' };
 import { login } from '../helpers/login';
 
 const MOCK_ALL_SERVICES = {
@@ -478,52 +479,49 @@ test.describe('Inactivity Schedule Page', () => {
     });
 
     test('should display all 7 days of the week', async ({ page }) => {
-        const scheduleRows = page.locator('[data-testid^="schedule-row-"]');
+        const scheduleRows = page.getByTestId(/^schedule-row-[a-z]{3}$/);
         await expect(scheduleRows).toHaveCount(7);
     });
 
     test('should show configured time for Monday', async ({ page }) => {
         // Monday has start: 3600000 (01:00), end: 64800000 (18:00)
-        const mondayRow = page.locator('[data-testid^="schedule-row-"]').first();
+        const mondayRow = page.getByTestId('schedule-row-mon');
         await expect(mondayRow).toContainText('01:00');
         await expect(mondayRow).toContainText('18:00');
     });
 
     test('should show full day indicator for Wednesday', async ({ page }) => {
         // Wednesday has start: 0, end: 86340000 (full day)
-        const wednesdayRow = page.locator('[data-testid^="schedule-row-"]').nth(2);
+        const wednesdayRow = page.getByTestId('schedule-row-wed');
         // Should show "24h" or "All day"
         const allDayText = wednesdayRow.getByText(/24h|all day/i);
         await expect(allDayText).toBeVisible();
     });
 
     test('should show no schedule text for unconfigured days', async ({ page }) => {
-        // Tuesday (index 1) has no schedule
-        const tuesdayRow = page.locator('[data-testid^="schedule-row-"]').nth(1);
+        // Tuesday has no schedule
+        const tuesdayRow = page.getByTestId('schedule-row-tue');
         const noScheduleText = tuesdayRow.getByText(/no schedule/i);
         await expect(noScheduleText).toBeVisible();
     });
 
     test('should show edit and delete buttons for configured days', async ({ page }) => {
         // Monday is configured - should have edit and delete buttons
-        const mondayRow = page.locator('[data-testid^="schedule-row-"]').first();
-        const editButton = mondayRow.locator('button').first();
-        const deleteButton = mondayRow.locator('button').nth(1);
+        const editButton = page.getByTestId('schedule-row-mon-edit');
+        const deleteButton = page.getByTestId('schedule-row-mon-delete');
         await expect(editButton).toBeVisible();
         await expect(deleteButton).toBeVisible();
     });
 
     test('should show add button for unconfigured days', async ({ page }) => {
         // Tuesday is not configured - should have an add button
-        const tuesdayRow = page.locator('[data-testid^="schedule-row-"]').nth(1);
-        const addButton = tuesdayRow.locator('button');
+        const addButton = page.getByTestId('schedule-row-tue-add');
         await expect(addButton).toBeVisible();
     });
 
     test('should open modal when add button is clicked', async ({ page }) => {
         // Click add on Tuesday
-        const tuesdayRow = page.locator('[data-testid^="schedule-row-"]').nth(1);
-        const addButton = tuesdayRow.locator('button');
+        const addButton = page.getByTestId('schedule-row-tue-add');
         await addButton.click();
 
         // Modal should be visible
@@ -532,14 +530,15 @@ test.describe('Inactivity Schedule Page', () => {
     });
 
     test('should open modal with pre-populated data when edit is clicked', async ({ page }) => {
-        // Click edit on Monday (first configured day)
-        const mondayRow = page.locator('[data-testid^="schedule-row-"]').first();
-        const editButton = mondayRow.locator('button').first();
+        // Click edit on Monday
+        const editButton = page.getByTestId('schedule-row-mon-edit');
         await editButton.click();
 
-        // Modal should be visible
         const modal = page.locator('.rc-dialog-update');
         await expect(modal).toBeVisible();
+        await expect(modal.getByRole('button', { name: en.save_btn })).toBeVisible();
+        const times = modal.locator('[data-scope="select"][data-part="value-text"]');
+        await expect(times).toHaveText(['01', '00', '18', '00']);
     });
 
     test('should keep the time dropdown inside the dialog', async ({ page }) => {
@@ -600,7 +599,7 @@ test.describe('Inactivity Schedule Page', () => {
             const content = positioner?.querySelector<HTMLElement>('[data-part="content"]');
             const group = positioner?.querySelector<HTMLElement>('[data-part="item-group"]');
             if (!positioner || !card || !content || !group) {
-                return null;
+                throw new Error('Expected an open dropdown inside the dialog');
             }
 
             return {
@@ -614,31 +613,29 @@ test.describe('Inactivity Schedule Page', () => {
             };
         });
 
-        expect(geometry, 'open dropdown found inside the dialog').not.toBeNull();
-
         // Exactly one menu is painted - the open one, at its clamped height.
         const painted = await paintedMenus();
         expect(painted.length, 'only the open menu is painted').toBe(1);
-        expect(painted[0]).toBe(geometry?.groupClientHeight);
+        expect(painted[0]).toBe(geometry.groupClientHeight);
 
         // The menu must honour the space the dialog leaves for it...
-        expect(geometry?.availableHeight).not.toBe('');
-        expect(geometry?.contentBottom).toBeLessThanOrEqual(geometry?.cardBottom! + 1);
+        expect(geometry.availableHeight).not.toBe('');
+        expect(geometry.contentBottom).toBeLessThanOrEqual(geometry.cardBottom + 1);
         // ...scroll its list instead of overflowing...
-        expect(geometry?.groupScrollHeight).toBeGreaterThan(geometry?.groupClientHeight!);
+        expect(geometry.groupScrollHeight).toBeGreaterThan(geometry.groupClientHeight);
         // ...and no longer add scrollable overflow to the card.
-        expect(geometry?.cardScrollHeight).toBeLessThanOrEqual(geometry?.cardClientHeight! + 1);
+        expect(geometry.cardScrollHeight).toBeLessThanOrEqual(geometry.cardClientHeight + 1);
     });
 
     test('should show confirmation dialog when delete is clicked', async ({ page }) => {
         // Click delete on Monday
-        const mondayRow = page.locator('[data-testid^="schedule-row-"]').first();
-        const deleteButton = mondayRow.locator('button').nth(1);
+        const deleteButton = page.getByTestId('schedule-row-mon-delete');
         await deleteButton.click();
 
         // Confirmation dialog should appear
         const confirmDialog = page.locator('.rc-dialog-update');
         await expect(confirmDialog).toBeVisible();
+        await expect(confirmDialog.getByRole('button', { name: en.delete_btn })).toBeVisible();
     });
 
     test('should delete schedule entry on confirm', async ({ page }) => {
@@ -654,8 +651,7 @@ test.describe('Inactivity Schedule Page', () => {
         });
 
         // Click delete on Monday
-        const mondayRow = page.locator('[data-testid^="schedule-row-"]').first();
-        const deleteButton = mondayRow.locator('button').nth(1);
+        const deleteButton = page.getByTestId('schedule-row-mon-delete');
         await deleteButton.click();
 
         // Confirm deletion
@@ -683,8 +679,7 @@ test.describe('Inactivity Schedule Page', () => {
         });
 
         // Click delete on Monday
-        const mondayRow = page.locator('[data-testid^="schedule-row-"]').first();
-        const deleteButton = mondayRow.locator('button').nth(1);
+        const deleteButton = page.getByTestId('schedule-row-mon-delete');
         await deleteButton.click();
 
         // Cancel deletion
@@ -711,8 +706,7 @@ test.describe('Inactivity Schedule Page', () => {
         });
 
         // Click add on Tuesday
-        const tuesdayRow = page.locator('[data-testid^="schedule-row-"]').nth(1);
-        const addButton = tuesdayRow.locator('button');
+        const addButton = page.getByTestId('schedule-row-tue-add');
         await addButton.click();
 
         // Modal should be visible - click Save (default values are 00:00 to 23:59)
@@ -723,14 +717,15 @@ test.describe('Inactivity Schedule Page', () => {
 
         // Verify API was called with Tuesday schedule
         await expect.poll(() => updatePayload).not.toBeNull();
-        expect(updatePayload.schedule.tue).toBeDefined();
-        expect(updatePayload.schedule.tue.start).toBeDefined();
-        expect(updatePayload.schedule.tue.end).toBeDefined();
-        // Existing schedules preserved
-        expect(updatePayload.schedule.mon).toBeDefined();
-        expect(updatePayload.schedule.wed).toBeDefined();
-        // IDs preserved
-        expect(updatePayload.ids).toEqual(['telegram', 'steam']);
+        expect(updatePayload).toEqual({
+            ids: ['telegram', 'steam'],
+            schedule: {
+                time_zone: 'Europe/London',
+                mon: { start: 3600000, end: 64800000 },
+                tue: { start: 0, end: 86340000 },
+                wed: { start: 0, end: 86340000 },
+            },
+        });
     });
 
     test('should update timezone via selector', async ({ page }) => {
@@ -747,13 +742,13 @@ test.describe('Inactivity Schedule Page', () => {
 
         // Open timezone select and type to search
         const timezoneWrapper = page.getByTestId('inactivity-schedule-timezone');
-        const selectInput = timezoneWrapper.locator('input');
+        const selectInput = timezoneWrapper.getByRole('combobox');
 
         await expect(selectInput).toBeVisible();
         await selectInput.fill('America/New_York');
 
         // Click the option
-        const option = page.getByText('America/New_York', { exact: true }).first();
+        const option = page.getByRole('option', { name: /^America\/New_York\b/ });
         await expect(option).toBeVisible();
         await option.click();
 
@@ -816,8 +811,7 @@ test.describe('Blocked Services - Schedule Integration', () => {
         await expect(page.locator('h1')).toBeVisible();
 
         // Delete Monday schedule
-        const mondayRow = page.locator('[data-testid^="schedule-row-"]').first();
-        const deleteButton = mondayRow.locator('button').nth(1);
+        const deleteButton = page.getByTestId('schedule-row-mon-delete');
         await deleteButton.click();
 
         const confirmButton = page

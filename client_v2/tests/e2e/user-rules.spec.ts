@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 
+import en from '../../src/__locales/en.json' with { type: 'json' };
 import { login } from '../helpers/login';
 
 type FilterList = {
@@ -379,12 +380,14 @@ async function openUserRules(page: Page, options?: UserRulesSetupOptions) {
 }
 
 async function selectDnsRecordType(page: Page, value: string) {
-    const control = page.getByTestId('user-rules-check-qtype').locator('[data-part="control"]');
+    const field = page.getByTestId('user-rules-check-qtype');
+    const control = field.locator('[data-part="control"]');
 
     await control.scrollIntoViewIfNeeded();
     await control.click();
-    await expect(page.locator('[data-part="content"]')).toBeVisible();
-    await page.locator('[data-part="content"]').getByText(value, { exact: true }).click();
+    const listbox = field.getByRole('listbox');
+    await expect(listbox).toBeVisible();
+    await listbox.getByRole('option', { name: value, exact: true }).click();
     await page.keyboard.press('Tab');
 }
 
@@ -400,18 +403,21 @@ test.describe('User rules desktop', () => {
 
         await expect.poll(() => setRulesPayloads.length).toBe(1);
         expect(setRulesPayloads[0].rules).toEqual(['||editor.example^']);
-        await expect(page.getByTestId('toast').last()).toContainText(
-            'Custom rules successfully saved',
-        );
+        const toast = page.getByTestId('toast').last();
+        await expect(toast).toHaveAttribute('data-toast-type', 'success');
+        await expect(toast).toHaveText(en.changes_saved_success);
     });
 
     test('checks a qtype-specific rule and refreshes the result after allowlisting', async ({
         page,
     }) => {
+        const originalRules = ['||keep.example^', '||qtype.example^$dnstype=CNAME'];
+        const allowRule = '@@||qtype.example^$important';
+        const updatedRules = ['||keep.example^', allowRule];
         const { checkHostRequests, setRulesPayloads } = await openUserRules(page, {
             filteringStatus: {
                 ...DEFAULT_FILTERING_STATUS,
-                user_rules: ['||qtype.example^$dnstype=CNAME'],
+                user_rules: originalRules,
             },
         });
 
@@ -421,21 +427,30 @@ test.describe('User rules desktop', () => {
 
         await expect.poll(() => checkHostRequests.length).toBe(1);
         expect(checkHostRequests[0].searchParams.get('qtype')).toBe('CNAME');
-        await expect(page.getByTestId('user-rules-result-title')).toHaveText('Domain is blocked');
+        const resultTitle = page.getByTestId('user-rules-result-title');
+        const editor = page.getByTestId('user-rules-editor-textarea');
+        await expect(resultTitle).toHaveText(en.user_rules_domain_blocked);
 
         await page.getByTestId('user-rules-result-action-allow').click();
 
         await expect.poll(() => setRulesPayloads.length).toBe(1);
-        expect(setRulesPayloads[0].rules?.filter(Boolean)).toEqual([
-            '||qtype.example^$dnstype=CNAME',
-            '@@||qtype.example^$important',
-        ]);
+        expect(setRulesPayloads[0].rules).toEqual(updatedRules);
+        await expect(editor).toHaveValue(updatedRules.join('\n'));
         await expect.poll(() => checkHostRequests.length).toBe(2);
         expect(checkHostRequests[1].searchParams.get('qtype')).toBe('CNAME');
-        await expect(page.getByTestId('toast')).toHaveCount(1);
-        await expect(page.getByTestId('toast').last()).toContainText('Rule added to allowlist');
-        await expect(page.getByTestId('toast-action')).toHaveText('Undo');
-        await expect(page.getByTestId('user-rules-result-title')).toHaveText('Domain is allowed');
+        const toast = page.getByTestId('toast');
+        await expect(toast).toHaveCount(1);
+        await expect(toast).toContainText(
+            en.user_rules_rule_added.replace('<strong>%rule%</strong>', allowRule),
+        );
+        const undo = toast.getByTestId('toast-action');
+        await expect(undo).toHaveText(en.notify_undo);
+        await expect(resultTitle).toHaveText(en.user_rules_domain_is_allowed);
+
+        await undo.click();
+        await expect.poll(() => setRulesPayloads.length).toBe(2);
+        expect(setRulesPayloads[1].rules).toEqual(originalRules);
+        await expect(editor).toHaveValue(originalRules.join('\n'));
     });
 
     test('offers both actions for blocked services and allows the service', async ({ page }) => {
