@@ -448,6 +448,8 @@ func (d *DNSFilter) handleFilteringRefresh(w http.ResponseWriter, r *http.Reques
 	resp := struct {
 		Updated int `json:"updated"`
 	}{}
+	// TODO(d.kolyshev):  Take the updated count from the rule-list storage
+	// when it is active, since the legacy filters may not be refreshed.
 	resp.Updated, _, ok = d.tryRefreshFilters(!req.White, req.White, true)
 	if !ok {
 		aghhttp.ErrorAndLog(
@@ -514,6 +516,9 @@ func filterToJSON(f FilterYAML) filterJSON {
 // handleFilteringStatus is the handler for the GET /control/filtering/status
 // HTTP API.
 func (d *DNSFilter) handleFilteringStatus(w http.ResponseWriter, r *http.Request) {
+	// TODO(d.kolyshev):  Use the rule-list storage metadata for rules_count
+	// and last_updated when it is active, since the legacy FilterYAML fields
+	// can be stale.
 	resp := filteringConfig{}
 	d.conf.filtersMu.RLock()
 	resp.Enabled = d.conf.FilteringEnabled

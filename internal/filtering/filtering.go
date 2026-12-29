@@ -1381,6 +1381,8 @@ func (d *DNSFilter) refreshStorage(ctx context.Context, strg rulelist.Storage) {
 		return
 	}
 
+	// TODO(d.kolyshev):  Sync the rule-list storage metadata to the legacy
+	// FilterYAML entries after the refresh.
 	err := strg.Refresh(ctx)
 	if err != nil {
 		if errors.Is(err, rulelist.ErrClosed) {
