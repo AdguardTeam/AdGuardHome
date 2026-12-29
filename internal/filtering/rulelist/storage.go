@@ -217,11 +217,11 @@ func NewDefaultStorage(c *DefaultStorageConfig) (s *DefaultStorage, err error) {
 // type check
 var _ Storage = (*DefaultStorage)(nil)
 
-// EnabledWithEnv returns true if the new rule-list storage is enabled via the
+// enabledWithEnv returns true if the new rule-list storage is enabled via the
 // environment variable.
 //
 // TODO(d.kolyshev):  Remove this when AGH-573 is finished.
-func EnabledWithEnv() (ok bool) {
+func enabledWithEnv() (ok bool) {
 	const storageEnvVar = "ADGUARD_HOME_RULELIST_STORAGE"
 
 	ok, _ = strconv.ParseBool(os.Getenv(storageEnvVar))
@@ -235,7 +235,7 @@ func EnabledWithEnv() (ok bool) {
 //
 // TODO(d.kolyshev):  Use NewDefaultStorage once the feature flag is removed.
 func NewStorage(c *DefaultStorageConfig) (s Storage, err error) {
-	if !EnabledWithEnv() {
+	if !enabledWithEnv() {
 		return EmptyStorage{}, nil
 	}
 

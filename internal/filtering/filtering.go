@@ -1013,12 +1013,14 @@ func (d *DNSFilter) matchHost(
 		return Result{}, nil
 	}
 
-	if rulelist.EnabledWithEnv() {
-		if strg := d.currentStorage(); strg != nil {
-			return d.matchHostStorage(strg, host, rrtype, setts)
-		}
-
+	strg := d.currentStorage()
+	if strg == nil {
 		return Result{}, nil
+	}
+
+	// TODO(d.kolyshev):  Remove this check when AGH-573 is finished.
+	if _, ok := strg.(*rulelist.DefaultStorage); ok {
+		return d.matchHostStorage(strg, host, rrtype, setts)
 	}
 
 	ctx := context.TODO()
