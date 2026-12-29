@@ -52,12 +52,15 @@ func (l *Lease) Validate() (err error) {
 		errs = append(errs, fmt.Errorf("IP: %s: must be valid", l.IP))
 	}
 
+	isBlocked := false
 	err = netutil.ValidateMAC(l.HWAddr)
 	if err != nil {
 		errs = append(errs, fmt.Errorf("HWAddr: %w", err))
+	} else {
+		isBlocked = l.IsBlocked()
 	}
 
-	if l.IsStatic && l.Hostname == "" {
+	if (l.IsStatic || isBlocked) && l.Hostname == "" {
 		return errors.Join(errs...)
 	}
 
@@ -93,6 +96,8 @@ const EUI48AddrLen = 6
 var blockedHardwareAddr = make(net.HardwareAddr, EUI48AddrLen)
 
 // IsBlocked returns true if the lease is blocked.
+//
+// TODO(e.burkov):  Validate lease for being blocked everywhere it is used.
 func (l *Lease) IsBlocked() (blocked bool) {
 	return bytes.Equal(l.HWAddr, blockedHardwareAddr)
 }

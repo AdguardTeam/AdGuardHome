@@ -7,6 +7,7 @@ import (
 	"net"
 	"net/netip"
 	"slices"
+	"time"
 
 	"github.com/AdguardTeam/golibs/errors"
 	"github.com/AdguardTeam/golibs/netutil"
@@ -20,6 +21,10 @@ type NetworkDeviceConfig struct {
 	// Name is the name of the network device.  It must be a valid interface
 	// name on the system.
 	Name string
+
+	// ReadTimeout specifies the maximum time elapsed on reading a packet from
+	// the device.
+	ReadTimeout time.Duration
 }
 
 // Validate implements the [validate.Interface] interface for
@@ -29,12 +34,16 @@ func (conf *NetworkDeviceConfig) Validate() (err error) {
 		return errors.ErrNoValue
 	}
 
-	return validate.NotEmpty("Name", conf.Name)
+	return errors.Join(
+		validate.NotEmpty("Name", conf.Name),
+		validate.Positive("ReadTimeout", conf.ReadTimeout),
+	)
 }
 
 // NetworkDeviceManager creates and manages network devices.
 type NetworkDeviceManager interface {
-	// Open opens a network device.  conf must be valid.
+	// Open opens a network device.  conf must be valid.  It's caller's
+	// responsibility to close the device when it's no longer needed.
 	//
 	// An attempt to open the same device multiple times may return an error.
 	Open(ctx context.Context, conf *NetworkDeviceConfig) (dev NetworkDevice, err error)
@@ -48,23 +57,24 @@ type EmptyNetworkDeviceManager struct{}
 var _ NetworkDeviceManager = EmptyNetworkDeviceManager{}
 
 // Open implements the [NetworkDeviceManager] interface for
-// [EmptyNetworkDeviceManager].  It always returns [EmptyNetworkDevice].
+// EmptyNetworkDeviceManager.  It always returns [EmptyNetworkDevice].
 func (EmptyNetworkDeviceManager) Open(
 	_ context.Context,
 	_ *NetworkDeviceConfig,
 ) (nd NetworkDevice, err error) {
-	return nil, nil
+	return EmptyNetworkDevice{}, nil
 }
 
 // NetworkDevice provides an ability of reading and writing packets to a network
 // interface.  It used to generalize implementations for different platforms and
 // to simplify testing.
 //
-// It's based on [pcap.Handle].
+// Its design is based on [pcap.Handle].
 type NetworkDevice interface {
 	gopacket.PacketDataSource
 
-	// No methods of a device should be called after Close.
+	// No methods of a device should be called after Close returns, except
+	// ReadPacketData, which should return io.EOF after Close is called.
 	io.Closer
 
 	// Addresses returns all IP addresses assigned to the device.  It must
@@ -92,38 +102,38 @@ type EmptyNetworkDevice struct{}
 var _ NetworkDevice = EmptyNetworkDevice{}
 
 // ReadPacketData implements the [gopacket.PacketDataSource] interface for
-// [EmptyNetworkDevice].  It always returns no data, empty capture info and a
-// nil error.
+// EmptyNetworkDevice.  It always returns no data, empty capture info and
+// [io.EOF].
 func (EmptyNetworkDevice) ReadPacketData() (data []byte, ci gopacket.CaptureInfo, err error) {
-	return nil, gopacket.CaptureInfo{}, nil
+	return nil, gopacket.CaptureInfo{}, io.EOF
 }
 
-// Close implements the [io.Closer] interface for [EmptyNetworkDevice].  It
-// always returns nil.
+// Close implements the [io.Closer] interface for EmptyNetworkDevice.  It always
+// returns nil.
 func (EmptyNetworkDevice) Close() (err error) {
 	return nil
 }
 
-// Addresses implements the [NetworkDevice] interface for [EmptyNetworkDevice].
+// Addresses implements the [NetworkDevice] interface for EmptyNetworkDevice.
 // It always returns nil.
 func (EmptyNetworkDevice) Addresses() (ips []netip.Addr) {
 	return nil
 }
 
-// HardwareAddr implements the [NetworkDevice] interface for
-// [EmptyNetworkDevice].  It always returns nil.
+// HardwareAddr implements the [NetworkDevice] interface for EmptyNetworkDevice.
+// It always returns nil.
 func (EmptyNetworkDevice) HardwareAddr() (hw net.HardwareAddr) {
 	return nil
 }
 
-// LinkType implements the [NetworkDevice] interface for [EmptyNetworkDevice].
-// It always returns [layers.LinkTypeNull].
+// LinkType implements the [NetworkDevice] interface for EmptyNetworkDevice.  It
+// always returns [layers.LinkTypeNull].
 func (EmptyNetworkDevice) LinkType() (lt layers.LinkType) {
 	return layers.LinkTypeNull
 }
 
 // WritePacketData implements the [NetworkDevice] interface for
-// [EmptyNetworkDevice].  It always returns nil.
+// EmptyNetworkDevice.  It always returns nil.
 func (EmptyNetworkDevice) WritePacketData(_ []byte) (err error) {
 	return nil
 }

@@ -20,17 +20,41 @@ The information about older versions may be migrated into a separate document in
 <!--
 ## [v1.1.0] – TBA
 
-## [v1.0.4] - 2026-12-24 (APPROX.)
+## [v1.0.5] - 2027-01-11 (APPROX.)
 
-See also the [v1.0.4 GitHub milestone][ms-v1.0.4].
+See also the [v1.0.5 GitHub milestone][ms-v1.0.5].
 
-[ms-v1.0.4]: https://github.com/AdguardTeam/AdGuardHome/milestone/120?closed=1
+[ms-v1.0.5]: https://github.com/AdguardTeam/AdGuardHome/milestone/121?closed=1
 
 NOTE: Add new changes BELOW THIS COMMENT.
 -->
 <!--
 NOTE: Add new changes ABOVE THIS COMMENT.
 -->
+
+## [v1.0.4] - 2026-12-29
+
+See also the [v1.0.4 GitHub milestone][ms-v1.0.4].
+
+### Security
+
+- Fixed potential DNS response spoofing when using plain-DNS upstreams over UDP due to low message ID entropy.
+
+  This is [GHSA-cjhf-r4mv-jm8j]. We thank @NotAFlightRisk for reporting this security issue.
+
+### Fixed
+
+- The dashboard DNS queries tooltip in the new web interface now shows the selected statistics period ([#8882]).
+
+- The left sidebar in the new web interface no longer jumps when new query log entries load during scroll, and the Query Log page no longer shows the footer ([#8904]).
+
+- The upstream test in the new web interface reporting success when file-based upstreams were skipped, results contained warnings, or no servers were tested ([#8883]).
+
+[#8882]:               https://github.com/AdguardTeam/AdGuardHome/issues/8882
+[#8883]:               https://github.com/AdguardTeam/AdGuardHome/issues/8883
+[#8904]:               https://github.com/AdguardTeam/AdGuardHome/issues/8904
+[GHSA-cjhf-r4mv-jm8j]: https://github.com/AdguardTeam/dnsproxy/security/advisories/GHSA-cjhf-r4mv-jm8j
+[ms-v1.0.4]:           https://github.com/AdguardTeam/AdGuardHome/milestone/120?closed=1
 
 ## [v1.0.3] - 2026-12-21
 
@@ -40,7 +64,7 @@ See also the [v1.0.3 GitHub milestone][ms-v1.0.3].
 
 - The contents of the DNS upstream file leaking to the web UI and logs.
 
-  This is [GHSA-m4q5-2f42-6fcx]. We thank @DicksonWu654 and Christopher Bohn (Protectstar Inc.) for reporting this security issue.
+  This is [GHSA-m4q5-2f42-6fcx]. We thank @kta1kri and Christopher Bohn (Protectstar Inc.) for reporting this security issue.
 
 - Go version has been updated to mitigate the possibility of exploiting the Go vulnerabilities fixed in [1.27.5][go-1.27.5].
 
@@ -4046,11 +4070,12 @@ See also the [v0.104.2 GitHub milestone][ms-v0.104.2].
 [ms-v0.104.2]: https://github.com/AdguardTeam/AdGuardHome/milestone/28?closed=1
 
 <!--
-[Unreleased]: https://github.com/AdguardTeam/AdGuardHome/compare/v1.0.4...HEAD
-[v1.0.4]:     https://github.com/AdguardTeam/AdGuardHome/compare/v1.0.3...v1.0.4
+[Unreleased]: https://github.com/AdguardTeam/AdGuardHome/compare/v1.0.5...HEAD
+[v1.0.5]:     https://github.com/AdguardTeam/AdGuardHome/compare/v1.0.4...v1.0.5
 -->
 
-[Unreleased]: https://github.com/AdguardTeam/AdGuardHome/compare/v1.0.3...HEAD
+[Unreleased]: https://github.com/AdguardTeam/AdGuardHome/compare/v1.0.4...HEAD
+[v1.0.4]:     https://github.com/AdguardTeam/AdGuardHome/compare/v1.0.3...v1.0.4
 [v1.0.3]:     https://github.com/AdguardTeam/AdGuardHome/compare/v1.0.2...v1.0.3
 [v1.0.2]:     https://github.com/AdguardTeam/AdGuardHome/compare/v1.0.1...v1.0.2
 [v1.0.1]:     https://github.com/AdguardTeam/AdGuardHome/compare/v1.0.0...v1.0.1

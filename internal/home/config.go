@@ -23,6 +23,7 @@ import (
 	"github.com/AdguardTeam/AdGuardHome/internal/filtering/rulelist"
 	"github.com/AdguardTeam/AdGuardHome/internal/schedule"
 	"github.com/AdguardTeam/dnsproxy/proxy"
+	"github.com/AdguardTeam/golibs/container"
 	"github.com/AdguardTeam/golibs/errors"
 	"github.com/AdguardTeam/golibs/logutil/slogutil"
 	"github.com/AdguardTeam/golibs/netutil"
@@ -101,6 +102,8 @@ type configuration struct {
 	// TODO(e.burkov):  Move all the filtering configuration fields into the
 	// only configuration subsection covering the changes with a single
 	// migration.  Also keep the blocked services in mind.
+	//
+	// TODO(d.kolyshev):  Use [configmgr.Filter].
 	Filters          []filtering.FilterYAML `yaml:"filters"`
 	WhitelistFilters []filtering.FilterYAML `yaml:"whitelist_filters"`
 	UserRules        []string               `yaml:"user_rules"`
@@ -109,7 +112,7 @@ type configuration struct {
 	DHCP *configmgr.DHCPConfig `yaml:"dhcp"`
 
 	// Filtering is a block with DNS filtering configuration settings.
-	Filtering *filtering.Config `yaml:"filtering"`
+	Filtering *configmgr.FilteringConfig `yaml:"filtering"`
 
 	// Clients is a block with persistent clients configuration settings.
 	Clients *configmgr.ClientsConfig `yaml:"clients"`
@@ -241,26 +244,12 @@ var config = &configuration{
 		URL:     "https://adguardteam.github.io/HostlistsRegistry/assets/filter_2.txt",
 		Name:    "AdAway Default Blocklist",
 	}},
-	Filtering: &filtering.Config{
-		ProtectionEnabled:  true,
-		BlockingMode:       filtering.BlockingModeDefault,
-		BlockedResponseTTL: 10, // in seconds
-
-		FilteringEnabled:           true,
-		FiltersUpdateIntervalHours: 24,
-
-		RewritesEnabled: true,
-
-		ParentalEnabled:     false,
-		SafeBrowsingEnabled: false,
-
-		MaxHTTPSize:           rulelist.DefaultMaxRuleListSize,
-		SafeBrowsingCacheSize: 1 * 1024 * 1024,
-		SafeSearchCacheSize:   1 * 1024 * 1024,
-		ParentalCacheSize:     1 * 1024 * 1024,
-		CacheTime:             30,
-
-		SafeSearchConf: filtering.SafeSearchConfig{
+	Filtering: &configmgr.FilteringConfig{
+		BlockedServices: &configmgr.BlockedServices{
+			Schedule: schedule.EmptyWeekly(),
+			IDs:      []string{},
+		},
+		SafeSearchConf: &configmgr.SafeSearch{
 			Enabled:    false,
 			Bing:       true,
 			DuckDuckGo: true,
@@ -271,13 +260,25 @@ var config = &configuration{
 			YouTube:    true,
 		},
 
-		BlockedServices: &filtering.BlockedServices{
-			Schedule: schedule.EmptyWeekly(),
-			IDs:      []string{},
-		},
-
+		BlockingMode:          string(filtering.BlockingModeDefault),
 		ParentalBlockHost:     defaultParentalBlockHost,
 		SafeBrowsingBlockHost: defaultSafeBrowsingBlockHost,
+
+		MaxHTTPSize: rulelist.DefaultMaxRuleListSize,
+
+		CacheTime:             30,
+		ParentalCacheSize:     1 * 1024 * 1024,
+		SafeBrowsingCacheSize: 1 * 1024 * 1024,
+		SafeSearchCacheSize:   1 * 1024 * 1024,
+
+		BlockedResponseTTL:         10,
+		FiltersUpdateIntervalHours: 24,
+
+		FilteringEnabled:    true,
+		ParentalEnabled:     false,
+		ProtectionEnabled:   true,
+		RewritesEnabled:     true,
+		SafeBrowsingEnabled: false,
 	},
 	DHCP: &configmgr.DHCPConfig{
 		Conf4: &configmgr.DHCPv4Config{
@@ -407,6 +408,17 @@ func parseConfig(
 		return err
 	}
 
+	seen := container.NewMapSet[rulelist.UID]()
+	err = assignFilterUIDs(seen, config.Filters)
+	if err != nil {
+		return fmt.Errorf("assigning blocklist filter uids: %w", err)
+	}
+
+	err = assignFilterUIDs(seen, config.WhitelistFilters)
+	if err != nil {
+		return fmt.Errorf("assigning allowlist filter uids: %w", err)
+	}
+
 	err = validateConfig(ctx, l, config.fileData)
 	if err != nil {
 		// Don't wrap the error since it's informative enough as is.
@@ -415,6 +427,34 @@ func parseConfig(
 
 	if config.DNS.UpstreamTimeout == 0 {
 		config.DNS.UpstreamTimeout = timeutil.Duration(dnsforward.DefaultTimeout)
+	}
+
+	return nil
+}
+
+// assignFilterUIDs gives each filter in the given flts a unique UID.  Filters
+// without UIDs get newly generated ones.  The resulting UIDs are added to seen.
+// seen must not be nil.
+func assignFilterUIDs(
+	seen *container.MapSet[rulelist.UID],
+	flts []filtering.FilterYAML,
+) (err error) {
+	for i, f := range flts {
+		uid := f.UID
+		if uid == (rulelist.UID{}) {
+			uid = rulelist.NewUID()
+
+			if seen.Has(uid) {
+				// Should not happen.
+				panic(fmt.Errorf("filters: at index %d: generated duplicate uid %s", i, uid))
+			}
+
+			flts[i].UID = uid
+		} else if seen.Has(uid) {
+			return fmt.Errorf("filters: at index %d: duplicate uid %s", i, uid)
+		}
+
+		seen.Add(uid)
 	}
 
 	return nil
@@ -473,6 +513,20 @@ func hasNilValue(m map[string]any) (ok bool) {
 // validateConfig returns error if the configuration is invalid.  l must not be
 // nil.
 func validateConfig(ctx context.Context, l *slog.Logger, fileData []byte) (err error) {
+	var errs []error
+	errs = validate.Append(errs, "clients", config.Clients)
+	errs = validate.Append(errs, "dhcp", config.DHCP)
+	errs = validate.Append(errs, "filtering", config.Filtering)
+	errs = validate.Append(errs, "http", &config.HTTPConfig)
+	errs = validate.Append(errs, "os", config.OSConfig)
+	errs = validate.Append(errs, "theme", configmgr.Theme(config.Theme))
+	errs = validate.Append(errs, "tls", &config.TLS)
+	errs = validate.Append(errs, "users", config.Users)
+
+	if len(errs) > 0 {
+		return errors.Join(errs...)
+	}
+
 	err = validateBindHosts(ctx, l, config, fileData)
 	if err != nil {
 		// Don't wrap the error since it's informative enough as is.
@@ -486,20 +540,8 @@ func validateConfig(ctx context.Context, l *slog.Logger, fileData []byte) (err e
 	}
 
 	if !filtering.ValidateUpdateIvl(config.Filtering.FiltersUpdateIntervalHours) {
+		// TODO(d.kolyshev):  Consider setting default in setupDNSFilteringConf.
 		config.Filtering.FiltersUpdateIntervalHours = 24
-	}
-
-	var errs []error
-	errs = validate.Append(errs, "clients", config.Clients)
-	errs = validate.Append(errs, "dhcp", config.DHCP)
-	errs = validate.Append(errs, "http", &config.HTTPConfig)
-	errs = validate.Append(errs, "os", config.OSConfig)
-	errs = validate.Append(errs, "theme", configmgr.Theme(config.Theme))
-	errs = validate.Append(errs, "tls", &config.TLS)
-	errs = validate.Append(errs, "users", config.Users)
-
-	if len(errs) > 0 {
-		return errors.Join(errs...)
 	}
 
 	if config.TLS.Enabled && config.TLS.PortHTTPS != 0 && len(config.HTTPConfig.DoH.Routes) == 0 {
@@ -596,6 +638,18 @@ func readConfigFile(
 	return os.ReadFile(confPath)
 }
 
+// httpsParameters returns HTTP configuration necessary to determine if a
+// redirect to HTTPS is required.  It is safe for concurrent use.
+func (c *configuration) httpsParameters() (portHTTPS uint16, forceHTTPS, serveHTTP3 bool) {
+	c.RLock()
+	defer c.RUnlock()
+
+	serveHTTP3, portHTTPS = c.DNS.ServeHTTP3, c.TLS.PortHTTPS
+	forceHTTPS = c.TLS.ForceHTTPS && c.TLS.Enabled && c.TLS.PortHTTPS != 0
+
+	return portHTTPS, forceHTTPS, serveHTTP3
+}
+
 // write saves configuration to the YAML file and also saves the user filter
 // contents to a file.  l must not be nil.
 func (c *configuration) write(
@@ -626,10 +680,12 @@ func (c *configuration) write(
 	}
 
 	if globalContext.filters != nil {
-		globalContext.filters.WriteDiskConfig(config.Filtering)
-		config.Filters = config.Filtering.Filters
-		config.WhitelistFilters = config.Filtering.WhitelistFilters
-		config.UserRules = config.Filtering.UserRules
+		globalContext.filters.WriteDiskConfig(
+			config.Filtering,
+			&config.Filters,
+			&config.WhitelistFilters,
+			&config.UserRules,
+		)
 	}
 
 	if s := globalContext.dnsServer; s != nil {

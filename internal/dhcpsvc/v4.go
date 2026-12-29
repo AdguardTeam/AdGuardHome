@@ -9,7 +9,9 @@ import (
 	"slices"
 	"time"
 
+	"github.com/AdguardTeam/AdGuardHome/internal/aghnet"
 	"github.com/AdguardTeam/golibs/errors"
+	"github.com/AdguardTeam/golibs/netutil"
 	"github.com/AdguardTeam/golibs/timeutil"
 	"github.com/AdguardTeam/golibs/validate"
 	"github.com/gopacket/gopacket/layers"
@@ -71,6 +73,10 @@ type IPv4Config struct {
 	// LeaseDuration is the TTL of a DHCP lease.  It should be positive.
 	LeaseDuration time.Duration
 
+	// ReadTimeout is the maximum duration to wait for incoming packets on the
+	// network device.  It should be positive.
+	ReadTimeout time.Duration
+
 	// Enabled is the state of the DHCPv4 service, whether it is enabled or not
 	// on the specific interface.
 	Enabled bool
@@ -89,8 +95,9 @@ func (c *IPv4Config) Validate() (err error) {
 	}
 
 	errs := []error{
-		validate.NotNilInterface("clock", c.Clock),
-		validate.Positive("lease duration", c.LeaseDuration),
+		validate.NotNilInterface("Clock", c.Clock),
+		validate.Positive("LeaseDuration", c.LeaseDuration),
+		validate.Positive("ReadTimeout", c.ReadTimeout),
 	}
 
 	errs = c.validateSubnet(errs)
@@ -153,12 +160,12 @@ func (c *IPv4Config) validateRangeAddrs(orig []error) (errs []error) {
 }
 
 // validateSubnetOverlap validates that the range belongs to the subnet and
-// doesn't contain the gateway.
+// doesn't contain the gateway, the network address, and the broadcast address.
 func (c *IPv4Config) validateSubnetOverlap(orig []error) (errs []error) {
 	errs = orig
 
 	maskLen, _ := net.IPMask(c.SubnetMask.AsSlice()).Size()
-	subnet := netip.PrefixFrom(c.GatewayIP, maskLen)
+	subnet := netip.PrefixFrom(c.GatewayIP, maskLen).Masked()
 
 	switch {
 	case !subnet.Contains(c.RangeStart):
@@ -169,12 +176,35 @@ func (c *IPv4Config) validateSubnetOverlap(orig []error) (errs []error) {
 
 	addrSpace, err := newIPRange(c.RangeStart, c.RangeEnd)
 	if err != nil {
-		errs = append(errs, err)
-	} else if addrSpace.contains(c.GatewayIP) {
+		return append(errs, err)
+	}
+
+	if addrSpace.contains(c.GatewayIP) {
 		errs = append(errs, fmt.Errorf("gateway ip %s in the ip range %s", c.GatewayIP, addrSpace))
 	}
 
+	if !hasNetworkAndBroadcast(subnet) {
+		return errs
+	}
+
+	if netAddr := subnet.Addr(); addrSpace.contains(netAddr) {
+		errs = append(errs, fmt.Errorf("network address %s in the ip range %s", netAddr, addrSpace))
+	}
+
+	if bcAddr := aghnet.BroadcastFromPref(subnet); addrSpace.contains(bcAddr) {
+		errs = append(errs, fmt.Errorf("broadcast address %s in the ip range %s", bcAddr, addrSpace))
+	}
+
 	return errs
+}
+
+// hasNetworkAndBroadcast returns true if the IPv4 subnet has the network and
+// the broadcast addresses, which can't be assigned to the hosts.  The /31 and
+// /32 subnets don't have them, so all their addresses can be assigned.
+//
+// See RFC 3021.
+func hasNetworkAndBroadcast(subnet netip.Prefix) (ok bool) {
+	return subnet.Addr().BitLen()-subnet.Bits() >= 2
 }
 
 // dhcpInterfaceV4 is a DHCP interface for IPv4 address family.
@@ -222,10 +252,11 @@ func (srv *DHCPServer) newDHCPInterfaceV4(
 	}
 
 	iface = &dhcpInterfaceV4{
+		gateway: conf.GatewayIP,
 		common: &netInterface{
 			logger:         baseLogger,
 			addressChecker: srv.addrChecker,
-			subnet:         netip.PrefixFrom(conf.GatewayIP, maskLen),
+			subnet:         netip.PrefixFrom(conf.GatewayIP, maskLen).Masked(),
 			indexMu:        srv.leasesMu,
 			index:          srv.leases,
 			leases:         map[macKey]*Lease{},
@@ -233,9 +264,10 @@ func (srv *DHCPServer) newDHCPInterfaceV4(
 			name:           name,
 			addrSpace:      addrSpace,
 			leaseTTL:       conf.LeaseDuration,
+			readTimeout:    conf.ReadTimeout,
 			clock:          conf.Clock,
+			family:         netutil.AddrFamilyIPv4,
 		},
-		gateway: conf.GatewayIP,
 	}
 	iface.implicitOpts, iface.explicitOpts = conf.options(ctx, baseLogger)
 
@@ -359,11 +391,11 @@ func buildResponse(
 // dhcpInterfacesV4 is a slice of network interfaces of IPv4 address family.
 type dhcpInterfacesV4 []*dhcpInterfaceV4
 
-// find returns the first network interface within ifaces containing ip.  It
-// returns false if there is no such interface.  ip must be valid.
+// findByAddr returns the first network interface within ifaces containing ip.
+// It returns false if there is no such interface.  ip must be valid.
 //
 // TODO(e.burkov):  Consider DRYing with generics.
-func (ifaces dhcpInterfacesV4) find(ip netip.Addr) (iface4 *netInterface, ok bool) {
+func (ifaces dhcpInterfacesV4) findByAddr(ip netip.Addr) (iface4 *dhcpInterfaceV4, ok bool) {
 	i := slices.IndexFunc(ifaces, func(iface *dhcpInterfaceV4) (contains bool) {
 		return iface.common.addrSpace.contains(ip)
 	})
@@ -371,14 +403,14 @@ func (ifaces dhcpInterfacesV4) find(ip netip.Addr) (iface4 *netInterface, ok boo
 		return nil, false
 	}
 
-	return ifaces[i].common, true
+	return ifaces[i], true
 }
 
 // findBySubnet returns the first network interface within ifaces whose subnet
 // contains ip.  It returns false if there is no such interface.
 //
 // TODO(e.burkov):  Consider DRYing with generics.
-func (ifaces dhcpInterfacesV4) findBySubnet(ip netip.Addr) (iface4 *netInterface, ok bool) {
+func (ifaces dhcpInterfacesV4) findBySubnet(ip netip.Addr) (iface4 *dhcpInterfaceV4, ok bool) {
 	i := slices.IndexFunc(ifaces, func(iface *dhcpInterfaceV4) (contains bool) {
 		return iface.common.subnet.Contains(ip)
 	})
@@ -386,7 +418,24 @@ func (ifaces dhcpInterfacesV4) findBySubnet(ip netip.Addr) (iface4 *netInterface
 		return nil, false
 	}
 
-	return ifaces[i].common, true
+	return ifaces[i], true
+}
+
+// validateStaticAddr returns an error if addr cannot be assigned to a static
+// lease.  addr must be within iface.subnet.
+func (iface *dhcpInterfaceV4) validateStaticAddr(addr netip.Addr) (err error) {
+	subnet := iface.common.subnet
+
+	switch addr {
+	case iface.gateway:
+		return fmt.Errorf("lease IP %q can't be the interface gateway", addr)
+	case subnet.Addr():
+		return fmt.Errorf("lease IP %q can't be the network address", addr)
+	case aghnet.BroadcastFromPref(subnet):
+		return fmt.Errorf("lease IP %q can't be the broadcast address", addr)
+	default:
+		return nil
+	}
 }
 
 // FlagsBroadcast is the DHCPv4 message flags field with the broadcast bit set.

@@ -2,8 +2,8 @@ package configmgr
 
 import (
 	"math"
+	"uuid"
 
-	"github.com/AdguardTeam/AdGuardHome/internal/client"
 	"github.com/AdguardTeam/golibs/errors"
 	"github.com/AdguardTeam/golibs/validate"
 	"github.com/c2h5oh/datasize"
@@ -59,7 +59,7 @@ type Client struct {
 	Upstreams []string `yaml:"upstreams"`
 
 	// UID is the unique identifier of the persistent client.
-	UID client.UID `yaml:"uid"`
+	UID uuid.UUID `yaml:"uid"`
 
 	// UpstreamsCacheSize is the DNS cache size.  It must not be greater than
 	// [math.MaxUint32].

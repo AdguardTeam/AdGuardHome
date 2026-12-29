@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/AdguardTeam/AdGuardHome/internal/aghnet"
+	"github.com/AdguardTeam/AdGuardHome/internal/configmgr"
 	"github.com/AdguardTeam/golibs/errors"
 	"github.com/AdguardTeam/golibs/logutil/slogutil"
 	"github.com/AdguardTeam/golibs/netutil"
@@ -21,7 +22,8 @@ import (
 //
 // Instances of *LegacyRewrite must not be nil.
 //
-// NOTE:  Keep fields in sync with [cloneRewrites].
+// NOTE:  Keep the persisted fields in sync with [cloneRewrites].  IP and Type
+// are derived by [LegacyRewrite.normalize].
 type LegacyRewrite struct {
 	// Domain is the pattern to which this rewrite applies.
 	Domain string `yaml:"domain"`
@@ -242,18 +244,16 @@ func (d *DNSFilter) setRewriteResult(
 	}
 }
 
-// cloneRewrites returns a deep copy of entries.
-func cloneRewrites(entries []*LegacyRewrite) (clone []*LegacyRewrite) {
-	clone = make([]*LegacyRewrite, len(entries))
+// cloneRewrites converts entries to config structs.
+func cloneRewrites(entries []*LegacyRewrite) (res []*configmgr.LegacyRewrite) {
+	res = make([]*configmgr.LegacyRewrite, len(entries))
 	for i, rw := range entries {
-		clone[i] = &LegacyRewrite{
+		res[i] = &configmgr.LegacyRewrite{
 			Domain:  rw.Domain,
 			Answer:  rw.Answer,
-			IP:      rw.IP,
-			Type:    rw.Type,
 			Enabled: rw.Enabled,
 		}
 	}
 
-	return clone
+	return res
 }
