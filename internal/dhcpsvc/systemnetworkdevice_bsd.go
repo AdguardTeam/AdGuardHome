@@ -4,6 +4,7 @@ package dhcpsvc
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/binary"
 	"fmt"
@@ -134,7 +135,7 @@ func openBPFFile() (f *os.File, err error) {
 	f, err = openBPFDevice(bpfDevicePath)
 	if err == nil {
 		return f, nil
-	} else if !isBPFDeviceUnavailable(err) {
+	} else if !errors.Is(err, unix.EBUSY) && !errors.Is(err, unix.ENOENT) {
 		return nil, err
 	}
 
@@ -160,23 +161,13 @@ func openBPFFile() (f *os.File, err error) {
 		return nil, err
 	}
 
-	if busyErr != nil {
-		return nil, busyErr
-	}
-
-	return nil, err
+	return nil, cmp.Or(busyErr, err)
 }
 
 // openBPFDevice opens the BPF device at path.
 func openBPFDevice(path string) (f *os.File, err error) {
 	// #nosec G304 -- The path is a constant BPF device path.
 	return os.OpenFile(path, os.O_RDWR, 0)
-}
-
-// isBPFDeviceUnavailable reports whether err means that the BPF device is busy
-// or absent.
-func isBPFDeviceUnavailable(err error) (ok bool) {
-	return errors.Is(err, unix.EBUSY) || errors.Is(err, unix.ENOENT)
 }
 
 // configureBPF configures the BPF device with the given file descriptor and

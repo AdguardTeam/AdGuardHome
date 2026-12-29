@@ -5,7 +5,6 @@ import (
 	"net/netip"
 	"slices"
 	"testing"
-	"time"
 
 	"github.com/AdguardTeam/golibs/errors"
 	"github.com/AdguardTeam/golibs/logutil/slogutil"
@@ -61,7 +60,7 @@ func TestNetworkDeviceConfig_Validate(t *testing.T) {
 		Clock:       timeutil.SystemClock{},
 		Logger:      slogutil.NewDiscardLogger(),
 		Name:        "iface0",
-		ReadTimeout: time.Second,
+		ReadTimeout: testTimeout,
 		Family:      netutil.AddrFamilyIPv4,
 	}
 	require.NoError(t, valid.Validate())
