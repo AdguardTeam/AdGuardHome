@@ -37,13 +37,13 @@ NOTE: Add new changes BELOW THIS COMMENT.
 
 ### Fixed
 
+- The *Top clients* column and mobile card label in the new web interface showing *IP address* instead of *Identifier*, and client names shown before identifiers on the *Dashboard* and in the *Query log* ([#8742]).
+
 - The dashboard DNS queries tooltip in the new web interface now shows the selected statistics period ([#8882]).
 
 - The left sidebar in the new web interface no longer jumps when new query log entries load during scroll, and the Query Log page no longer shows the footer ([#8904]).
 
 - The upstream test in the new web interface reporting success when file-based upstreams were skipped, results contained warnings, or no servers were tested ([#8883]).
-
-- The *Top clients* column and mobile card label in the new web interface showing *IP address* instead of *Identifier*, and client names shown before identifiers on the *Dashboard* and in the *Query log* ([#8742]).
 
 [#8742]:                https://github.com/AdguardTeam/AdGuardHome/issues/8742
 [#8882]:                https://github.com/AdguardTeam/AdGuardHome/issues/8882
