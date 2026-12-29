@@ -10,8 +10,8 @@ github.com/AdguardTeam/dnscrypt v0.0.3 h1:o2Zg+/CRCPS2lPobMzYs59aE3RNdMKfOBk34bP
 github.com/AdguardTeam/dnscrypt v0.0.3/go.mod h1:qCFs51rLfNzEDZqb6nz1tocVLnEearJ1zng6O3I6ecA=
 github.com/AdguardTeam/dnsproxy v0.87.2 h1:1p4S0zULB+0fdZJpoDkRrqlZlBuocmmeYVI23Q0t5Aw=
 github.com/AdguardTeam/dnsproxy v0.87.2/go.mod h1:cbYkRE6E21OFdxN6XAxOgLfL04j48lT/QgNHlpbeKSM=
-github.com/AdguardTeam/golibs v0.35.22 h1:edAfdoDjGHE2WHbHg3Xcg0xRp2/JXjo5rpCSdFWALuM=
-github.com/AdguardTeam/golibs v0.35.22/go.mod h1:Rovm3RZry+uYswnZBJ/YayQAxVbA4H2+1YSXLNJ1/gI=
+github.com/AdguardTeam/golibs v0.35.23 h1:ZM4UUsOb3JL2jj2126R0Npz1R4o1hBWQz0nqcUy8K48=
+github.com/AdguardTeam/golibs v0.35.23/go.mod h1:XbtfwCqlSDfTAxKjl4eGfXZ8P4N2IPmG0BELg543+lM=
 github.com/AdguardTeam/urlfilter v0.23.4 h1:3cwt5xj7lpK2t3sWtr9WI8mmsKP+RtpkdnEy7lrn8cg=
 github.com/AdguardTeam/urlfilter v0.23.4/go.mod h1:TgF1iQSfmuDVNCbbymZetj+8KsrhAin9sPwxJFZZg34=
 github.com/Azure/azure-sdk-for-go/sdk/azcore v1.24.0 h1:5H6YRLGMoC8z5aXpxqcD6FfswI8mwoVNHSecvIoazt4=
