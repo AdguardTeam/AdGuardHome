@@ -462,6 +462,7 @@ func (d *DNSFilter) handleFilteringRefresh(w http.ResponseWriter, r *http.Reques
 		return
 	}
 
+	// TODO(d.kolyshev):  Remove check this when AGH-573 is finished.
 	if strg := d.currentStorage(); strg != nil {
 		err = strg.RefreshLists(ctx, req.White, !req.White)
 		if err != nil {
