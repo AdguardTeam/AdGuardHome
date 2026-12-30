@@ -23,7 +23,7 @@ export const InfiniteScrollTrigger = (props: Props) => {
     let frameRef: number | null = null;
 
     const triggerLoadMore = () => {
-        if (!untrack(() => props.hasMore) || untrack(() => props.disabled) || requestedRef) {
+        if (!untrack(() => props.hasMore) || requestedRef) {
             return;
         }
         requestedRef = true;
@@ -33,7 +33,6 @@ export const InfiniteScrollTrigger = (props: Props) => {
     createEffect(() => {
         if (!props.disabled) {
             requestedRef = false;
-            wasNearEndRef = false;
         }
     });
 
@@ -44,7 +43,8 @@ export const InfiniteScrollTrigger = (props: Props) => {
     });
 
     createEffect(() => {
-        // Track resetToken to trigger re-read
+        // Only a new filter or cursor allows automatic continuation. A failed
+        // page must not retry every frame while the trigger stays visible.
         void props.resetToken;
         requestedRef = false;
         wasNearEndRef = false;
@@ -72,6 +72,9 @@ export const InfiniteScrollTrigger = (props: Props) => {
         };
 
         const maybeLoadMore = () => {
+            if (untrack(() => props.disabled)) {
+                return;
+            }
             const nearEnd = isNearEnd();
 
             if (nearEnd && !wasNearEndRef) {
