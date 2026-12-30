@@ -606,11 +606,7 @@ func (s *StatsCtx) ShouldCount(host string, _, _ uint16, ids []string) bool {
 	s.confMu.RLock()
 	defer s.confMu.RUnlock()
 
-	if !s.shouldCountClient(ids) {
-		return false
-	}
-
-	return !s.isIgnored(host)
+	return s.enabled && s.limit != 0 && !s.isIgnored(host) && s.shouldCountClient(ids)
 }
 
 // isIgnored returns true if the host is in the ignored domains list.  It

@@ -20,6 +20,7 @@ const (
 	errTSNotFound errors.Error = "ts not found"
 	errTSTooLate  errors.Error = "ts too late"
 	errTSTooEarly errors.Error = "ts too early"
+	errTSBetween  errors.Error = "ts between records"
 
 	// maxEntrySize is a maximum size of the entry.
 	//
@@ -88,7 +89,9 @@ func (q *qLogFile) validateQLogLineIdx(lineIdx, lastProbeLineIdx, ts, fSize int6
 
 // seekTS performs binary search in the query log file looking for a record
 // with the specified timestamp.  Once the record is found, it sets "position"
-// so that the next ReadNext call returned that record.
+// so that the next ReadNext call returns that record.  If the timestamp
+// falls between two records, it returns errTSBetween and positions the
+// reader at the older one.
 //
 // The algorithm is rather simple:
 //  1. It starts with the position in the middle of a file.
@@ -141,6 +144,14 @@ func (q *qLogFile) seekTS(
 
 		if found {
 			break
+		}
+
+		if st.start == st.end && st.start > 0 && st.start < fileSize {
+			// The insertion point is the start of the newer line.  In
+			// reverse order, read from the preceding newline.
+			q.position = st.start - 1
+
+			return q.position, st.depth, errTSBetween
 		}
 	}
 

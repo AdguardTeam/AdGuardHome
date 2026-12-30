@@ -267,17 +267,17 @@ func (l *queryLog) ShouldLog(host string, _, _ uint16, ids []string) bool {
 	l.confMu.RLock()
 	defer l.confMu.RUnlock()
 
+	if !l.conf.Enabled || l.isIgnored(host) {
+		return false
+	}
+
 	c, err := l.findClient(ids)
 	if err != nil {
 		// TODO(s.chzhen):  Pass context.
 		l.logger.ErrorContext(context.TODO(), "finding client", slogutil.KeyError, err)
 	}
 
-	if c != nil && c.IgnoreQueryLog {
-		return false
-	}
-
-	return !l.isIgnored(host)
+	return c == nil || !c.IgnoreQueryLog
 }
 
 // isIgnored returns true if the host is in the ignored domains list.  It

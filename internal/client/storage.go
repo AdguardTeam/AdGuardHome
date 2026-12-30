@@ -589,8 +589,8 @@ func (s *Storage) findByIP(addr netip.Addr) (p *Persistent, ok bool) {
 // stored IP addresses before comparing, because querylog entries don't have it.
 // See TODO on [querylog.logEntry.IP].  p must not be modified.
 //
-// Note that multiple clients can have the same IP address with different zones.
-// Therefore, the result of this method is indeterminate.
+// The fallback prefers an exact address.  If only zoned addresses match, it
+// returns the first indexed client.
 //
 // TODO(s.chzhen):  Consider accepting [FindParams].
 func (s *Storage) FindLoose(ip netip.Addr, id string) (p *Persistent, ok bool) {

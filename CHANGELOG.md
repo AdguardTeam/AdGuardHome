@@ -51,7 +51,17 @@ NOTE: Add new changes BELOW THIS COMMENT.
 
 - Uppercase ClientIDs being rejected in the *Allowed clients* and *Disallowed clients* dialogs of the new web interface ([#8817]).
 
+- Unnecessary client lookups when the query log or statistics are disabled, or when the requested domain is excluded ([#8857]).
+
+- Slow query log lookups for unknown clients in installations with many persistent client addresses.
+
+- Query log pages skipping the newest record on disk after an in-memory page or stopping at an excluded record ([#8705]).
+
+- Query log exclusions applying differently to entries in memory and on disk.
+
+[#8705]:                https://github.com/AdguardTeam/AdGuardHome/issues/8705
 [#8742]:                https://github.com/AdguardTeam/AdGuardHome/issues/8742
+[#8857]:                https://github.com/AdguardTeam/AdGuardHome/issues/8857
 [#8868]:                https://github.com/AdguardTeam/AdGuardHome/issues/8868
 [#8882]:                https://github.com/AdguardTeam/AdGuardHome/issues/8882
 [#8883]:                https://github.com/AdguardTeam/AdGuardHome/issues/8883

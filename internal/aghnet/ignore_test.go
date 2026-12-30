@@ -44,3 +44,22 @@ func TestIgnoreEngine_Has(t *testing.T) {
 		require.Equal(t, tc.ignore, engine.Has(tc.host))
 	}
 }
+
+func TestIgnoreEngine_inactive(t *testing.T) {
+	empty, err := aghnet.NewIgnoreEngine([]string{}, true)
+	require.NoError(t, err)
+	require.True(t, empty.IsEnabled())
+	require.Equal(t, []string{}, empty.Values())
+	require.False(t, empty.Has("example.org"))
+
+	rules := []string{"example.org"}
+	disabled, err := aghnet.NewIgnoreEngine(rules, false)
+	require.NoError(t, err)
+	require.False(t, disabled.IsEnabled())
+	require.Equal(t, rules, disabled.Values())
+	require.False(t, disabled.Has("example.org"))
+
+	enabled, err := aghnet.NewIgnoreEngine(disabled.Values(), true)
+	require.NoError(t, err)
+	require.True(t, enabled.Has("example.org"))
+}

@@ -289,6 +289,37 @@ func TestIndex_FindByIPWithoutZone(t *testing.T) {
 	}
 }
 
+func TestIndex_findByIPWithoutZone_changes(t *testing.T) {
+	ip := netip.MustParseAddr("fe80::1")
+	other := netip.MustParseAddr("fe80::2")
+	first := &Persistent{
+		Name: "first",
+		IPs:  []netip.Addr{ip.WithZone("eth0"), ip.WithZone("eth1")},
+	}
+	second := &Persistent{Name: "second", IPs: []netip.Addr{ip.WithZone("eth2")}}
+	exact := &Persistent{Name: "exact", IPs: []netip.Addr{ip}}
+	ci := newIDIndex([]*Persistent{first, second, exact})
+
+	// Prefer a literal address when the query log has no zone.
+	assert.Same(t, exact, ci.findByIPWithoutZone(ip))
+	assert.Nil(t, ci.findByIPWithoutZone(ip.WithZone("eth3")))
+
+	ci.remove(exact)
+	assert.Same(t, first, ci.findByIPWithoutZone(ip))
+
+	// Storage.Update removes the old record and reuses its UID.
+	ci.remove(first)
+	first.IPs = []netip.Addr{other.WithZone("eth0")}
+	ci.add(first)
+	assert.Same(t, second, ci.findByIPWithoutZone(ip))
+	assert.Same(t, first, ci.findByIPWithoutZone(other))
+
+	ci.remove(second)
+	assert.Nil(t, ci.findByIPWithoutZone(ip))
+	ci.remove(first)
+	assert.Nil(t, ci.findByIPWithoutZone(other))
+}
+
 func TestClientIndex_RangeByName(t *testing.T) {
 	sortedClients := []*Persistent{{
 		Name:      "clientA",
