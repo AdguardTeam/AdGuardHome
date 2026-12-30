@@ -10,5 +10,7 @@ export interface QueryLogItemClient {
     disallowed_rule: string;
     /** Persistent client's name or runtime client's hostname.  May be empty. */
     name: string;
+    /** Whether the name is a persistent client's name.  False for a runtime client's hostname and for an artificial client. */
+    persistent: boolean;
     whois: QueryLogItemClientWhois;
 }
