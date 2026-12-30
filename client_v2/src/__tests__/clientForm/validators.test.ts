@@ -124,6 +124,12 @@ describe('validateIdentifier', () => {
         expect(result).toBeUndefined();
     });
 
+    it('returns format error for uppercase ClientID', () => {
+        expect(validateIdentifier('My-Client-01', [], 0)).toBe(
+            copy('clients_identifier_format_error'),
+        );
+    });
+
     it('returns format error for invalid identifier', () => {
         const result = validateIdentifier('not a valid id!!!', [], 0);
         expect(result).toBeTruthy();

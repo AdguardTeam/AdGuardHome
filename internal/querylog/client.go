@@ -8,6 +8,7 @@ type Client struct {
 	WHOIS          *whois.Info `json:"whois,omitempty"`
 	Name           string      `json:"name"`
 	DisallowedRule string      `json:"disallowed_rule"`
+	Persistent     bool        `json:"persistent"`
 	Disallowed     bool        `json:"disallowed"`
 	IgnoreQueryLog bool        `json:"-"`
 }
