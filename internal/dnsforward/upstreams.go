@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
-	"slices"
 
 	"github.com/AdguardTeam/AdGuardHome/internal/aghnet"
 	"github.com/AdguardTeam/dnsproxy/proxy"
@@ -90,29 +89,36 @@ func newUpstreamConfig(
 	return uc, nil
 }
 
-// newPrivateConfig creates an upstream configuration for resolving PTR records
-// for local addresses.  The configuration is built either from the provided
-// addresses or from the system resolvers.  unwanted filters the resulting
-// upstream configuration.  l, unwanted, sysResolvers, privateNets and opts must
-// not be nil.
+// systemUpstreamAddrs returns the system resolvers excluding AdGuard Home's
+// own listeners.  sysResolvers and unwanted must not be nil.
+func systemUpstreamAddrs(sysResolvers SystemResolvers, unwanted addrPortSet) (addrs []string) {
+	resolvers := sysResolvers.Addrs()
+	addrs = make([]string, 0, len(resolvers))
+	for _, r := range resolvers {
+		if !unwanted.Has(r) {
+			addrs = append(addrs, r.String())
+		}
+	}
+
+	return addrs
+}
+
+// newPrivateConfig creates an upstream configuration for private reverse DNS.
+// If the list is empty or all its rules are domain-specific, use the system
+// resolvers as defaults.
+// l, unwanted, sysResolvers, privateNets, and opts must not be nil.
 func newPrivateConfig(
 	ctx context.Context,
 	l *slog.Logger,
-	addrs []string,
+	lines []string,
 	unwanted addrPortSet,
 	sysResolvers SystemResolvers,
 	privateNets netutil.SubnetSet,
 	opts *upstream.Options,
 ) (uc *proxy.UpstreamConfig, err error) {
-	confNeedsFiltering := len(addrs) > 0
-	if confNeedsFiltering {
-		addrs = stringutil.FilterOut(addrs, aghnet.IsCommentOrEmpty)
-	} else {
-		sysResolvers := slices.DeleteFunc(slices.Clone(sysResolvers.Addrs()), unwanted.Has)
-		addrs = make([]string, 0, len(sysResolvers))
-		for _, r := range sysResolvers {
-			addrs = append(addrs, r.String())
-		}
+	addrs := stringutil.FilterOut(lines, aghnet.IsCommentOrEmpty)
+	if len(lines) == 0 {
+		addrs = systemUpstreamAddrs(sysResolvers, unwanted)
 	}
 
 	l.DebugContext(ctx, "private-use upstreams", "addrs", addrs)
@@ -122,10 +128,24 @@ func newPrivateConfig(
 		return uc, fmt.Errorf("preparing private upstreams: %w", err)
 	}
 
-	if confNeedsFiltering {
-		err = filterOutAddrs(uc, unwanted)
+	var emptied bool
+	if len(lines) > 0 {
+		emptied, err = filterOutAddrs(uc, unwanted)
 		if err != nil {
 			return uc, fmt.Errorf("filtering private upstreams: %w", err)
+		}
+	}
+
+	// A rule pointing only to our own listeners must not become an implicit
+	// request to use the system resolvers.
+	if !emptied && len(uc.Upstreams) == 0 && len(uc.DomainReservedUpstreams) > 0 {
+		defaults := systemUpstreamAddrs(sysResolvers, unwanted)
+		var defaultConf *proxy.UpstreamConfig
+		defaultConf, err = proxy.ParseUpstreamsConfig(defaults, opts)
+		// Keep partially parsed upstreams for the caller to close on error.
+		uc.Upstreams = defaultConf.Upstreams
+		if err != nil {
+			return uc, fmt.Errorf("preparing private upstreams: %w", err)
 		}
 	}
 

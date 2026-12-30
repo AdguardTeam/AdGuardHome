@@ -9,7 +9,6 @@ import (
 	"log/slog"
 	"net/http"
 	"net/netip"
-	"slices"
 	"time"
 
 	"github.com/AdguardTeam/AdGuardHome/internal/aghhttp"
@@ -232,13 +231,7 @@ func (s *Server) defaultLocalPTRUpstreams(ctx context.Context) (ups []string, er
 		return nil, err
 	}
 
-	sysResolvers := slices.DeleteFunc(slices.Clone(s.sysResolvers.Addrs()), matcher.Has)
-	ups = make([]string, 0, len(sysResolvers))
-	for _, r := range sysResolvers {
-		ups = append(ups, r.String())
-	}
-
-	return ups, nil
+	return systemUpstreamAddrs(s.sysResolvers, matcher), nil
 }
 
 // handleGetConfig handles requests to the GET /control/dns_info endpoint.

@@ -629,9 +629,9 @@ func (m *combinedAddrPortSet) Has(addrPort netip.AddrPort) (ok bool) {
 	return m.ports.Has(addrPort.Port()) && m.addrs.Has(addrPort.Addr())
 }
 
-// filterOutAddrs filters out all the upstreams that match um.  It returns all
-// the closing errors joined.
-func filterOutAddrs(upsConf *proxy.UpstreamConfig, set addrPortSet) (err error) {
+// filterOutAddrs removes upstreams matching set and joins their closing errors.
+// emptied reports whether the last upstream of any group was removed.
+func filterOutAddrs(upsConf *proxy.UpstreamConfig, set addrPortSet) (emptied bool, err error) {
 	var errs []error
 	delFunc := func(u upstream.Upstream) (ok bool) {
 		// TODO(e.burkov):  We should probably consider the protocol of u to
@@ -639,7 +639,7 @@ func filterOutAddrs(upsConf *proxy.UpstreamConfig, set addrPortSet) (err error) 
 		addr, parseErr := aghnet.ParseAddrPort(u.Address(), defaultPlainDNSPort)
 		if parseErr != nil || !set.Has(addr) {
 			// Don't filter out the upstream if it either cannot be parsed, or
-			// does not match m.
+			// does not match set.
 			return false
 		}
 
@@ -648,15 +648,24 @@ func filterOutAddrs(upsConf *proxy.UpstreamConfig, set addrPortSet) (err error) 
 		return true
 	}
 
-	upsConf.Upstreams = slices.DeleteFunc(upsConf.Upstreams, delFunc)
-	for d, ups := range upsConf.DomainReservedUpstreams {
-		upsConf.DomainReservedUpstreams[d] = slices.DeleteFunc(ups, delFunc)
-	}
-	for d, ups := range upsConf.SpecifiedDomainUpstreams {
-		upsConf.SpecifiedDomainUpstreams[d] = slices.DeleteFunc(ups, delFunc)
+	filter := func(ups []upstream.Upstream) (filtered []upstream.Upstream) {
+		filtered = slices.DeleteFunc(ups, delFunc)
+		if len(ups) > 0 && len(filtered) == 0 {
+			emptied = true
+		}
+
+		return filtered
 	}
 
-	return errors.Join(errs...)
+	upsConf.Upstreams = filter(upsConf.Upstreams)
+	for d, ups := range upsConf.DomainReservedUpstreams {
+		upsConf.DomainReservedUpstreams[d] = filter(ups)
+	}
+	for d, ups := range upsConf.SpecifiedDomainUpstreams {
+		upsConf.SpecifiedDomainUpstreams[d] = filter(ups)
+	}
+
+	return emptied, errors.Join(errs...)
 }
 
 // ourAddrsSet returns an addrPortSet that contains all the configured listening

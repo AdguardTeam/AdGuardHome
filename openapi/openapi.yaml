@@ -1521,9 +1521,11 @@
         'local_ptr_upstreams':
           'type': 'array'
           'description': >
-            Upstream servers, port is optional after colon.  Empty value will
-            reset it to default values.  Comments are allowed, a comment line
-            starts with a `#` symbol.
+            Private reverse DNS servers, optionally followed by a port.  If the
+            list is empty or contains only domain-specific rules, AdGuard Home
+            uses the system resolvers as defaults, excluding its own listeners.
+            A rule such as `[/1.10.in-addr.arpa/]#` uses the default resolvers
+            for that zone.  Lines starting with `#` are comments.
           'items':
             'type': 'string'
           'example':
