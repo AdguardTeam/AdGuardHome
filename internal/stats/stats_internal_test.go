@@ -76,7 +76,7 @@ func TestStats_races(t *testing.T) {
 
 		<-waitCh
 
-		_, _ = s.getData(24)
+		_, _ = s.getData(24, nil)
 	}
 
 	const (

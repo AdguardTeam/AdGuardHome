@@ -426,9 +426,9 @@ func (s *Server) processFilteringBeforeRequest(
 		return resultCodeSuccess
 	}
 
-	s.serverLock.RLock()
-	defer s.serverLock.RUnlock()
-
+	// Filtering can look up a replacement hostname through Server.proxy,
+	// which takes serverLock for reading.  A pending writer would block
+	// that call if we already held the read lock here.
 	var err error
 	if dctx.result, err = s.filterDNSRequest(ctx, l, dctx); err != nil {
 		dctx.err = err

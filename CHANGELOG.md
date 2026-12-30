@@ -47,6 +47,16 @@ NOTE: Add new changes BELOW THIS COMMENT.
 
 - Touch tooltips in the new web interface closing when tapping on their content ([#8868]).
 
+- A successful blocklist or allowlist update could remain inactive when the other list type failed to refresh.
+
+- DNS requests could stall during reconfiguration when resolving a replacement hostname for a blocked site.
+
+- Statistics could mix two configurations during a settings change and retain more counters than needed when ranking results.
+
+- Excluded domains taking up places in the current hour's lists of most queried and most blocked domains.
+
+- Upstream response times could include durations from a different hour than the response counts, and the dashboard could return more than 100 averages.
+
 - Leading and trailing whitespace and empty lines in the *Allowed clients*, *Disallowed clients*, and *Disallowed domains* dialogs of the new web interface being trimmed or removed when saving the lists.
 
 - Uppercase ClientIDs being rejected in the *Allowed clients* and *Disallowed clients* dialogs of the new web interface ([#8817]).
