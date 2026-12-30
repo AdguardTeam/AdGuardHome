@@ -189,6 +189,7 @@ export const Dashboard = () => {
                     >
                         <div class={s.statContainer}>
                             <GeneralStatistics
+                                period={effectivePeriod()}
                                 numDnsQueries={statsState.numDnsQueries}
                                 numBlockedFiltering={statsState.numBlockedFiltering}
                                 numReplacedSafebrowsing={statsState.numReplacedSafebrowsing}

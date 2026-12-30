@@ -3,11 +3,8 @@ import { createSignal, createEffect, Show, on } from 'solid-js';
 import { ConfirmDialog } from 'panel/common/ui/ConfirmDialog';
 import { ConfigDialog } from 'panel/common/ui/ConfigDialog';
 import intl from 'panel/common/intl';
-import {
-    formatIntervalText,
-    resolveInterval,
-    buildStatsConfig,
-} from 'panel/components/Settings/helpers';
+import { resolveInterval, buildStatsConfig } from 'panel/components/Settings/helpers';
+import { formatIntervalText } from 'panel/helpers/statistics';
 
 import { setStatsConfig, statsState } from 'panel/stores/stats';
 

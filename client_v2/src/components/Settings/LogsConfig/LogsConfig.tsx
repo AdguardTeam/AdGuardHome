@@ -3,11 +3,8 @@ import { createSignal, createEffect, Show, on } from 'solid-js';
 import { ConfirmDialog } from 'panel/common/ui/ConfirmDialog';
 import { ConfigDialog } from 'panel/common/ui/ConfigDialog';
 import intl from 'panel/common/intl';
-import {
-    formatIntervalText,
-    resolveInterval,
-    buildQueryLogConfig,
-} from 'panel/components/Settings/helpers';
+import { resolveInterval, buildQueryLogConfig } from 'panel/components/Settings/helpers';
+import { formatIntervalText } from 'panel/helpers/statistics';
 import { setLogsConfig, queryLogsState } from 'panel/stores/queryLogs';
 
 import { Form, FormValues } from './Form';

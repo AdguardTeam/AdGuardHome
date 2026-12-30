@@ -12,6 +12,7 @@ import { RoutePath, SCROLL_QUERY_KEY } from 'panel/components/Routes/Paths';
 import { useIsMobile } from 'panel/hooks/useMediaQuery';
 import { DISABLE_PROTECTION_TIMINGS, ONE_SECOND_IN_MS } from 'panel/helpers/constants';
 import { msToSeconds, msToMinutes, msToHours } from 'panel/helpers/helpers';
+import { formatLastIntervalText } from 'panel/helpers/statistics';
 
 import s from './Header.module.pcss';
 
@@ -23,20 +24,7 @@ const DISABLE_PROTECTION_ITEMS = [
     { key: 'tomorrow', time: DISABLE_PROTECTION_TIMINGS.TOMORROW },
 ];
 
-export const getPeriodLabel = (interval: number) => {
-    const hours = interval / (60 * 60 * 1000);
-    if (hours === 24) {
-        return intl.getPlural('last_hours', 24);
-    }
-    const days = hours / 24;
-    if (Number.isInteger(days)) {
-        if (days === 7) return intl.getPlural('last_days', 7);
-        if (days === 30) return intl.getPlural('last_days', 30);
-        if (days === 90) return intl.getPlural('last_days', 90);
-        return intl.getPlural('last_days', days);
-    }
-    return intl.getPlural('last_hours', Math.floor(hours));
-};
+export const getPeriodLabel = (interval: number) => formatLastIntervalText(interval);
 
 const getDisableText = (key: string, time: number, now: Date = new Date()) => {
     switch (key) {
