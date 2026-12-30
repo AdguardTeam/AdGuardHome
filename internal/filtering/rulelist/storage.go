@@ -24,6 +24,16 @@ type Storage interface {
 	//
 	// TODO(d.kolyshev):  Consider changing to [service.Shutdowner].
 	io.Closer
+
+	// LoadFromCache loads the rule lists from their cache files and updates the
+	// engines.  It returns [ErrClosed] if the storage has already been closed.
+	// It must be safe for concurrent use.
+	LoadFromCache(ctx context.Context) (err error)
+
+	// IsLoadedFromCache returns true if all enabled rule lists were loaded from
+	// their cache files by LoadFromCache.  A periodic Refresh does not update
+	// this value.  It must be safe for concurrent use.
+	IsLoadedFromCache(ctx context.Context) (ok bool)
 }
 
 // EmptyStorage is a no-op implementation of the [Storage] interface.
@@ -44,10 +54,22 @@ func (EmptyStorage) Close() (err error) {
 	return nil
 }
 
+// LoadFromCache implements the [Storage] interface for EmptyStorage.  It always
+// returns nil.
+func (EmptyStorage) LoadFromCache(_ context.Context) (err error) {
+	return nil
+}
+
+// IsLoadedFromCache implements the [Storage] interface for EmptyStorage.  It
+// always returns true.
+func (EmptyStorage) IsLoadedFromCache(_ context.Context) (ok bool) {
+	return true
+}
+
 // DefaultStorage is the default rule-list storage implementation.
 type DefaultStorage struct {
-	// lifecycleMu serializes the rule-list refreshes and protects parseBuf.  It
-	// is not used by Close, see [DefaultStorage.stateMu].
+	// lifecycleMu serializes the rule-list refreshes and protects parseBuf and
+	// loadedFromCache.  It is not used by Close, see [DefaultStorage.stateMu].
 	lifecycleMu *sync.Mutex
 
 	// stateMu protects closed.  It is separate from lifecycleMu so that Close
@@ -61,6 +83,10 @@ type DefaultStorage struct {
 	cacheDir string
 	parseBuf []byte
 	maxSize  datasize.ByteSize
+
+	// loadedFromCache is true if all enabled rule lists were loaded from their
+	// cache files by LoadFromCache.  Refresh does not change it.
+	loadedFromCache bool
 
 	// closed is true if s has been closed.
 	closed bool
@@ -205,4 +231,30 @@ func (s *DefaultStorage) Refresh(ctx context.Context) (err error) {
 		s.allow.Refresh(ctx, s.parseBuf, s.httpCli, s.cacheDir, s.maxSize),
 		s.block.Refresh(ctx, s.parseBuf, s.httpCli, s.cacheDir, s.maxSize),
 	)
+}
+
+// LoadFromCache implements the [Storage] interface for *DefaultStorage.  It
+// returns [ErrClosed] if s has already been closed.
+func (s *DefaultStorage) LoadFromCache(ctx context.Context) (err error) {
+	s.lifecycleMu.Lock()
+	defer s.lifecycleMu.Unlock()
+
+	if s.isClosed() {
+		return ErrClosed
+	}
+
+	aOk := s.allow.loadFromCache(ctx, s.parseBuf, s.cacheDir)
+	bOk := s.block.loadFromCache(ctx, s.parseBuf, s.cacheDir)
+
+	s.loadedFromCache = aOk && bOk
+
+	return nil
+}
+
+// IsLoadedFromCache implements the [Storage] interface for *DefaultStorage.
+func (s *DefaultStorage) IsLoadedFromCache(_ context.Context) (ok bool) {
+	s.lifecycleMu.Lock()
+	defer s.lifecycleMu.Unlock()
+
+	return s.loadedFromCache
 }
