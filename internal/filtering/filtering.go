@@ -476,9 +476,8 @@ func (d *DNSFilter) Close() {
 var _ service.Shutdowner = (*DNSFilter)(nil)
 
 // Shutdown implements the [service.Shutdowner] interface.  It stops the
-// filtering and closes the object.  If the initial storage refresh is still in
-// progress, Shutdown waits for it to finish.  The result of an in-progress
-// periodic storage update is discarded.
+// filtering and closes the object.  The result of an in-progress periodic or
+// initial storage update is discarded.
 func (d *DNSFilter) Shutdown(ctx context.Context) (err error) {
 	if d.done != nil {
 		// Send without blocking, since the channel may already contain a token
@@ -1208,7 +1207,12 @@ func (d *DNSFilter) initFilteringStorage(ctx context.Context) (s rulelist.Storag
 		return nil, fmt.Errorf("creating rule-list storage: %w", err)
 	}
 
-	// TODO(d.kolyshev):  Load storage from cache.
+	err = storage.LoadFromCache(ctx)
+	if err != nil {
+		// Should not happen.  The only expected error here is
+		// [rulelist.ErrClosed], which cannot happen right after construction.
+		d.logger.ErrorContext(ctx, "loading rule-list storage from cache", slogutil.KeyError, err)
+	}
 
 	return storage, nil
 }
@@ -1262,8 +1266,8 @@ func (d *DNSFilter) startStorageUpdateWorker(ctx context.Context) {
 	d.storageMu.Lock()
 	defer d.storageMu.Unlock()
 
-	// The storage may have been closed already.
-	if d.storage == nil {
+	strg := d.storage
+	if strg == nil {
 		return
 	}
 
@@ -1271,13 +1275,7 @@ func (d *DNSFilter) startStorageUpdateWorker(ctx context.Context) {
 	// downloaded via the HTTP client that dials through the DNS server, which
 	// isn't created until Start.  It is done regardless of the periodic update
 	// interval, which may be zero.
-	err := d.storage.Refresh(ctx)
-	if errors.Is(err, rulelist.ErrClosed) {
-		// Discard the closed storage.
-		return
-	} else if err != nil {
-		d.logger.ErrorContext(ctx, "refreshing rule-list storage", slogutil.KeyError, err)
-	}
+	go d.refreshStorage(ctx, strg)
 
 	if ivl <= 0 {
 		return
@@ -1301,18 +1299,41 @@ func (d *DNSFilter) startStorageUpdateWorker(ctx context.Context) {
 				errHdlr.Handle(ctx, err)
 			}
 		}),
-		Refresher:         d.storage,
+		Refresher:         strg,
 		Schedule:          timeutil.NewConstSchedule(ivl),
 		RefreshOnShutdown: false,
 	})
 
-	err = d.storageWorker.Start(ctx)
+	err := d.storageWorker.Start(ctx)
 	if err != nil {
 		d.logger.ErrorContext(ctx, "starting rule-list update worker", slogutil.KeyError, err)
 	}
 }
 
+// refreshStorage refreshes strg if its rule lists have not been loaded from the
+// cache.  It is intended to be used as a goroutine.  strg must not be nil.
+func (d *DNSFilter) refreshStorage(ctx context.Context, strg rulelist.Storage) {
+	defer slogutil.RecoverAndLog(ctx, d.logger)
+
+	if strg.IsLoadedFromCache(ctx) {
+		return
+	}
+
+	err := strg.Refresh(ctx)
+	if err != nil {
+		if errors.Is(err, rulelist.ErrClosed) {
+			// Discard closed storage.
+			d.logger.DebugContext(ctx, "discarding closed storage", slogutil.KeyError, err)
+
+			return
+		}
+
+		d.logger.ErrorContext(ctx, "refreshing rule-list storage", slogutil.KeyError, err)
+	}
+}
+
 // updatesLoop initializes new filters and checks for filters updates in a loop.
+// It is intended to be used as a goroutine.
 func (d *DNSFilter) updatesLoop(ctx context.Context) {
 	defer slogutil.RecoverAndLog(ctx, d.logger)
 

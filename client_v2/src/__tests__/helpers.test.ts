@@ -441,6 +441,10 @@ describe('findAddressType', () => {
     it('should return UNKNOWN type for MAC addresses', () => {
         expect(findAddressType('00:1B:44:11:3A:B7')).toStrictEqual(ADDRESS_TYPES.UNKNOWN);
     });
+
+    it('should return CLIENT_ID type for uppercase ClientIDs', () => {
+        expect(findAddressType('My-Client-ID')).toStrictEqual(ADDRESS_TYPES.CLIENT_ID);
+    });
 });
 
 describe('countClientsStatistics', () => {

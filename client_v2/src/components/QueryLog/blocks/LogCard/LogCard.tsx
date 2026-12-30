@@ -9,6 +9,7 @@ import { Filter } from 'panel/helpers/helpers';
 import {
     formatLogDate,
     formatLogTime,
+    getClientDisplayName,
     getClientLocation,
     getProtocolName,
     getQueryReasonLabel,
@@ -44,7 +45,11 @@ type Props = {
 export const LogCard = (props: Props) => {
     const displayDomain = () => props.entry.unicodeName || props.entry.domain;
     const proto = () => getProtocolName(props.entry.client_proto);
-    const clientDetails = () => props.entry.client_info?.name || props.entry.client_id;
+    const clientDetails = () => {
+        const displayName = getClientDisplayName(props.entry);
+
+        return displayName !== props.entry.client ? displayName : '';
+    };
     const clientLocation = () => getClientLocation(props.entry.client_info?.whois);
     const statusKey = () => getQueryStatusKey(props.entry.reason);
     const reasonKey = () => getQueryReasonKey(props.entry.reason, props.entry.rules ?? []);
