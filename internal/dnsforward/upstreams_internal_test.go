@@ -2,17 +2,150 @@ package dnsforward
 
 import (
 	"net"
+	"net/netip"
 	"net/url"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/AdguardTeam/dnsproxy/upstream"
+	"github.com/AdguardTeam/golibs/container"
+	"github.com/AdguardTeam/golibs/netutil"
 	"github.com/AdguardTeam/golibs/testutil"
 	"github.com/miekg/dns"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+// staticResolvers provides fixed system resolvers for tests.
+type staticResolvers []netip.AddrPort
+
+// Addrs implements the [SystemResolvers] interface for staticResolvers.
+func (rs staticResolvers) Addrs() (addrs []netip.AddrPort) { return rs }
+
+func TestNewPrivateConfig(t *testing.T) {
+	t.Parallel()
+
+	const (
+		own      = "127.0.0.1:53"
+		system   = "127.0.0.1:5353"
+		explicit = "192.0.2.1:53"
+		zone     = "[/10.in-addr.arpa/]"
+		exclude  = "[/1.10.in-addr.arpa/]#"
+
+		noDefault = "default upstreams: no value"
+	)
+
+	self := netip.MustParseAddrPort(own)
+	resolvers := staticResolvers{self, netip.MustParseAddrPort(system)}
+
+	testCases := []struct {
+		name        string
+		wantDefault string
+		wantErr     string
+		addrs       []string
+		system      staticResolvers
+	}{{
+		name:        "empty",
+		wantDefault: system,
+		system:      resolvers,
+	}, {
+		name:        "domain_specific",
+		wantDefault: system,
+		addrs:       []string{zone + explicit, exclude},
+		system:      resolvers,
+	}, {
+		name:        "exclusion_only",
+		wantDefault: system,
+		addrs:       []string{exclude},
+		system:      resolvers,
+	}, {
+		name:        "explicit_default",
+		wantDefault: explicit,
+		addrs:       []string{explicit, exclude},
+		system:      resolvers,
+	}, {
+		name:        "mixed_zone",
+		wantDefault: system,
+		addrs:       []string{zone + own, zone + explicit},
+		system:      resolvers,
+	}, {
+		name:    "own_default",
+		wantErr: noDefault,
+		addrs:   []string{own, zone + explicit},
+		system:  resolvers,
+	}, {
+		name:    "own_domain_specific",
+		wantErr: noDefault,
+		addrs:   []string{zone + own},
+		system:  resolvers,
+	}, {
+		name:    "own_exact_with_wildcard",
+		wantErr: noDefault,
+		addrs:   []string{"[/d.f.ip6.arpa/]" + own, "[/*.d.f.ip6.arpa/]" + explicit},
+		system:  resolvers,
+	}, {
+		name:    "no_usable_system_resolver",
+		wantErr: noDefault,
+		addrs:   []string{zone + explicit},
+		system:  staticResolvers{self},
+	}, {
+		name:    "non_private",
+		wantErr: `reversed subnet in "8.in-addr.arpa." is not private`,
+		addrs:   []string{"[/8.in-addr.arpa/]#"},
+		system:  resolvers,
+	}, {
+		name:    "comments_only",
+		wantErr: "no upstream specified",
+		addrs:   []string{"# comment"},
+		system:  resolvers,
+	}}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			rs := slices.Clone(tc.system)
+			uc, err := newPrivateConfig(
+				t.Context(),
+				testLogger,
+				tc.addrs,
+				container.NewMapSet(self),
+				rs,
+				netutil.SubnetSetFunc(netutil.IsLocallyServed),
+				newValidationUpstreamOptions(),
+			)
+			testutil.CleanupAndRequireSuccess(t, uc.Close)
+
+			assert.Equal(t, tc.system, rs)
+			if tc.wantErr != "" {
+				var rdnsErr *PrivateRDNSError
+				require.ErrorAs(t, err, &rdnsErr)
+
+				assert.EqualError(t, err, tc.wantErr)
+
+				return
+			}
+
+			require.NoError(t, err)
+			require.Len(t, uc.Upstreams, 1)
+
+			assert.Equal(t, tc.wantDefault, uc.Upstreams[0].Address())
+			if slices.Contains(tc.addrs, exclude) {
+				assert.Contains(t, uc.DomainReservedUpstreams, "1.10.in-addr.arpa.")
+				assert.Empty(t, uc.DomainReservedUpstreams["1.10.in-addr.arpa."])
+			}
+
+			if slices.Contains(tc.addrs, zone+explicit) {
+				ups := uc.DomainReservedUpstreams["10.in-addr.arpa."]
+				require.Len(t, ups, 1)
+
+				assert.Equal(t, explicit, ups[0].Address())
+			}
+		})
+	}
+}
 
 func TestUpstreamConfigValidator(t *testing.T) {
 	pt := testutil.NewPanicT(t)

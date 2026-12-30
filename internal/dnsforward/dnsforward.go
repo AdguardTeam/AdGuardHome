@@ -669,6 +669,8 @@ func (s *Server) prepareLocalResolvers(ctx context.Context) (uc *proxy.UpstreamC
 	addrs := s.conf.LocalPTRResolvers
 	uc, err = newPrivateConfig(ctx, s.logger, addrs, ownAddrs, s.sysResolvers, s.privateNets, opts)
 	if err != nil {
+		err = errors.WithDeferred(err, uc.Close())
+
 		return nil, fmt.Errorf("preparing resolvers: %w", err)
 	}
 

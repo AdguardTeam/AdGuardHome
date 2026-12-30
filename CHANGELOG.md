@@ -35,6 +35,10 @@ NOTE: Add new changes BELOW THIS COMMENT.
 
   This is [GHSA-cjhf-r4mv-jm8j]. We thank @NotAFlightRisk for reporting this security issue.
 
+### Added
+
+- Private reverse DNS now uses the system resolvers as defaults when all configured rules are domain-specific ([#4292]).
+
 ### Fixed
 
 - The *Top clients* column and mobile card label in the new web interface showing *IP address* instead of *Identifier*, and client names shown before identifiers on the *Dashboard* and in the *Query log* ([#8742]).
@@ -51,6 +55,7 @@ NOTE: Add new changes BELOW THIS COMMENT.
 
 - Uppercase ClientIDs being rejected in the *Allowed clients* and *Disallowed clients* dialogs of the new web interface ([#8817]).
 
+[#4292]:                https://github.com/AdguardTeam/AdGuardHome/issues/4292
 [#8742]:                https://github.com/AdguardTeam/AdGuardHome/issues/8742
 [#8868]:                https://github.com/AdguardTeam/AdGuardHome/issues/8868
 [#8882]:                https://github.com/AdguardTeam/AdGuardHome/issues/8882

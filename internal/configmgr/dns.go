@@ -79,12 +79,11 @@ type DNSConfig struct {
 	// This field is ignored if [IpsetListFileName] is set.
 	IpsetList []string `yaml:"ipset"`
 
-	// PrivateRDNSResolvers is the slice of addresses to be used as upstreams
-	// for private requests.  It's only used for PTR, SOA, and NS queries,
-	// containing an ARPA subdomain, came from the the client with private
-	// address.  The address considered private according to PrivateNets.
+	// PrivateRDNSResolvers lists the upstreams for PTR, SOA, and NS queries
+	// for private reverse zones from clients in PrivateNets.
 	//
-	// If empty, the OS-provided resolvers are used for private requests.
+	// The system resolvers serve as defaults when the list is empty or
+	// contains only domain-specific rules.
 	PrivateRDNSResolvers []string `yaml:"local_ptr_upstreams"`
 
 	// UpstreamDNS is the list of upstream DNS servers.
