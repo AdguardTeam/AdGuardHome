@@ -43,6 +43,9 @@ NOTE: Add new changes BELOW THIS COMMENT.
 
 - The upstream test in the new web interface reporting success when file-based upstreams were skipped, results contained warnings, or no servers were tested ([#8883]).
 
+- Touch tooltips in the new web interface closing when tapping on their content ([#8868]).
+
+[#8868]:                https://github.com/AdguardTeam/AdGuardHome/issues/8868
 [#8882]:                https://github.com/AdguardTeam/AdGuardHome/issues/8882
 [#8883]:                https://github.com/AdguardTeam/AdGuardHome/issues/8883
 [#8904]:                https://github.com/AdguardTeam/AdGuardHome/issues/8904
