@@ -103,6 +103,22 @@ describe('setAccessList', () => {
         });
     });
 
+    it('trims whitespace around lines and skips empty lines before saving', async () => {
+        await setAccessList({
+            allowed_clients: ' 1.1.1.1 \n\n  2.2.2.2  ',
+            disallowed_clients: ' 3.3.3.3\t',
+            blocked_hosts: ' badhost.com \n evil.com ',
+        });
+        expect(mocks.accessSet).toHaveBeenCalledWith({
+            allowed_clients: ['1.1.1.1', '2.2.2.2'],
+            disallowed_clients: ['3.3.3.3'],
+            blocked_hosts: ['badhost.com', 'evil.com'],
+        });
+        expect(accessState.allowed_clients).toBe('1.1.1.1\n2.2.2.2');
+        expect(accessState.disallowed_clients).toBe('3.3.3.3');
+        expect(accessState.blocked_hosts).toBe('badhost.com\nevil.com');
+    });
+
     it('keeps the lists that the caller did not pass', async () => {
         await setAccessList({ allowed_clients: '1.1.1.1' });
         expect(mocks.accessSet).toHaveBeenCalledWith({
