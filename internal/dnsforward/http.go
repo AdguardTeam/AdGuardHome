@@ -287,8 +287,9 @@ func newValidationUpstreamOptions() (opts *upstream.Options) {
 	}
 }
 
-// validate returns an error if any field of req is invalid.  l, ownAddrs,
-// sysResolvers and privateNets must not be nil.
+// validate checks all settings except the cache, which [Server.setConfig]
+// validates under the server lock.  l, ownAddrs, sysResolvers and privateNets
+// must not be nil.
 //
 // TODO(s.chzhen):  Parse, don't validate.
 func (req *jsonDNSConfig) validate(
@@ -298,7 +299,6 @@ func (req *jsonDNSConfig) validate(
 	sysResolvers SystemResolvers,
 	privateNets netutil.SubnetSet,
 	curUpstreamFile string,
-	curCacheSize uint32,
 ) (err error) {
 	defer func() { err = errors.Annotate(err, "validating dns config: %w") }()
 
@@ -327,12 +327,6 @@ func (req *jsonDNSConfig) validate(
 	}
 
 	err = req.checkUpstreamMode()
-	if err != nil {
-		// Don't wrap the error since it's informative enough as is.
-		return err
-	}
-
-	err = req.validateCacheSettings(curCacheSize)
 	if err != nil {
 		// Don't wrap the error since it's informative enough as is.
 		return err
@@ -495,8 +489,8 @@ func (req *jsonDNSConfig) validateUpstreamDNSFile(current string) (err error) {
 }
 
 // validateCacheSettings returns an error if the cache configuration is invalid.
-func (req *jsonDNSConfig) validateCacheSettings(curCacheSize uint32) (err error) {
-	err = req.validateCacheSize(curCacheSize)
+func (req *jsonDNSConfig) validateCacheSettings(cur *Config) (err error) {
+	err = req.validateCacheSize(cur.CacheSize)
 	if err != nil {
 		// Don't wrap the error because it's informative enough as is.
 		return err
@@ -506,14 +500,10 @@ func (req *jsonDNSConfig) validateCacheSettings(curCacheSize uint32) (err error)
 		return nil
 	}
 
-	var minTTL, maxTTL uint32
-	if req.CacheMinTTL != nil {
-		minTTL = *req.CacheMinTTL
-	}
-
-	if req.CacheMaxTTL != nil {
-		maxTTL = *req.CacheMaxTTL
-	}
+	// An omitted bound retains its current value.  An explicit zero clears it.
+	minTTL, maxTTL := cur.CacheMinTTL, cur.CacheMaxTTL
+	setIfNotNil(&minTTL, req.CacheMinTTL)
+	setIfNotNil(&maxTTL, req.CacheMaxTTL)
 
 	return validateCacheTTL(minTTL, maxTTL)
 }
@@ -609,24 +599,28 @@ func (s *Server) handleSetConfig(w http.ResponseWriter, r *http.Request) {
 
 	// TODO(e.burkov):  Investigate, if there are other fields requiring
 	// protection by [Server.serverLock].
-	var cacheSize uint32
 	var upsFile string
 	func() {
 		s.serverLock.RLock()
 		defer s.serverLock.RUnlock()
 
-		cacheSize = s.conf.CacheSize
 		upsFile = s.conf.UpstreamDNSFileName
 	}()
 
-	err = req.validate(ctx, s.logger, ourAddrs, s.sysResolvers, s.privateNets, upsFile, cacheSize)
+	err = req.validate(ctx, s.logger, ourAddrs, s.sysResolvers, s.privateNets, upsFile)
 	if err != nil {
 		aghhttp.ErrorAndLog(ctx, l, r, w, http.StatusBadRequest, "%s", err)
 
 		return
 	}
 
-	restart := s.setConfig(req)
+	restart, err := s.setConfig(req)
+	if err != nil {
+		aghhttp.ErrorAndLog(ctx, l, r, w, http.StatusBadRequest, "%s", err)
+
+		return
+	}
+
 	s.conf.ConfModifier.Apply(ctx)
 
 	if restart {
@@ -637,11 +631,17 @@ func (s *Server) handleSetConfig(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// setConfig sets the server parameters.  shouldRestart is true if the server
-// should be restarted to apply changes.
-func (s *Server) setConfig(dc *jsonDNSConfig) (shouldRestart bool) {
+// setConfig validates cache settings before updating the server parameters.
+// shouldRestart reports whether the changes require a server restart.
+func (s *Server) setConfig(dc *jsonDNSConfig) (shouldRestart bool, err error) {
 	s.serverLock.Lock()
 	defer s.serverLock.Unlock()
+
+	// Validate against the same settings that the partial update will modify.
+	err = dc.validateCacheSettings(&s.conf.Config)
+	if err != nil {
+		return false, fmt.Errorf("validating dns config: %w", err)
+	}
 
 	if dc.BlockingMode != nil {
 		s.dnsFilter.SetBlockingMode(*dc.BlockingMode, dc.BlockingIPv4, dc.BlockingIPv6)
@@ -666,7 +666,7 @@ func (s *Server) setConfig(dc *jsonDNSConfig) (shouldRestart bool) {
 	setIfNotNil(&s.conf.EnableDNSSEC, dc.DNSSECEnabled)
 	setIfNotNil(&s.conf.AAAADisabled, dc.DisableIPv6)
 
-	return s.setConfigRestartable(dc)
+	return s.setConfigRestartable(dc), nil
 }
 
 // mustParseUpstreamMode returns an upstream mode parsed from jsonUpstreamMode.

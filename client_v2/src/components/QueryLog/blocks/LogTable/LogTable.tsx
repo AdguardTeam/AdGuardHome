@@ -36,7 +36,7 @@ type Props = {
     filters: Filter[];
     services: Service[];
     whitelistFilters: Filter[];
-    persistentClientIds: string[];
+    persistentClientIds: ReadonlySet<string>;
     persistentClientsLoaded: boolean;
 };
 

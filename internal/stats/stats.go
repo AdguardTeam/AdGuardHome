@@ -6,11 +6,11 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"io/fs"
 	"log/slog"
 	"net/netip"
 	"os"
 	"sync"
-	"sync/atomic"
 	"time"
 
 	"github.com/AdguardTeam/AdGuardHome/internal/agh"
@@ -108,13 +108,17 @@ type StatsCtx struct {
 	// It must not be nil.
 	logger *slog.Logger
 
-	// currMu protects curr.
+	// lifecycleMu serializes clear and Close.  Acquire it before currMu.
+	lifecycleMu *sync.Mutex
+
+	// currMu protects curr and its association with db.
 	currMu *sync.RWMutex
-	// curr is the actual statistics collection result.
+	// curr is the actual statistics collection result, or nil after Close.
 	curr *unit
 
-	// db is the opened statistics database, if any.
-	db atomic.Pointer[bbolt.DB]
+	// db is the open database, or nil during reset and after Close.
+	// It is protected by currMu.
+	db *bbolt.DB
 
 	// unitIDGen is the function that generates an identifier for the current
 	// unit.  It's here for only testing purposes.
@@ -162,6 +166,7 @@ func New(conf Config) (s *StatsCtx, err error) {
 
 	s = &StatsCtx{
 		logger:         conf.Logger,
+		lifecycleMu:    &sync.Mutex{},
 		currMu:         &sync.RWMutex{},
 		httpReg:        conf.HTTPReg,
 		configModifier: conf.ConfigModifier,
@@ -180,17 +185,18 @@ func New(conf Config) (s *StatsCtx, err error) {
 
 	// TODO(e.burkov):  Move the code below to the Start method.
 
-	err = s.openDB()
+	db, err := s.openDB()
 	if err != nil {
 		return nil, fmt.Errorf("opening database: %w", err)
 	}
+	s.db = db
 
 	var udb *unitDB
 	id := s.unitIDGen()
 
-	tx, err := s.db.Load().Begin(true)
+	tx, err := db.Begin(true)
 	if err != nil {
-		return nil, fmt.Errorf("opening a transaction: %w", err)
+		return nil, errors.WithDeferred(fmt.Errorf("opening a transaction: %w", err), db.Close())
 	}
 
 	deleted := s.deleteOldUnits(tx, id-uint32(s.limit.Hours())-1)
@@ -240,7 +246,18 @@ func (s *StatsCtx) Start() {
 
 // Close implements the [io.Closer] interface for *StatsCtx.
 func (s *StatsCtx) Close() (err error) {
-	db := s.db.Swap(nil)
+	s.lifecycleMu.Lock()
+	defer s.lifecycleMu.Unlock()
+
+	// Detach the last unit to stop periodicFlush, even if a previous reset
+	// failed to reopen the database.
+	s.currMu.Lock()
+	curr := s.curr
+	s.curr = nil
+	db := s.db
+	s.db = nil
+	s.currMu.Unlock()
+
 	if db == nil {
 		return nil
 	}
@@ -253,12 +270,7 @@ func (s *StatsCtx) Close() (err error) {
 		err = errors.WithDeferred(err, cerr)
 	}()
 
-	// NOTE:  This mutex, when combined with the database transaction, is
-	// required to be locked first.
-	s.currMu.RLock()
-	defer s.currMu.RUnlock()
-
-	udb := s.curr.serialize()
+	udb := curr.serialize()
 
 	tx, err := db.Begin(true)
 	if err != nil {
@@ -266,7 +278,7 @@ func (s *StatsCtx) Close() (err error) {
 	}
 	defer func() { err = errors.WithDeferred(err, finishTxn(tx, err == nil)) }()
 
-	return s.flushUnitToDB(udb, tx, s.curr.id)
+	return s.flushUnitToDB(udb, tx, curr.id)
 }
 
 // Update implements the [Interface] interface for *StatsCtx.  e must not be
@@ -381,12 +393,9 @@ func (s *StatsCtx) deleteOldUnits(tx *bbolt.Tx, firstID uint32) (deleted int) {
 	return deleted
 }
 
-// openDB returns an error if the database can't be opened from the specified
-// file.  It's safe for concurrent use.
-func (s *StatsCtx) openDB() (err error) {
+// openDB opens the statistics database.
+func (s *StatsCtx) openDB() (db *bbolt.DB, err error) {
 	s.logger.Debug("opening database")
-
-	var db *bbolt.DB
 
 	db, err = bbolt.Open(s.filename, aghos.DefaultPermFile, nil)
 	if err != nil {
@@ -404,14 +413,12 @@ Please read the explanation here: https://github.com/AdguardTeam/AdGuardHome/wik
 			)
 		}
 
-		return err
+		return nil, err
 	}
 
-	defer s.logger.Debug("database opened")
+	s.logger.Debug("database opened")
 
-	s.db.Store(db)
-
-	return nil
+	return db, nil
 }
 
 func (s *StatsCtx) flush() (cont bool, sleepFor time.Duration) {
@@ -441,9 +448,9 @@ func (s *StatsCtx) flush() (cont bool, sleepFor time.Duration) {
 // flushDB flushes the unit to the database.  confMu and currMu are expected to
 // be locked.
 func (s *StatsCtx) flushDB(id, limit uint32, ptr *unit) (cont bool, sleepFor time.Duration) {
-	db := s.db.Load()
+	db := s.db
 	if db == nil {
-		return true, 0
+		return true, time.Second
 	}
 
 	isCommitable := true
@@ -451,7 +458,7 @@ func (s *StatsCtx) flushDB(id, limit uint32, ptr *unit) (cont bool, sleepFor tim
 	if err != nil {
 		s.logger.Error("opening transaction", slogutil.KeyError, err)
 
-		return true, 0
+		return true, time.Second
 	}
 	defer func() {
 		if err = finishTxn(tx, isCommitable); err != nil {
@@ -498,23 +505,26 @@ func (s *StatsCtx) periodicFlush() {
 	s.logger.Debug("periodic flushing finished")
 }
 
-// Reset counters and clear database
+// clear resets the counters and clears the database.
 func (s *StatsCtx) clear() (err error) {
 	defer func() { err = errors.Annotate(err, "clearing: %w") }()
 
-	db := s.db.Swap(nil)
-	if db != nil {
-		var tx *bbolt.Tx
-		tx, err = db.Begin(true)
-		if err != nil {
-			s.logger.Error("opening transaction", slogutil.KeyError, err)
-		} else if err = finishTxn(tx, false); err != nil {
-			// Don't wrap the error since it's informative enough as is.
-			return err
-		}
+	s.lifecycleMu.Lock()
+	defer s.lifecycleMu.Unlock()
 
-		// Active transactions will continue using database, but new ones won't
-		// be created.
+	// Wait for active transactions and detach the database.  Release currMu
+	// during file operations so that updates can continue.
+	s.currMu.Lock()
+	closed := s.curr == nil
+	db := s.db
+	s.db = nil
+	s.currMu.Unlock()
+
+	if closed {
+		return errors.Error("statistics closed")
+	}
+
+	if db != nil {
 		err = db.Close()
 		if err != nil {
 			return fmt.Errorf("closing database: %w", err)
@@ -524,38 +534,45 @@ func (s *StatsCtx) clear() (err error) {
 		s.logger.Debug("database closed")
 	}
 
-	err = os.Remove(s.filename)
-	if err != nil {
-		s.logger.Error("removing", slogutil.KeyError, err)
+	removeErr := os.Remove(s.filename)
+	if errors.Is(removeErr, fs.ErrNotExist) {
+		removeErr = nil
 	}
 
-	err = s.openDB()
+	// If removal failed, try to resume using the original database and
+	// preserve the current unit instead of reporting a successful reset.
+	db, err = s.openDB()
 	if err != nil {
-		s.logger.Error("opening database", slogutil.KeyError, err)
+		return fmt.Errorf("opening database: %w", err)
 	}
-
-	// Use defer to unlock the mutex as soon as possible.
-	defer s.logger.Debug("cleared")
 
 	s.currMu.Lock()
-	defer s.currMu.Unlock()
+	if removeErr == nil {
+		s.curr = newUnit(s.unitIDGen())
+	}
+	s.db = db
+	s.currMu.Unlock()
 
-	s.curr = newUnit(s.unitIDGen())
+	if removeErr != nil {
+		return fmt.Errorf("removing database: %w", removeErr)
+	}
+
+	s.logger.Debug("cleared")
 
 	return nil
 }
 
 // loadUnits returns stored units from the database and current unit ID.
 func (s *StatsCtx) loadUnits(limit uint32) (units []*unitDB, curID uint32) {
-	db := s.db.Load()
-	if db == nil {
-		return nil, 0
-	}
-
 	// NOTE:  This mutex, when combined with the database transaction, is
 	// required to be locked first.
 	s.currMu.RLock()
 	defer s.currMu.RUnlock()
+
+	db := s.db
+	if db == nil {
+		return nil, 0
+	}
 
 	// Use writable transaction to ensure any ongoing writable transaction is
 	// taken into account.

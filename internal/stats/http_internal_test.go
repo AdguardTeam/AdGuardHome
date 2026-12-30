@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -143,7 +144,7 @@ func populateTestData(tb testing.TB, s *StatsCtx) {
 		NTotal:  1,
 	}
 
-	db := s.db.Load()
+	db := s.db
 	tx, err := db.Begin(true)
 	require.NoError(tb, err)
 
@@ -159,6 +160,19 @@ func populateTestData(tb testing.TB, s *StatsCtx) {
 		ProcessingTime: 3 * time.Minute,
 		Result:         RNotFiltered,
 	})
+}
+
+func TestStatsCtx_handleStatsReset_reopenError(t *testing.T) {
+	s := newTestStatsCtx(t, Config{Enabled: true})
+	testutil.CleanupAndRequireSuccess(t, s.Close)
+
+	s.filename = filepath.Join(t.TempDir(), "missing", "stats.db")
+	w := httptest.NewRecorder()
+	r := httptest.NewRequest(http.MethodPost, "/control/stats_reset", nil)
+	s.handleStatsReset(w, r)
+
+	assert.Equal(t, http.StatusInternalServerError, w.Code)
+	assert.Equal(t, "stats: reset failed\n", w.Body.String())
 }
 
 func TestStatsCtx_handleStats(t *testing.T) {

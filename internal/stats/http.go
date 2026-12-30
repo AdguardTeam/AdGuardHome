@@ -12,6 +12,7 @@ import (
 	"github.com/AdguardTeam/AdGuardHome/internal/aghalg"
 	"github.com/AdguardTeam/AdGuardHome/internal/aghhttp"
 	"github.com/AdguardTeam/AdGuardHome/internal/aghnet"
+	"github.com/AdguardTeam/golibs/logutil/slogutil"
 	"github.com/AdguardTeam/golibs/validate"
 )
 
@@ -218,15 +219,9 @@ func (s *StatsCtx) handlePutStatsConfig(w http.ResponseWriter, r *http.Request) 
 func (s *StatsCtx) handleStatsReset(w http.ResponseWriter, r *http.Request) {
 	err := s.clear()
 	if err != nil {
-		aghhttp.ErrorAndLog(
-			r.Context(),
-			s.logger,
-			r,
-			w,
-			http.StatusInternalServerError,
-			"stats: %s",
-			err,
-		)
+		// Database errors can include the local file name.
+		s.logger.ErrorContext(r.Context(), "resetting statistics", slogutil.KeyError, err)
+		http.Error(w, "stats: reset failed", http.StatusInternalServerError)
 	}
 }
 

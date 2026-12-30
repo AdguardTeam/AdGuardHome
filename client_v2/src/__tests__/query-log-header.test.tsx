@@ -1,4 +1,4 @@
-import { createSignal } from 'solid-js';
+import { createEffect, createSignal } from 'solid-js';
 import { render, screen, fireEvent, cleanup } from '@solidjs/testing-library';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -10,11 +10,13 @@ vi.mock('panel/common/intl', async () =>
 
 const renderHeader = (initialSearch = '') => {
     const [currentSearch, setCurrentSearch] = createSignal(initialSearch);
+    const [searchResetToken, setSearchResetToken] = createSignal(0);
     const onSearch = vi.fn();
 
     render(() => (
         <Header
             currentSearch={currentSearch()}
+            searchResetToken={searchResetToken()}
             currentStatus="all"
             currentReason="all"
             isLoading={false}
@@ -25,7 +27,7 @@ const renderHeader = (initialSearch = '') => {
         />
     ));
 
-    return { setCurrentSearch, onSearch };
+    return { setCurrentSearch, setSearchResetToken, onSearch };
 };
 
 const searchInput = () => screen.getByTestId('query-log-search-input') as HTMLInputElement;
@@ -57,12 +59,73 @@ describe('QueryLog Header search input', () => {
         expect(searchInput().value).toBe('A ');
     });
 
+    it('syncs the input when a new route replaces the stored search during mount', () => {
+        const [currentSearch, setCurrentSearch] = createSignal('five.ads.example');
+        const onSearch = vi.fn();
+
+        render(() => {
+            // QueryLog applies the dashboard link in its first effect, before
+            // the header has subscribed to changes to the store.
+            createEffect(() => setCurrentSearch(''));
+            return (
+                <Header
+                    currentSearch={currentSearch()}
+                    currentStatus="blocked"
+                    currentReason="FilteredBlackList"
+                    isLoading={false}
+                    onSearch={onSearch}
+                    onRefresh={vi.fn()}
+                    onStatusFilterChange={vi.fn()}
+                    onReasonFilterChange={vi.fn()}
+                />
+            );
+        });
+
+        expect(searchInput().value).toBe('');
+        expect(onSearch).not.toHaveBeenCalled();
+    });
+
     it('applies an external search value', () => {
         const { setCurrentSearch } = renderHeader();
 
         setCurrentSearch('blocked.example');
 
         expect(searchInput().value).toBe('blocked.example');
+    });
+
+    it('does not replace a new route with a pending search', () => {
+        const { setCurrentSearch, onSearch } = renderHeader();
+
+        typeIntoSearch('old.example');
+        setCurrentSearch('new.example');
+        vi.advanceTimersByTime(500);
+
+        expect(onSearch).not.toHaveBeenCalled();
+        expect(searchInput().value).toBe('new.example');
+    });
+
+    it('cancels pending typing when navigation keeps the same search', () => {
+        const { setSearchResetToken, onSearch } = renderHeader('original.example');
+
+        typeIntoSearch('pending.example');
+        setSearchResetToken(1);
+        vi.advanceTimersByTime(500);
+
+        expect(onSearch).not.toHaveBeenCalled();
+        expect(searchInput().value).toBe('original.example');
+    });
+
+    it('keeps new typing pending when an earlier submission is echoed back', () => {
+        const { setCurrentSearch, onSearch } = renderHeader();
+
+        typeIntoSearch('alpha');
+        vi.advanceTimersByTime(500);
+        typeIntoSearch('alphabet');
+        setCurrentSearch('alpha');
+        vi.advanceTimersByTime(500);
+
+        expect(onSearch).toHaveBeenCalledTimes(2);
+        expect(onSearch).toHaveBeenLastCalledWith('alphabet');
     });
 
     it('applies an external value that repeats an earlier submission', () => {

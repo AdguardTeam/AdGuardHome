@@ -731,3 +731,88 @@ func BenchmarkSafeBrowsing_parallel(b *testing.B) {
 	//	cpu: Apple M3
 	//	BenchmarkSafeBrowsing_parallel-8   	 1040792	      1076 ns/op	    1472 B/op	      43 allocs/op
 }
+
+func TestDNSFilter_allowlistReload(t *testing.T) {
+	t.Parallel()
+
+	block := []Filter{{
+		ID:   1,
+		Data: []byte("||ads.example^\n@@||ok.ads.example^\n||alias.example^$dnsrewrite=192.0.2.1\n"),
+	}}
+	allow := []Filter{{ID: 2, Data: []byte("||ads.example^\n")}}
+	d, settings := newForTest(t, nil, block)
+	t.Cleanup(d.Close)
+
+	check := func(want Reason) {
+		t.Helper()
+
+		assert.Equal(t, want == NotFilteredAllowList, d.filteringEngineAllow != nil)
+		assert.Equal(t, want == NotFilteredAllowList, d.rulesStorageAllow != nil)
+
+		for _, tc := range []struct {
+			host string
+			want Reason
+		}{
+			{"ads.example", want},
+			{"ok.ads.example", NotFilteredAllowList},
+			{"other.example", NotFilteredNotFound},
+			{"alias.example", RewrittenRule},
+		} {
+			res, err := d.CheckHost(tc.host, dns.TypeA, settings)
+			require.NoError(t, err)
+			assert.Equal(t, tc.want, res.Reason, tc.host)
+			assert.Equal(t, tc.want == FilteredBlockList, res.IsFiltered, tc.host)
+		}
+
+		res, err := d.CheckHostRules("ads.example", dns.TypeCNAME, settings)
+		require.NoError(t, err)
+		assert.Equal(t, want, res.Reason)
+	}
+
+	check(FilteredBlockList)
+
+	require.NoError(t, d.setFilters(t.Context(), block, allow, false))
+	check(NotFilteredAllowList)
+
+	require.NoError(t, d.setFilters(t.Context(), block, nil, false))
+	check(FilteredBlockList)
+}
+
+func BenchmarkDNSFilter_separateAllowlist(b *testing.B) {
+	var data bytes.Buffer
+	for i := range 10_000 {
+		fmt.Fprintf(&data, "||ad-%05d.example^\n", i)
+	}
+
+	block := []Filter{{ID: 1, Data: data.Bytes()}}
+	allow := []Filter{{ID: 2, Data: []byte("||ad-09999.example^\n")}}
+	d, settings := newForTest(b, nil, block)
+	b.Cleanup(d.Close)
+
+	for _, tc := range []struct {
+		name  string
+		allow []Filter
+		host  string
+		want  Reason
+	}{
+		{"allowed", nil, "plain.example", NotFilteredNotFound},
+		{"blocked", nil, "ad-09999.example", FilteredBlockList},
+		{"allowlist_hit", allow, "ad-09999.example", NotFilteredAllowList},
+		{"allowlist_miss", allow, "plain.example", NotFilteredNotFound},
+	} {
+		b.Run(tc.name, func(b *testing.B) {
+			require.NoError(b, d.setFilters(b.Context(), block, tc.allow, false))
+			res, err := d.CheckHost(tc.host, dns.TypeA, settings)
+			require.NoError(b, err)
+			require.Equal(b, tc.want, res.Reason)
+
+			b.ReportAllocs()
+			for b.Loop() {
+				res, err = d.CheckHost(tc.host, dns.TypeA, settings)
+				if err != nil || res.Reason != tc.want {
+					b.Fatal(err, res.Reason)
+				}
+			}
+		})
+	}
+}
