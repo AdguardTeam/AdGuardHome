@@ -223,7 +223,7 @@ export const Dashboard = () => {
 
                             <UpstreamAvgTime
                                 topUpstreamsAvgTime={statsState.topUpstreamsAvgTime}
-                                avgProcessingTime={statsState.avgProcessingTime}
+                                avgUpstreamResponseTime={statsState.avgUpstreamResponseTime}
                                 period={effectivePeriod()}
                             />
                         </div>
