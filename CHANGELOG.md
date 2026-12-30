@@ -39,6 +39,8 @@ NOTE: Add new changes BELOW THIS COMMENT.
 
 - The *Top clients* column and mobile card label in the new web interface showing *IP address* instead of *Identifier*, and client names shown before identifiers on the *Dashboard* and in the *Query log* ([#8742]).
 
+- Unnecessary memory allocations when checking DNS answers and HTTPS address hints against filtering rules.
+
 - The dashboard DNS queries tooltip in the new web interface now shows the selected statistics period ([#8882]).
 
 - The left sidebar in the new web interface no longer jumps when new query log entries load during scroll, and the Query Log page no longer shows the footer ([#8904]).
