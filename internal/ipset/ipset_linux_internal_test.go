@@ -225,20 +225,12 @@ func BenchmarkManager_Add_unrelatedAnswers(b *testing.B) {
 	ip4s := []net.IP{{192, 0, 2, 1}}
 	ip6s := []net.IP{net.ParseIP("2001:db8::1")}
 	ctx := b.Context()
-	for _, tc := range []struct {
-		name   string
-		host   string
-		v4, v6 []net.IP
-	}{
-		{"unmatched", "www.example.net", ip4s, nil},
-		{"no_addresses", "example.org", nil, nil},
-		{"other_family", "example.org", nil, ip6s},
-	} {
-		b.Run(tc.name, func(b *testing.B) {
+	run := func(name, host string, v4, v6 []net.IP) {
+		b.Run(name, func(b *testing.B) {
 			b.ReportAllocs()
 			b.RunParallel(func(pb *testing.PB) {
 				for pb.Next() {
-					n, err := m.Add(ctx, tc.host, tc.v4, tc.v6)
+					n, err := m.Add(ctx, host, v4, v6)
 					if err != nil || n != 0 {
 						b.Errorf("unexpected result: %d, %v", n, err)
 
@@ -248,6 +240,10 @@ func BenchmarkManager_Add_unrelatedAnswers(b *testing.B) {
 			})
 		})
 	}
+
+	run("unmatched", "www.example.net", ip4s, nil)
+	run("no_addresses", "example.org", nil, nil)
+	run("other_family", "example.org", nil, ip6s)
 }
 
 func TestManager_Add(t *testing.T) {
