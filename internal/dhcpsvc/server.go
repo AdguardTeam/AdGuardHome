@@ -342,16 +342,19 @@ func (srv *DHCPServer) Reset(ctx context.Context) (err error) {
 	srv.leasesMu.Lock()
 	defer srv.leasesMu.Unlock()
 
+	// Clear the index first, since it stores the leases, so that the
+	// interfaces keep their leases if the storing fails.
+	err = srv.leases.clear(ctx)
+	if err != nil {
+		// Don't wrap the error since there is already an annotation deferred.
+		return err
+	}
+
 	for _, iface := range srv.interfaces4 {
 		iface.common.reset()
 	}
 	for _, iface := range srv.interfaces6 {
 		iface.common.reset()
-	}
-	err = srv.leases.clear(ctx)
-	if err != nil {
-		// Don't wrap the error since there is already an annotation deferred.
-		return err
 	}
 
 	srv.logger.DebugContext(ctx, "reset leases")
@@ -372,15 +375,10 @@ func (srv *DHCPServer) AddLease(ctx context.Context, l *Lease) (err error) {
 	srv.leasesMu.Lock()
 	defer srv.leasesMu.Unlock()
 
-	err = srv.leases.add(l, iface)
+	err = srv.leases.add(ctx, l, iface)
 	if err != nil {
 		// Don't wrap the error since there is already an annotation deferred.
 		return err
-	}
-
-	err = srv.leases.dbStore(ctx)
-	if err != nil {
-		return fmt.Errorf("storing leases: %w", err)
 	}
 
 	iface.logger.DebugContext(
@@ -430,7 +428,7 @@ func (srv *DHCPServer) UpdateStaticLease(ctx context.Context, l *Lease) (err err
 func (srv *DHCPServer) RemoveLease(ctx context.Context, l *Lease) (err error) {
 	defer func() { err = errors.Annotate(err, "removing lease: %w") }()
 
-	iface, err := ifaceForAddr(l.IP, srv.interfaces4, srv.interfaces6)
+	iface, err := ifaceForLease(l, srv.interfaces4, srv.interfaces6)
 	if err != nil {
 		// Don't wrap the error since it's already informative enough as is.
 		return err
@@ -557,8 +555,7 @@ func ifaceForLease(
 	} else {
 		dhcpIface, ok := ifaces6.findBySubnet(l.IP)
 		if ok {
-			// TODO(e.burkov):  Implement validation for IPv6 static addresses.
-			return dhcpIface.common, nil
+			return dhcpIface.common, dhcpIface.validateStaticAddr(l.IP)
 		}
 	}
 

@@ -31,7 +31,9 @@ vi.mock('panel/stores/dashboard', () => ({
 vi.mock('panel/common/ui/Header', () => ({ Header: (): null => null }));
 vi.mock('panel/common/ui/Banners', () => ({ Banners: (): null => null }));
 vi.mock('panel/common/ui/Sidebar', () => ({ Sidebar: (): null => null }));
-vi.mock('panel/common/ui/Footer', () => ({ Footer: (): null => null }));
+vi.mock('panel/common/ui/Footer', () => ({
+    Footer: () => <div data-testid="chrome-footer" />,
+}));
 vi.mock('panel/common/ui/Icons', () => ({ Icons: (): null => null }));
 vi.mock('panel/components/Toasts', () => ({ Toasts: (): null => null }));
 
@@ -70,6 +72,7 @@ describe('App status screens', () => {
 
         expect(await screen.findByTestId('status-error')).toBeInTheDocument();
         expect(screen.queryByTestId('route-dashboard')).not.toBeInTheDocument();
+        expect(screen.getByTestId('chrome-footer')).toBeInTheDocument();
         expect(screen.getByText(copyInDom('dns_status_error_short'))).toBeInTheDocument();
     });
 
@@ -80,6 +83,7 @@ describe('App status screens', () => {
 
         expect(await screen.findByTestId('status-error')).toBeInTheDocument();
         expect(screen.queryByTestId('route-dashboard')).not.toBeInTheDocument();
+        expect(screen.getByTestId('chrome-footer')).toBeInTheDocument();
         expect(screen.getByText(copyInDom('dns_start_error_title'))).toBeInTheDocument();
     });
 

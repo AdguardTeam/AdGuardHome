@@ -11,6 +11,7 @@ import (
 
 	"github.com/AdguardTeam/AdGuardHome/internal/aghnet"
 	"github.com/AdguardTeam/golibs/errors"
+	"github.com/AdguardTeam/golibs/netutil"
 	"github.com/AdguardTeam/golibs/timeutil"
 	"github.com/AdguardTeam/golibs/validate"
 	"github.com/gopacket/gopacket/layers"
@@ -159,12 +160,12 @@ func (c *IPv4Config) validateRangeAddrs(orig []error) (errs []error) {
 }
 
 // validateSubnetOverlap validates that the range belongs to the subnet and
-// doesn't contain the gateway.
+// doesn't contain the gateway, the network address, and the broadcast address.
 func (c *IPv4Config) validateSubnetOverlap(orig []error) (errs []error) {
 	errs = orig
 
 	maskLen, _ := net.IPMask(c.SubnetMask.AsSlice()).Size()
-	subnet := netip.PrefixFrom(c.GatewayIP, maskLen)
+	subnet := netip.PrefixFrom(c.GatewayIP, maskLen).Masked()
 
 	switch {
 	case !subnet.Contains(c.RangeStart):
@@ -175,12 +176,35 @@ func (c *IPv4Config) validateSubnetOverlap(orig []error) (errs []error) {
 
 	addrSpace, err := newIPRange(c.RangeStart, c.RangeEnd)
 	if err != nil {
-		errs = append(errs, err)
-	} else if addrSpace.contains(c.GatewayIP) {
+		return append(errs, err)
+	}
+
+	if addrSpace.contains(c.GatewayIP) {
 		errs = append(errs, fmt.Errorf("gateway ip %s in the ip range %s", c.GatewayIP, addrSpace))
 	}
 
+	if !hasNetworkAndBroadcast(subnet) {
+		return errs
+	}
+
+	if netAddr := subnet.Addr(); addrSpace.contains(netAddr) {
+		errs = append(errs, fmt.Errorf("network address %s in the ip range %s", netAddr, addrSpace))
+	}
+
+	if bcAddr := aghnet.BroadcastFromPref(subnet); addrSpace.contains(bcAddr) {
+		errs = append(errs, fmt.Errorf("broadcast address %s in the ip range %s", bcAddr, addrSpace))
+	}
+
 	return errs
+}
+
+// hasNetworkAndBroadcast returns true if the IPv4 subnet has the network and
+// the broadcast addresses, which can't be assigned to the hosts.  The /31 and
+// /32 subnets don't have them, so all their addresses can be assigned.
+//
+// See RFC 3021.
+func hasNetworkAndBroadcast(subnet netip.Prefix) (ok bool) {
+	return subnet.Addr().BitLen()-subnet.Bits() >= 2
 }
 
 // dhcpInterfaceV4 is a DHCP interface for IPv4 address family.
@@ -242,6 +266,7 @@ func (srv *DHCPServer) newDHCPInterfaceV4(
 			leaseTTL:       conf.LeaseDuration,
 			readTimeout:    conf.ReadTimeout,
 			clock:          conf.Clock,
+			family:         netutil.AddrFamilyIPv4,
 		},
 	}
 	iface.implicitOpts, iface.explicitOpts = conf.options(ctx, baseLogger)
@@ -399,13 +424,14 @@ func (ifaces dhcpInterfacesV4) findBySubnet(ip netip.Addr) (iface4 *dhcpInterfac
 // validateStaticAddr returns an error if addr cannot be assigned to a static
 // lease.  addr must be within iface.subnet.
 func (iface *dhcpInterfaceV4) validateStaticAddr(addr netip.Addr) (err error) {
+	subnet := iface.common.subnet
+
 	switch addr {
 	case iface.gateway:
 		return fmt.Errorf("lease IP %q can't be the interface gateway", addr)
-	case iface.common.subnet.Addr():
+	case subnet.Addr():
 		return fmt.Errorf("lease IP %q can't be the network address", addr)
-	// TODO(e.burkov): Precalculate at initialization.
-	case aghnet.BroadcastFromPref(iface.common.subnet):
+	case aghnet.BroadcastFromPref(subnet):
 		return fmt.Errorf("lease IP %q can't be the broadcast address", addr)
 	default:
 		return nil

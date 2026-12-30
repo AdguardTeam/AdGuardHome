@@ -70,25 +70,25 @@ func TestNewIPRange(t *testing.T) {
 		start: testRangeEndV4,
 		end:   testRangeStartV4,
 		name:  "start_gt_end",
-		wantErrMsg: "invalid ip range: start " + testRangeEndV4Str +
+		wantErrMsg: "ip range: start " + testRangeEndV4Str +
 			" is greater than or equal to end " + testRangeStartV4Str,
 	}, {
 		start: testRangeStartV4,
 		end:   testRangeStartV4,
 		name:  "start_eq_end",
-		wantErrMsg: "invalid ip range: start " + testRangeStartV4Str +
+		wantErrMsg: "ip range: start " + testRangeStartV4Str +
 			" is greater than or equal to end " + testRangeStartV4Str,
 	}, {
 		start: testRangeStartV6,
 		end:   testRangeEndV6Large,
 		name:  "too_large",
-		wantErrMsg: "invalid ip range: range length must be within " +
+		wantErrMsg: "ip range: range length must be within " +
 			strconv.FormatUint(maxRangeLen, 10),
 	}, {
 		start: testRangeStartV4,
 		end:   testRangeEndV6,
 		name:  "different_family",
-		wantErrMsg: "invalid ip range: " + testRangeStartV4Str + " and " +
+		wantErrMsg: "ip range: " + testRangeStartV4Str + " and " +
 			testRangeEndV6Str + " must be within the same address family",
 	}}
 
