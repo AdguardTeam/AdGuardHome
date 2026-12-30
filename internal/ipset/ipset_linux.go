@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net"
+	"slices"
 	"strings"
 	"sync"
 
@@ -179,7 +180,7 @@ func (p *props) parseAttrData(a netfilter.Attribute) {
 
 // manager is the Linux Netfilter ipset manager.
 type manager struct {
-	nameToIpset    map[string]props
+	// domainToIpsets and its slices are immutable after initialization.
 	domainToIpsets map[string][]props
 
 	logger *slog.Logger
@@ -189,11 +190,7 @@ type manager struct {
 	// mu protects all properties below.
 	mu *sync.Mutex
 
-	// TODO(a.garipov): Currently, the ipset list is static, and we don't read
-	// the IPs already in sets, so we can assume that all incoming IPs are
-	// either added to all corresponding ipsets or not.  When that stops being
-	// the case, for example if we add dynamic reconfiguration of ipsets, this
-	// map will need to become a per-ipset-name one.
+	// addedIPs tracks successful writes to persistent sets by set name and IP.
 	addedIPs *container.MapSet[ipInIpsetEntry]
 
 	ipv4Conn ipsetConn
@@ -221,7 +218,7 @@ func (m *manager) dialNetfilter(conf *netlink.Config) (err error) {
 
 	m.ipv6Conn, err = m.dial(netfilter.ProtoIPv6, conf)
 	if err != nil {
-		return fmt.Errorf("dialing v6: %w", err)
+		return errors.WithDeferred(fmt.Errorf("dialing v6: %w", err), m.ipv4Conn.Close())
 	}
 
 	return nil
@@ -358,7 +355,6 @@ func (m *manager) ipsets(
 			}
 		}
 
-		m.nameToIpset[n] = p
 		sets = append(sets, p)
 	}
 
@@ -373,7 +369,6 @@ func newManagerWithDialer(ctx context.Context, conf *Config, dial dialer) (mgr M
 	m := &manager{
 		mu: &sync.Mutex{},
 
-		nameToIpset:    make(map[string]props),
 		domainToIpsets: make(map[string][]props),
 
 		logger: conf.Logger,
@@ -398,7 +393,7 @@ func newManagerWithDialer(ctx context.Context, conf *Config, dial dialer) (mgr M
 
 	err = m.parseIpsetConfig(ctx, conf.Lines)
 	if err != nil {
-		return nil, fmt.Errorf("getting ipsets: %w", err)
+		return nil, errors.WithDeferred(fmt.Errorf("getting ipsets: %w", err), m.Close())
 	}
 
 	m.logger.DebugContext(ctx, "initialized")
@@ -431,27 +426,24 @@ func (m *manager) lookupHost(host string) (sets []props) {
 	return m.domainToIpsets[""]
 }
 
-// addIPs adds the IP addresses for the host to the ipset.  set must be same
-// family as set's family.
+// addIPs adds the IP addresses for the host to the ipset.  The addresses
+// must belong to the same family as the set.
 func (m *manager) addIPs(host string, set props, ips []net.IP) (n int, err error) {
-	if len(ips) == 0 {
-		return 0, nil
-	}
-
 	var entries []*ipset.Entry
 	var newAddedEntries []ipInIpsetEntry
 	for _, ip := range ips {
-		e := ipInIpsetEntry{
-			ipsetName: set.name,
-		}
-		copy(e.ipArr[:], ip.To16())
+		// Entries in sets with a timeout can expire between answers.
+		if set.isPersistent {
+			e := ipInIpsetEntry{ipsetName: set.name}
+			copy(e.ipArr[:], ip.To16())
+			if m.addedIPs.Has(e) {
+				continue
+			}
 
-		if m.addedIPs.Has(e) {
-			continue
+			newAddedEntries = append(newAddedEntries, e)
 		}
 
 		entries = append(entries, ipset.NewEntry(ipset.EntryIP(ip)))
-		newAddedEntries = append(newAddedEntries, e)
 	}
 
 	n = len(entries)
@@ -477,10 +469,7 @@ func (m *manager) addIPs(host string, set props, ips []net.IP) (n int, err error
 	// Only add these to the cache once we're sure that all of them were
 	// actually sent to the ipset.
 	for _, e := range newAddedEntries {
-		s := m.nameToIpset[e.ipsetName]
-		if s.isPersistent {
-			m.addedIPs.Add(e)
-		}
+		m.addedIPs.Add(e)
 	}
 
 	return n, nil
@@ -527,15 +516,24 @@ func (m *manager) addToSets(
 
 // Add implements the [Manager] interface for *manager.
 func (m *manager) Add(ctx context.Context, host string, ip4s, ip6s []net.IP) (n int, err error) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
+	if len(ip4s) == 0 && len(ip6s) == 0 {
+		return 0, nil
+	}
 
+	// A netlink write can block.  Only wait for the cache and connections
+	// when this answer has an address for one of the selected sets.
 	sets := m.lookupHost(host)
-	if len(sets) == 0 {
+	if !slices.ContainsFunc(sets, func(set props) (ok bool) {
+		return set.family == netfilter.ProtoIPv4 && len(ip4s) > 0 ||
+			set.family == netfilter.ProtoIPv6 && len(ip6s) > 0
+	}) {
 		return 0, nil
 	}
 
 	m.logger.DebugContext(ctx, "found sets", "set_num", len(sets))
+
+	m.mu.Lock()
+	defer m.mu.Unlock()
 
 	return m.addToSets(ctx, host, ip4s, ip6s, sets)
 }

@@ -37,6 +37,12 @@ NOTE: Add new changes BELOW THIS COMMENT.
 
 ### Fixed
 
+- DNS responses waiting for unrelated IP set writes on Linux.
+
+- IP set connections left open after initialization errors on Linux.
+
+- Incorrect average DNS processing time when traffic varied between hours or the reporting interval was long.
+
 - The *Top clients* column and mobile card label in the new web interface showing *IP address* instead of *Identifier*, and client names shown before identifiers on the *Dashboard* and in the *Query log* ([#8742]).
 
 - The dashboard DNS queries tooltip in the new web interface now shows the selected statistics period ([#8882]).

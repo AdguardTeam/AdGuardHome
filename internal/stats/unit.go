@@ -449,31 +449,21 @@ func (s *StatsCtx) dataFromUnits(units []*unitDB, curID uint32) (resp *StatsResp
 
 	s.fillCollectedStats(resp, units, curID)
 
-	// Total counters:
-	sum := unitDB{
-		NResult: make([]uint64, resultLast),
-	}
-	var timeN uint32
+	// Each stored average is in whole microseconds.  Weight it by the
+	// number of queries in that hour, including queries that took less
+	// than a microsecond.  Convert before multiplying to avoid overflow.
+	var timeSum float64
 	for _, u := range units {
-		sum.NTotal += u.NTotal
-		sum.TimeAvg += u.TimeAvg
-		if u.TimeAvg != 0 {
-			timeN++
-		}
-		sum.NResult[RFiltered] += u.NResult[RFiltered]
-		sum.NResult[RSafeBrowsing] += u.NResult[RSafeBrowsing]
-		sum.NResult[RSafeSearch] += u.NResult[RSafeSearch]
-		sum.NResult[RParental] += u.NResult[RParental]
+		timeSum += float64(u.TimeAvg) * float64(u.NTotal)
+		resp.NumDNSQueries += u.NTotal
+		resp.NumBlockedFiltering += u.NResult[RFiltered]
+		resp.NumReplacedSafebrowsing += u.NResult[RSafeBrowsing]
+		resp.NumReplacedSafesearch += u.NResult[RSafeSearch]
+		resp.NumReplacedParental += u.NResult[RParental]
 	}
 
-	resp.NumDNSQueries = sum.NTotal
-	resp.NumBlockedFiltering = sum.NResult[RFiltered]
-	resp.NumReplacedSafebrowsing = sum.NResult[RSafeBrowsing]
-	resp.NumReplacedSafesearch = sum.NResult[RSafeSearch]
-	resp.NumReplacedParental = sum.NResult[RParental]
-
-	if timeN != 0 {
-		resp.AvgProcessingTime = microsecondsToSeconds(float64(sum.TimeAvg / timeN))
+	if resp.NumDNSQueries != 0 {
+		resp.AvgProcessingTime = microsecondsToSeconds(timeSum / float64(resp.NumDNSQueries))
 	}
 
 	return resp
