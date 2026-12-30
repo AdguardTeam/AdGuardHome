@@ -5,6 +5,7 @@ import { FILTERING_REASON_TO_QUERY_STATUS, getFilteringReasonsByStatus } from 'p
 import { FILTERED_STATUS, SPECIAL_FILTER_ID } from '../helpers/constants';
 import { filterLogsByStatus, getQueryStatusKey } from '../helpers/queryLog';
 import {
+    getClientDisplayName,
     getProtocolName,
     getQueryReasonLabel,
     getQueryReasonDetails,
@@ -163,6 +164,53 @@ describe('query log label helpers', () => {
         expect(getMessageSpy).toHaveBeenNthCalledWith(7, 'dns_rewrites');
         expect(getMessageSpy).toHaveBeenNthCalledWith(8, 'allowlists');
         expect(getMessageSpy).toHaveBeenNthCalledWith(9, 'error');
+    });
+});
+
+describe('getClientDisplayName', () => {
+    test('uses the persistent client name before the Client ID', () => {
+        expect(
+            getClientDisplayName({
+                client: '192.168.0.10',
+                client_id: 'phoneamber',
+                client_info: { name: 'phone-amber', persistent: true },
+            }),
+        ).toBe('phone-amber');
+    });
+
+    test('uses the Client ID before a runtime hostname', () => {
+        expect(
+            getClientDisplayName({
+                client: '192.168.0.10',
+                client_id: 'phoneamber',
+                client_info: { name: 'plex', persistent: false },
+            }),
+        ).toBe('phoneamber');
+    });
+
+    test('uses a runtime hostname when there is no Client ID', () => {
+        expect(
+            getClientDisplayName({
+                client: '192.168.0.10',
+                client_info: { name: 'plex', persistent: false },
+            }),
+        ).toBe('plex');
+    });
+
+    test('uses the Client ID when a persistent name is empty', () => {
+        expect(
+            getClientDisplayName({
+                client: '192.168.0.10',
+                client_id: 'phoneamber',
+                client_info: { name: '', persistent: true },
+            }),
+        ).toBe('phoneamber');
+    });
+
+    test('uses the IP address last', () => {
+        expect(getClientDisplayName({ client: '192.168.0.10', client_info: null })).toBe(
+            '192.168.0.10',
+        );
     });
 });
 

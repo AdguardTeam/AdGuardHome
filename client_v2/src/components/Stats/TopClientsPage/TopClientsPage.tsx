@@ -125,7 +125,7 @@ export const TopClientsPage = () => {
             header: { text: intl.getMessage('name_table_header') },
             accessor: (row) => row.info?.name || row.name,
             sortable: true,
-            // An unnamed client is known only by its IP address.
+            // An unnamed client is shown by its identifier.
             sortFn: sortIpOrString,
             render: (_v, row) => (
                 <TruncatedText
@@ -161,7 +161,7 @@ export const TopClientsPage = () => {
         },
         {
             key: 'ip',
-            header: { text: intl.getMessage('ip_address') },
+            header: { text: intl.getMessage('client_identifier') },
             accessor: (row) => row.name,
             sortable: true,
             sortFn: sortIpOrString,
@@ -236,8 +236,8 @@ export const TopClientsPage = () => {
         { value: 'name:desc', label: intl.getMessage('sort_name_desc') },
         { value: 'queries:desc', label: intl.getMessage('sort_queries_desc') },
         { value: 'queries:asc', label: intl.getMessage('sort_queries_asc') },
-        { value: 'ip:desc', label: intl.getMessage('sort_ip_desc') },
-        { value: 'ip:asc', label: intl.getMessage('sort_ip_asc') },
+        { value: 'ip:desc', label: intl.getMessage('sort_identifier_desc') },
+        { value: 'ip:asc', label: intl.getMessage('sort_identifier_asc') },
     ];
 
     const mobileCard = (row: ClientStat) => {
@@ -272,7 +272,7 @@ export const TopClientsPage = () => {
                         progress: computePercent(row.count, statsState.numDnsQueries),
                     },
                     {
-                        label: intl.getMessage('ip_address'),
+                        label: intl.getMessage('client_identifier'),
                         value: row.name,
                     },
                     ...(hasWhoisInfo(row) ? [whoisCardItem(row)] : []),

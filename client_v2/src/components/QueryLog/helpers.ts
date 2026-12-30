@@ -145,6 +145,27 @@ export const formatLogTimeDetailed = (time: string): string => {
 export const getClientLocation = (whois?: WhoisInfo | null): string =>
     [whois?.city, whois?.country].filter(Boolean).join(', ');
 
+type ClientDisplayEntry = {
+    client: string;
+    client_id?: string;
+    client_info?: { name?: string; persistent?: boolean } | null;
+};
+
+/**
+ * Returns the name to show for a query log client.  Persistent client names
+ * come first, then Client IDs, then runtime hostnames, and the IP address last.
+ */
+export const getClientDisplayName = (entry: ClientDisplayEntry): string => {
+    const clientInfo = entry.client_info;
+    const infoName = clientInfo?.name || '';
+
+    if (clientInfo?.persistent && infoName) {
+        return infoName;
+    }
+
+    return entry.client_id || infoName || entry.client;
+};
+
 type ResponseDetailsParams = {
     elapsedMs?: string;
     filters: Filter[];
