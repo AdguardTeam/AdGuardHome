@@ -271,6 +271,10 @@ type ServerConfig struct {
 	// allowed.
 	TLSAllowUnencryptedDoH bool
 
+	// MaxHeaderBytes limits HTTP request headers.  By default,
+	// [proxy.DefaultMaxHeaderBytes] is used.
+	MaxHeaderBytes datasize.ByteSize
+
 	// UpstreamTimeout is the timeout for querying upstream servers.
 	UpstreamTimeout time.Duration
 
@@ -330,6 +334,7 @@ func (s *Server) newProxyConfig(ctx context.Context) (conf *proxy.Config, err er
 
 	httpConf := &proxy.HTTPConfig{
 		ServerHeader:    aghhttp.UserAgent(),
+		MaxHeaderBytes:  srvConf.MaxHeaderBytes,
 		InsecureEnabled: s.conf.TLSAllowUnencryptedDoH,
 	}
 

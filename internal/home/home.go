@@ -744,6 +744,7 @@ func newWeb(ctx context.Context, conf *webConfig) (web *webAPI, err error) {
 		httpReadTimeout:       readTimeout,
 		httpReadHeaderTimeout: readHdrTimeout,
 		httpWriteTimeout:      writeTimeout,
+		maxHeaderBytes:        int(config.HTTPConfig.MaxHeaderBytes),
 
 		pidFilePath: conf.pidFilePath,
 

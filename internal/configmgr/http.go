@@ -2,12 +2,14 @@ package configmgr
 
 import (
 	"fmt"
+	"math"
 	"net/http"
 	"net/netip"
 
 	"github.com/AdguardTeam/golibs/errors"
 	"github.com/AdguardTeam/golibs/timeutil"
 	"github.com/AdguardTeam/golibs/validate"
+	"github.com/c2h5oh/datasize"
 )
 
 // HTTPConfig is the on-disk web API configuration.
@@ -20,6 +22,10 @@ type HTTPConfig struct {
 
 	// Address is the addresses on which to serve web API.
 	Address netip.AddrPort `yaml:"address"`
+
+	// MaxHeaderBytes limits HTTP request headers.  It must be less than
+	// [math.MaxInt].  By default, [proxy.DefaultMaxHeaderBytes] is used.
+	MaxHeaderBytes datasize.ByteSize `yaml:"max_header_bytes"`
 
 	// SessionTTL for a web session.
 	SessionTTL timeutil.Duration `yaml:"session_ttl"`
@@ -57,6 +63,11 @@ func (c *HTTPConfig) Validate() (err error) {
 	var errs []error
 	errs = validate.Append(errs, "doh", c.DoH)
 	errs = validate.Append(errs, "pprof", c.Pprof)
+
+	err = validate.LessThan("max_header_bytes", c.MaxHeaderBytes, math.MaxInt)
+	if err != nil {
+		errs = append(errs, err)
+	}
 
 	return errors.Join(errs...)
 }

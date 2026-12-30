@@ -2,6 +2,7 @@ package home
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"fmt"
 	"log/slog"
@@ -165,8 +166,9 @@ var config = &configuration{
 			Port:    6060,
 			Enabled: false,
 		},
-		Address:    netip.AddrPortFrom(netip.IPv4Unspecified(), 3000),
-		SessionTTL: timeutil.Duration(30 * timeutil.Day),
+		Address:        netip.AddrPortFrom(netip.IPv4Unspecified(), 3000),
+		MaxHeaderBytes: proxy.DefaultMaxHeaderBytes,
+		SessionTTL:     timeutil.Duration(30 * timeutil.Day),
 	},
 	DNS: configmgr.DNSConfig{
 		EDNSClientSubnet: &configmgr.EDNSClientSubnet{
@@ -428,6 +430,11 @@ func parseConfig(
 	if config.DNS.UpstreamTimeout == 0 {
 		config.DNS.UpstreamTimeout = timeutil.Duration(dnsforward.DefaultTimeout)
 	}
+
+	config.HTTPConfig.MaxHeaderBytes = cmp.Or(
+		config.HTTPConfig.MaxHeaderBytes,
+		proxy.DefaultMaxHeaderBytes,
+	)
 
 	return nil
 }

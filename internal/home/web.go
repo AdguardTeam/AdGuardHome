@@ -110,6 +110,9 @@ type webAPIConfig struct {
 	// appropriate field.
 	httpWriteTimeout time.Duration
 
+	// maxHeaderBytes is the limit for HTTP headers size.
+	maxHeaderBytes int
+
 	// disableUpdate, if true, tells AdGuard Home to not check for updates.
 	disableUpdate bool
 
@@ -396,6 +399,7 @@ func (web *webAPI) start(ctx context.Context) {
 			ReadTimeout:       web.conf.httpReadTimeout,
 			ReadHeaderTimeout: web.conf.httpReadHeaderTimeout,
 			WriteTimeout:      web.conf.httpWriteTimeout,
+			MaxHeaderBytes:    web.conf.maxHeaderBytes,
 			ErrorLog:          slog.NewLogLogger(logger.Handler(), slog.LevelError),
 			Protocols:         protocols,
 		}
@@ -529,6 +533,7 @@ func (web *webAPI) serveTLS(ctx context.Context) (next bool) {
 		ReadTimeout:       web.conf.httpReadTimeout,
 		ReadHeaderTimeout: web.conf.httpReadHeaderTimeout,
 		WriteTimeout:      web.conf.httpWriteTimeout,
+		MaxHeaderBytes:    web.conf.maxHeaderBytes,
 		ErrorLog:          slog.NewLogLogger(logger.Handler(), slog.LevelError),
 	}
 
@@ -560,9 +565,10 @@ func (web *webAPI) mustStartHTTP3(ctx context.Context, address string) {
 	web.httpsServer.server3 = &http3.Server{
 		// TODO(a.garipov): See if there is a way to use the error log as
 		// well as timeouts here.
-		Addr:      address,
-		TLSConfig: web.tlsManager.TLSConfig(),
-		Handler:   hdlr,
+		Addr:           address,
+		TLSConfig:      web.tlsManager.TLSConfig(),
+		Handler:        hdlr,
+		MaxHeaderBytes: web.conf.maxHeaderBytes,
 	}
 
 	web.logger.DebugContext(ctx, "starting http/3 server")
@@ -964,9 +970,8 @@ func (web *webAPI) reconfigureDNSServer(ctx context.Context) (err error) {
 	newConf, err := newServerConfig(
 		&config.DNS,
 		config.Clients.Sources,
-		config.HTTPConfig.DoH,
+		&config.HTTPConfig,
 		web.tlsManager,
-		config.HTTPConfig.Address,
 		web.httpReg,
 		globalContext.clients.storage,
 		web.confModifier,

@@ -264,9 +264,8 @@ func initDNSServer(
 	dnsConf, err := newServerConfig(
 		&config.DNS,
 		config.Clients.Sources,
-		config.HTTPConfig.DoH,
+		&config.HTTPConfig,
 		params.TLSManager,
-		config.HTTPConfig.Address,
 		httpReg,
 		globalContext.clients.storage,
 		confModifier,
@@ -339,21 +338,19 @@ func ipsToUDPAddrs(ips []netip.Addr, port uint16) (udpAddrs []*net.UDPAddr) {
 }
 
 // newServerConfig converts values from the configuration file into the internal
-// DNS server configuration.  All arguments must not be nil.  dohAddr is the
-// address the DoH server is served on.
+// DNS server configuration.  All arguments must not be nil.
 func newServerConfig(
 	dnsConf *configmgr.DNSConfig,
 	clientSrcConf *configmgr.ClientSourcesConfig,
-	dohConf *configmgr.DoHConfig,
+	httpConf *configmgr.HTTPConfig,
 	tlsManager aghtls.Manager,
-	dohAddr netip.AddrPort,
 	httpReg aghhttp.Registrar,
 	clientsContainer dnsforward.ClientsContainer,
 	confModifier agh.ConfigModifier,
 ) (newConf *dnsforward.ServerConfig, err error) {
 	hosts := aghalg.CoalesceSlice(dnsConf.BindHosts, []netip.Addr{netutil.IPv4Localhost()})
 
-	intTLSConf, err := newDNSTLSConfig(tlsManager, dohConf, dohAddr.Addr(), hosts)
+	intTLSConf, err := newDNSTLSConfig(tlsManager, httpConf.DoH, httpConf.Address.Addr(), hosts)
 	if err != nil {
 		return nil, fmt.Errorf("constructing tls config: %w", err)
 	}
@@ -363,7 +360,8 @@ func newServerConfig(
 		TCPListenAddrs:         ipsToTCPAddrs(hosts, dnsConf.Port),
 		Config:                 dnsConfigToInternal(dnsConf, clientsContainer),
 		TLSConf:                intTLSConf,
-		TLSAllowUnencryptedDoH: dohConf.InsecureEnabled,
+		TLSAllowUnencryptedDoH: httpConf.DoH.InsecureEnabled,
+		MaxHeaderBytes:         httpConf.MaxHeaderBytes,
 		UpstreamTimeout:        time.Duration(dnsConf.UpstreamTimeout),
 		ConfModifier:           confModifier,
 		HTTPReg:                httpReg,

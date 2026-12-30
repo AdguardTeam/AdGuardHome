@@ -31,9 +31,20 @@ NOTE: Add new changes BELOW THIS COMMENT.
 
 ### Security
 
+- Limited DoH request header size to mitigate denial-of-service attacks.
+  <!-- TODO(f.setrakov): !! Fill reporters nickname. -->
+  This is [GHSA-9555-3w37-vw46]. We thank ... for reporting this security issue.
+
 - Fixed potential DNS response spoofing when using plain-DNS upstreams over UDP due to low message ID entropy.
 
   This is [GHSA-cjhf-r4mv-jm8j]. We thank @NotAFlightRisk for reporting this security issue.
+
+### Changed
+
+#### Configuration changes
+
+- The new `http.max_header_bytes` YAML field limits request header size for all
+  the HTTP handlers, including DoH.  The default is 16 KiB.
 
 ### Fixed
 
@@ -41,9 +52,10 @@ NOTE: Add new changes BELOW THIS COMMENT.
 
 - The upstream test in the new web interface reporting success when file-based upstreams were skipped, results contained warnings, or no servers were tested ([#8883]).
 
-[#8883]:                https://github.com/AdguardTeam/AdGuardHome/issues/8883
-[#8904]:                https://github.com/AdguardTeam/AdGuardHome/issues/8904
+[#8883]:               https://github.com/AdguardTeam/AdGuardHome/issues/8883
+[#8904]:               https://github.com/AdguardTeam/AdGuardHome/issues/8904
 [GHSA-cjhf-r4mv-jm8j]: https://github.com/AdguardTeam/dnsproxy/security/advisories/GHSA-cjhf-r4mv-jm8j
+[GHSA-9555-3w37-vw46]: https://github.com/AdguardTeam/dnsproxy/security/advisories/GHSA-9555-3w37-vw46
 <!--
 NOTE: Add new changes ABOVE THIS COMMENT.
 -->
