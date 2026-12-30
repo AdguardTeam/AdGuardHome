@@ -41,6 +41,10 @@ NOTE: Add new changes BELOW THIS COMMENT.
 
 - The left sidebar in the new web interface no longer jumps when new query log entries load during scroll, and the Query Log page no longer shows the footer ([#8904]).
 
+- Buffered query log entries being discarded after a failed write or appended to an incomplete record after a restart.
+
+- Query log pages skipping entries when the requested timestamp falls between records on disk.
+
 - The upstream test in the new web interface reporting success when file-based upstreams were skipped, results contained warnings, or no servers were tested ([#8883]).
 
 [#8882]:                https://github.com/AdguardTeam/AdGuardHome/issues/8882

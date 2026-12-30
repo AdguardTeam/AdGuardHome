@@ -1,6 +1,7 @@
 package querylog
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"io"
@@ -20,6 +21,7 @@ const (
 	errTSNotFound errors.Error = "ts not found"
 	errTSTooLate  errors.Error = "ts too late"
 	errTSTooEarly errors.Error = "ts too early"
+	errTSBetween  errors.Error = "ts between records"
 
 	// maxEntrySize is a maximum size of the entry.
 	//
@@ -88,7 +90,9 @@ func (q *qLogFile) validateQLogLineIdx(lineIdx, lastProbeLineIdx, ts, fSize int6
 
 // seekTS performs binary search in the query log file looking for a record
 // with the specified timestamp.  Once the record is found, it sets "position"
-// so that the next ReadNext call returned that record.
+// so that the next ReadNext call returns that record.  If the timestamp
+// falls between two records, it returns errTSBetween and positions the
+// reader at the older one.
 //
 // The algorithm is rather simple:
 //  1. It starts with the position in the middle of a file.
@@ -142,6 +146,14 @@ func (q *qLogFile) seekTS(
 		if found {
 			break
 		}
+
+		if st.start == st.end && st.start > 0 && st.start < fileSize {
+			// The insertion point is the start of the newer line.  In
+			// reverse order, read from the preceding newline.
+			q.position = st.start - 1
+
+			return q.position, st.depth, errTSBetween
+		}
 	}
 
 	q.position = st.lineIdx + int64(len(st.line))
@@ -191,6 +203,21 @@ func (q *qLogFile) seekTSStep(
 	if err != nil {
 		// Don't wrap the error, because it's informative enough as is.
 		return false, err
+	}
+
+	// Ignore an unterminated final line, just as readNextLine does.  Its
+	// timestamp may already be present even though the entry is pending.
+	if lineIdx+int64(len(line)) == st.fileSize {
+		if lineIdx == 0 {
+			return false, io.EOF
+		} else if lineIdx == st.start {
+			return false, errTSTooLate
+		}
+
+		st.end = lineIdx
+		st.probe = st.start + (st.end-st.start)/2
+
+		return false, nil
 	}
 
 	// Get the timestamp from the query log record.
@@ -338,15 +365,21 @@ func (q *qLogFile) readNextLine(position int64) (string, int64, error) {
 		relativePos = position - q.bufferStart
 	}
 
-	// Look for the end of the prev line, this is where we'll read from.
-	startLine := int64(0)
-	for i := relativePos - 1; i >= 0; i-- {
-		if q.buffer[i] == '\n' {
-			startLine = i + 1
-			break
+	// A short append can leave an unterminated record on disk while the
+	// complete entry is still pending in memory.  Only return complete lines.
+	if relativePos >= int64(q.bufferLen) {
+		return "", 0, io.ErrUnexpectedEOF
+	}
+
+	if q.buffer[relativePos] != '\n' {
+		relativePos = int64(bytes.LastIndexByte(q.buffer[:relativePos], '\n'))
+		if relativePos < 0 {
+			return "", 0, io.EOF
 		}
 	}
 
+	// The first line in the buffer starts at zero if no newline precedes it.
+	startLine := int64(bytes.LastIndexByte(q.buffer[:relativePos], '\n') + 1)
 	line := string(q.buffer[startLine:relativePos])
 	lineIdx := q.bufferStart + startLine
 
@@ -357,8 +390,9 @@ func (q *qLogFile) readNextLine(position int64) (string, int64, error) {
 // file that includes the line with the specified position.
 func (q *qLogFile) initBuffer(position int64) error {
 	q.bufferStart = int64(0)
-	if position > bufferSize {
-		q.bufferStart = position - bufferSize
+	if position >= bufferSize {
+		// Include the byte at position to check the record terminator.
+		q.bufferStart = position - bufferSize + 1
 	}
 
 	// Seek to this position.

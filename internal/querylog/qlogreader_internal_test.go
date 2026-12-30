@@ -105,9 +105,9 @@ func TestQLogReader_Seek(t *testing.T) {
 		time: "2100-02-19T01:23:16.920973+03:00",
 		want: nil,
 	}, {
-		name: "non-existent_but_could",
+		name: "between_records",
 		time: "2020-02-18T22:36:37.000000+03:00",
-		want: errTSNotFound,
+		want: nil,
 	}}
 
 	for _, tc := range testCases {
@@ -115,9 +115,27 @@ func TestQLogReader_Seek(t *testing.T) {
 			ts, err := time.Parse(time.RFC3339Nano, tc.time)
 			require.NoError(t, err)
 
-			err = r.seekTS(ctx, ts.UnixNano())
+			err = r.seekRecord(ctx, ts)
 			assert.ErrorIs(t, err, tc.want)
 		})
+	}
+}
+
+func TestQLogReader_seekRecord_between(t *testing.T) {
+	const lines = 5
+	ctx := t.Context()
+	r := newTestQLogReader(t, 1, lines)
+	for i := 1; i <= lines; i++ {
+		want, err := getQLogFileLine(r.qFiles[0], i)
+		require.NoError(t, err)
+		ts := readQLogTimestamp(ctx, testLogger, want)
+
+		// Moving the exclusive cursor just past a record must include
+		// that record, even when no entry has the cursor's timestamp.
+		require.NoError(t, r.seekRecord(ctx, time.Unix(0, ts+1)))
+		got, err := r.ReadNext()
+		require.NoError(t, err)
+		assert.Equal(t, want, got)
 	}
 }
 
