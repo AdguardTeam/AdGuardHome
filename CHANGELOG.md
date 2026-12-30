@@ -47,6 +47,10 @@ NOTE: Add new changes BELOW THIS COMMENT.
 
 - Touch tooltips in the new web interface closing when tapping on their content ([#8868]).
 
+- Leading and trailing whitespace and empty lines in the *Allowed clients*, *Disallowed clients*, and *Disallowed domains* dialogs of the new web interface being trimmed or removed when saving the lists.
+
+- Uppercase ClientIDs being rejected in the *Allowed clients* and *Disallowed clients* dialogs of the new web interface ([#8817]).
+
 [#8742]:                https://github.com/AdguardTeam/AdGuardHome/issues/8742
 [#8868]:                https://github.com/AdguardTeam/AdGuardHome/issues/8868
 [#8882]:                https://github.com/AdguardTeam/AdGuardHome/issues/8882

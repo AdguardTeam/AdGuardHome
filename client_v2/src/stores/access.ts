@@ -45,6 +45,9 @@ export const getAccessList = async (): Promise<boolean> => {
     }
 };
 
+const splitAccessList = (text: string): string[] =>
+    splitByNewLine(text).map((line: string) => line.trim());
+
 export const setAccessList = async (values: {
     allowed_clients?: string;
     disallowed_clients?: string;
@@ -62,9 +65,9 @@ export const setAccessList = async (values: {
             values.disallowed_clients ?? (current.disallowed_clients ?? []).join('\n');
         const blockedHosts = values.blocked_hosts ?? (current.blocked_hosts ?? []).join('\n');
 
-        const allowed = splitByNewLine(allowedClients);
-        const disallowed = splitByNewLine(disallowedClients);
-        const blocked = splitByNewLine(blockedHosts);
+        const allowed = splitAccessList(allowedClients);
+        const disallowed = splitAccessList(disallowedClients);
+        const blocked = splitAccessList(blockedHosts);
 
         const config: AccessList = {
             allowed_clients: allowed,
