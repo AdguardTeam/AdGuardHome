@@ -29,6 +29,9 @@ const testLocalTLD = "local"
 // testIfaceName is the name of the test network interface.
 const testIfaceName = "iface0"
 
+// testAnotherIfaceName is the name of the second test network interface.
+const testAnotherIfaceName = "iface1"
+
 // testTimeout is a common timeout for tests and contexts.
 const testTimeout = 10 * time.Second
 
@@ -100,6 +103,18 @@ const (
 	// the IPv4 interface used in tests.
 	testSubnetMaskV4Str = "255.255.255.0"
 
+	// testSubnetV4Str is the string representation of the subnet of the IPv4
+	// interface used in tests.
+	testSubnetV4Str = "192.0.2.0/24"
+
+	// testNetworkV4Str is the string representation of the network address of
+	// the IPv4 interface used in tests.
+	testNetworkV4Str = "192.0.2.0"
+
+	// testBroadcastV4Str is the string representation of the broadcast address
+	// of the IPv4 interface used in tests.
+	testBroadcastV4Str = "192.0.2.255"
+
 	// testRangeStartV4Str is the string representation of the range start of
 	// the IPv4 interface used in tests.
 	testRangeStartV4Str = "192.0.2.100"
@@ -134,13 +149,46 @@ const (
 	// the IPv6 interface used in tests.
 	testRangeStartV6Str = "2001:db8::2"
 
+	// testRangeEndV6Str is the string representation of the range end of the
+	// IPv6 interface used in tests.
+	testRangeEndV6Str = "2001:db8::ff"
+
+	// testSubnetV6Str is the string representation of the subnet prefix of the
+	// IPv6 interface used in tests.
+	testSubnetV6Str = "2001:db8::/64"
+
 	// testAnotherRangeStartV6Str is the string representation of the range
 	// start of the second IPv6 interface used in tests.
 	testAnotherRangeStartV6Str = "2001:db9::1"
 
+	// testAnotherRangeEndV6Str is the string representation of the range end
+	// of the second IPv6 interface used in tests.
+	testAnotherRangeEndV6Str = "2001:db9::ff"
+
+	// testAnotherSubnetV6Str is the string representation of the subnet prefix
+	// of the second IPv6 interface used in tests.
+	testAnotherSubnetV6Str = "2001:db9::/64"
+
 	// testIfaceAddrV6Str is the string representation of the interface's IPv6
 	// address used in tests.
 	testIfaceAddrV6Str = "2001:db8::1"
+)
+
+// IPv6 prefixes for tests.
+var (
+	// testSubnetV6 is the subnet prefix of the IPv6 interface used in tests.
+	testSubnetV6 = netip.MustParsePrefix(testSubnetV6Str)
+
+	// testAnotherSubnetV6 is the subnet prefix of the second IPv6 interface
+	// used in tests.
+	testAnotherSubnetV6 = netip.MustParsePrefix(testAnotherSubnetV6Str)
+
+	// testRangeEndV6 is the range end of the IPv6 interface used in tests.
+	testRangeEndV6 = netip.MustParseAddr(testRangeEndV6Str)
+
+	// testAnotherRangeEndV6 is the range end of the second IPv6 interface used
+	// in tests.
+	testAnotherRangeEndV6 = netip.MustParseAddr(testAnotherRangeEndV6Str)
 )
 
 var (
@@ -163,8 +211,8 @@ var (
 		Enabled:       true,
 		Clock:         testClock,
 		RangeStart:    netip.MustParseAddr(testRangeStartV6Str),
-		RangeEnd:      netip.MustParseAddr("2001:db8::ff"),
-		SubnetPrefix:  netip.MustParsePrefix("2001:db8::/64"),
+		RangeEnd:      testRangeEndV6,
+		SubnetPrefix:  testSubnetV6,
 		LeaseDuration: testLeaseTTL,
 		ReadTimeout:   testTimeout / 10,
 		RAAllowSLAAC:  true,
@@ -184,6 +232,15 @@ var (
 	// within the subnet, not equal to the gateway.
 	testIfaceAddrV4 = netip.MustParseAddr(testIfaceAddrV4Str)
 
+	// testNetworkV4 is the network address of the test IPv4 subnet.
+	testNetworkV4 = netip.MustParseAddr(testNetworkV4Str)
+
+	// testBroadcastV4 is the broadcast address of the test IPv4 subnet.
+	testBroadcastV4 = netip.MustParseAddr(testBroadcastV4Str)
+
+	// testSubnetV4 is the subnet prefix of the IPv4 interface used in tests.
+	testSubnetV4 = netip.MustParsePrefix(testSubnetV4Str)
+
 	// testIfaceAddrV6 is a common valid IPv6 address of the test network
 	// interface, compliant with [testIPv6Conf], i.e. outside of the range,
 	// within the subnet, not equal to the gateway.
@@ -192,6 +249,12 @@ var (
 	// testIfaceHWAddr is a common valid hardware address of the test network
 	// interface.
 	testIfaceHWAddr = net.HardwareAddr{0x00, 0x00, 0x5E, 0x00, 0x53, 0xFF}
+
+	// testHWZero is the zero hardware address used in tests.
+	testHWZero = net.HardwareAddr{0x00, 0x00, 0x00, 0x00, 0x00, 0x00}
+
+	// testHWBroadcast is the broadcast hardware address used in tests.
+	testHWBroadcast = net.HardwareAddr{0xff, 0xff, 0xff, 0xff, 0xff, 0xff}
 )
 
 // testInterfaceConf is a common valid set of interface configurations for
@@ -201,7 +264,7 @@ var testInterfaceConf = map[string]*dhcpsvc.InterfaceConfig{
 		IPv4: testIPv4Conf,
 		IPv6: testIPv6Conf,
 	},
-	"iface1": {
+	testAnotherIfaceName: {
 		IPv4: &dhcpsvc.IPv4Config{
 			Enabled:       true,
 			Clock:         timeutil.SystemClock{},
@@ -216,8 +279,8 @@ var testInterfaceConf = map[string]*dhcpsvc.InterfaceConfig{
 			Enabled:       true,
 			Clock:         timeutil.SystemClock{},
 			RangeStart:    netip.MustParseAddr(testAnotherRangeStartV6Str),
-			RangeEnd:      netip.MustParseAddr("2001:db9::ff"),
-			SubnetPrefix:  netip.MustParsePrefix("2001:db9::/64"),
+			RangeEnd:      testAnotherRangeEndV6,
+			SubnetPrefix:  testAnotherSubnetV6,
 			LeaseDuration: testLeaseTTL,
 			ReadTimeout:   testTimeout,
 			RAAllowSLAAC:  true,
@@ -280,6 +343,10 @@ var (
 	// testIPv4OutOfRange is the test IP address outside the configured range
 	// for [testIPv4Conf].
 	testIPv4OutOfRange = testIPv4Conf.RangeEnd.Next()
+
+	// testIPv4OutOfSubnets is the test IP address outside the subnets of all
+	// the interfaces in [testInterfaceConf].
+	testIPv4OutOfSubnets = netip.MustParseAddr("203.0.113.1")
 )
 
 // IPv6 addresses for tests.
@@ -305,6 +372,14 @@ var (
 	// testIPv6OtherSubnet is the test IP address for a client on another
 	// subnet.
 	testIPv6OtherSubnet = netip.MustParseAddr(testAnotherRangeStartV6Str)
+
+	// testIPv6OutOfSubnets is the test IP address outside the subnets of all
+	// the interfaces in [testInterfaceConf].
+	testIPv6OutOfSubnets = netip.MustParseAddr("2001:dba::1")
+
+	// testIPv6Anycast is the Subnet-Router Anycast address of the subnet of
+	// [testIPv6Conf].
+	testIPv6Anycast = netip.MustParseAddr("2001:db8::")
 )
 
 // Time-related variables for test cases.
@@ -323,6 +398,18 @@ var (
 	// testExpiryExpiredLease is the test expiry time for an expired lease
 	// according to [testClock].
 	testExpiryExpiredLease = testCurrentTime.Add(-time.Hour)
+)
+
+// Hostnames generated for unknown clients, taking the first address from the
+// corresponding test range.
+var (
+	// testHostnameUnknown4 is the hostname generated for an unknown DHCPv4
+	// client, taking the first IPv4 address from the test range.
+	testHostnameUnknown4 = aghnet.GenerateHostname(testIPv4Conf.RangeStart)
+
+	// testHostnameUnknown6 is the hostname generated for an unknown DHCPv6
+	// client, taking the first IPv6 address from the test range.
+	testHostnameUnknown6 = aghnet.GenerateHostname(testIPv6Conf.RangeStart)
 )
 
 var (
@@ -374,14 +461,13 @@ var (
 		IsStatic: false,
 	}
 
-	// testLease4ExpiredRenewed is [testLease4Expired] with its expiry extended
-	// by a full [testLeaseTTL] from [testCurrentTime], as expected after a
-	// successful renew or init-reboot of an expired lease.
-	testLease4ExpiredRenewed = &dhcpsvc.Lease{
-		IP:       testIPv4Expired,
-		HWAddr:   testHWExpired,
-		Expiry:   testExpiryExpiredLease,
-		Hostname: testLease4HostnameExpired,
+	// testLease4Unknown is a common lease for an unknown DHCPv4 client,
+	// allocated from the start of the test range.
+	testLease4Unknown = &dhcpsvc.Lease{
+		IP:       testIPv4Conf.RangeStart,
+		HWAddr:   testHWUnknown,
+		Expiry:   testExpiryDynamicLease,
+		Hostname: testLease4HostnameUnknown,
 		IsStatic: false,
 	}
 
@@ -433,6 +519,16 @@ var (
 		IsStatic: false,
 	}
 
+	// testLease6Unknown is a common lease for an unknown DHCPv6 client,
+	// allocated from the start of the test range.
+	testLease6Unknown = &dhcpsvc.Lease{
+		IP:       testIPv6Conf.RangeStart,
+		HWAddr:   testHWUnknown,
+		Expiry:   testExpiryDynamicLease,
+		Hostname: testHostnameUnknown6,
+		IsStatic: false,
+	}
+
 	// testLeases4 is a common set of leases for tests, containing only IPv4
 	// leases.
 	testLeases4 = []*dhcpsvc.Lease{
@@ -467,9 +563,16 @@ var (
 	}
 )
 
-// testHostnameUnknown4 is the hostname generated for an unknown client, taking the
-// first IPv4 address from the test range.
-var testHostnameUnknown4 = aghnet.GenerateHostname(testIPv4Conf.RangeStart)
+// newBlockedLease creates a blocked lease for ip according to [testClock].
+func newBlockedLease(ip netip.Addr) (lease *dhcpsvc.Lease) {
+	return &dhcpsvc.Lease{
+		IP:       ip,
+		Expiry:   testExpiryDynamicLease,
+		Hostname: "",
+		HWAddr:   dhcpsvc.BlockedHardwareAddr,
+		IsStatic: false,
+	}
+}
 
 // fullLayersStack4 is the complete stack of layers expected to appear in the
 // DHCP response packets.
@@ -524,6 +627,32 @@ func newTestDatabase(tb testing.TB) (db *testDatabase) {
 			panic(testutil.UnexpectedCall(ctx, leases))
 		},
 	}
+}
+
+// newTestDatabaseWithRequire creates a new *testDatabase for testing.  The
+// Store method requires that the stored leases satisfy the comparison function
+// f with the expected value want.  f must be [require.Contains] or
+// [require.NotContains].
+func newTestDatabaseWithRequire(
+	tb testing.TB,
+	f require.ComparisonAssertionFunc,
+	want *dhcpsvc.Lease,
+) (db *testDatabase) {
+	tb.Helper()
+
+	db = newTestDatabase(tb)
+	if want == nil {
+		return db
+	}
+
+	pt := testutil.NewPanicT(tb)
+	db.onStore = func(_ context.Context, leases []*dhcpsvc.Lease) (err error) {
+		f(pt, leases, want)
+
+		return nil
+	}
+
+	return db
 }
 
 // testAddressChecker is a [dhcpsvc.AddressChecker] stub with a customizable
