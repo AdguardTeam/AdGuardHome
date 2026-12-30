@@ -7,6 +7,7 @@ import {
     R_URL_REQUIRES_PROTOCOL,
     UNSAFE_PORTS,
     R_CLIENT_ID,
+    R_ACCESS_CLIENT_ID,
     R_HOSTNAME_LABEL,
     R_DOMAIN,
     MAX_PASSWORD_LENGTH,
@@ -328,7 +329,10 @@ export const validateClientsPerLine = (value: string): string | undefined =>
     validatePerLine(
         value,
         (line) =>
-            R_IPV4.test(line) || isValidIpv6(line) || isValidCidr(line) || R_CLIENT_ID.test(line),
+            R_IPV4.test(line) ||
+            isValidIpv6(line) ||
+            isValidCidr(line) ||
+            R_ACCESS_CLIENT_ID.test(line),
     );
 
 /**

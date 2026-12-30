@@ -19,6 +19,7 @@ type QueryLogApiEntry = {
     client_id: string;
     client_info: {
         name: string;
+        persistent: boolean;
         whois: {
             city: string;
             country: string;
@@ -125,6 +126,7 @@ const QUERY_LOG_ROWS: QueryLogApiEntry[] = [
         client_id: '',
         client_info: {
             name: 'Office Mac',
+            persistent: true,
             whois: { city: 'London', country: 'United Kingdom', orgname: 'Example ISP' },
         },
         client_proto: 'udp',
@@ -149,6 +151,7 @@ const QUERY_LOG_ROWS: QueryLogApiEntry[] = [
         client_id: '',
         client_info: {
             name: 'Living Room TV',
+            persistent: true,
             whois: { city: 'Paris', country: 'France', orgname: 'Mobile ISP' },
         },
         client_proto: 'https',
@@ -173,6 +176,7 @@ const QUERY_LOG_ROWS: QueryLogApiEntry[] = [
         client_id: '',
         client_info: {
             name: 'Family iPad',
+            persistent: true,
             whois: { city: 'Berlin', country: 'Germany', orgname: 'Metro Fiber' },
         },
         client_proto: 'udp',
@@ -197,6 +201,7 @@ const QUERY_LOG_ROWS: QueryLogApiEntry[] = [
         client_id: '',
         client_info: {
             name: 'Kitchen Display',
+            persistent: true,
             whois: { city: 'Rome', country: 'Italy', orgname: 'City Fiber' },
         },
         client_proto: 'udp',
@@ -221,6 +226,7 @@ const QUERY_LOG_ROWS: QueryLogApiEntry[] = [
         client_id: 'server-rack',
         client_info: {
             name: 'Server Rack',
+            persistent: true,
             whois: { city: 'Madrid', country: 'Spain', orgname: 'Datacenter Net' },
         },
         client_proto: 'tcp',
@@ -341,6 +347,7 @@ const createPaginatedRows = (count: number, offset = 0): QueryLogApiEntry[] =>
             client_id: '',
             client_info: {
                 name: `Paged Device ${item}`,
+                persistent: true,
                 whois: { city: 'Tallinn', country: 'Estonia', orgname: 'Pagination ISP' },
             },
             client_proto: 'udp',
@@ -883,6 +890,7 @@ test.describe('Query log desktop', () => {
             client_id: '',
             client_info: {
                 name: 'Media Console',
+                persistent: true,
                 whois: { city: 'Prague', country: 'Czechia', orgname: 'Fiber ISP' },
             },
             client_proto: 'udp',
