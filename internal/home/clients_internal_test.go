@@ -42,6 +42,8 @@ func newClientsContainer(tb testing.TB) (c *clientsContainer) {
 }
 
 func TestClientsContainer_FindMultiple(t *testing.T) {
+	t.Parallel()
+
 	clients := newClientsContainer(t)
 	clients.clientChecker = &testBlockedClientChecker{
 		onIsBlockedClient: func(_ netip.Addr, _ string) (blocked bool, rule string) {
@@ -88,6 +90,8 @@ func TestClientsContainer_FindMultiple(t *testing.T) {
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
 			got, findErr := clients.findMultiple(tc.ids)
 			require.NoError(t, findErr)
 			require.NotNil(t, got)
