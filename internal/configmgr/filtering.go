@@ -183,6 +183,9 @@ const (
 	// BlockingModeNXDOMAIN means respond with the NXDOMAIN code.
 	BlockingModeNXDOMAIN BlockingMode = "nxdomain"
 
+	// BlockingModeNOERROR means respond with the NOERROR code and an empty answer.
+	BlockingModeNOERROR BlockingMode = "noerror"
+
 	// BlockingModeREFUSED means respond with the REFUSED code.
 	BlockingModeREFUSED BlockingMode = "refused"
 )
@@ -196,6 +199,7 @@ func NewBlockingMode(s string) (m BlockingMode, err error) {
 		BlockingModeDefault,
 		BlockingModeNullIP,
 		BlockingModeNXDOMAIN,
+		BlockingModeNOERROR,
 		BlockingModeREFUSED:
 		return m, nil
 	default:
@@ -204,6 +208,7 @@ func NewBlockingMode(s string) (m BlockingMode, err error) {
 			BlockingModeDefault,
 			BlockingModeNullIP,
 			BlockingModeNXDOMAIN,
+			BlockingModeNOERROR,
 			BlockingModeREFUSED,
 		}
 
