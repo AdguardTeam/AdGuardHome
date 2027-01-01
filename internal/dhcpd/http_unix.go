@@ -365,6 +365,23 @@ func (s *server) handleDHCPSetConfig(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if s.conf.StaticLeases != nil {
+		err = validateStaticLeasesForServer(srv4, *s.conf.StaticLeases)
+		if err != nil {
+			aghhttp.ErrorAndLog(
+				ctx,
+				l,
+				r,
+				w,
+				http.StatusBadRequest,
+				"validating static leases: %s",
+				err,
+			)
+
+			return
+		}
+	}
+
 	err = s.Stop()
 	if err != nil {
 		aghhttp.ErrorAndLog(ctx, l, r, w, http.StatusInternalServerError, "stopping dhcp: %s", err)
@@ -702,6 +719,12 @@ func (s *server) handleDHCPAddStaticLease(w http.ResponseWriter, r *http.Request
 
 	if err = srv.AddStaticLease(lease); err != nil {
 		aghhttp.ErrorAndLog(ctx, l, r, w, http.StatusBadRequest, "%s", err)
+
+		return
+	}
+
+	if lease.IP.Is4() {
+		s.syncStaticLeases(ctx)
 	}
 }
 
@@ -720,6 +743,12 @@ func (s *server) handleDHCPRemoveStaticLease(w http.ResponseWriter, r *http.Requ
 
 	if err = srv.RemoveStaticLease(lease); err != nil {
 		aghhttp.ErrorAndLog(ctx, l, r, w, http.StatusBadRequest, "%s", err)
+
+		return
+	}
+
+	if lease.IP.Is4() {
+		s.syncStaticLeases(ctx)
 	}
 }
 
@@ -738,6 +767,12 @@ func (s *server) handleDHCPUpdateStaticLease(w http.ResponseWriter, r *http.Requ
 
 	if err = srv.UpdateStaticLease(lease); err != nil {
 		aghhttp.ErrorAndLog(ctx, l, r, w, http.StatusBadRequest, "%s", err)
+
+		return
+	}
+
+	if lease.IP.Is4() {
+		s.syncStaticLeases(ctx)
 	}
 }
 
@@ -766,6 +801,8 @@ func (s *server) handleReset(w http.ResponseWriter, r *http.Request) {
 
 		LocalDomainName: s.conf.LocalDomainName,
 
+		StaticLeases: s.conf.StaticLeases,
+
 		DataDir:    s.conf.DataDir,
 		dbFilePath: s.conf.dbFilePath,
 	}
@@ -785,7 +822,10 @@ func (s *server) handleReset(w http.ResponseWriter, r *http.Request) {
 	}
 	s.srv6, _ = newV6Server(v6conf)
 
-	s.conf.ConfModifier.Apply(ctx)
+	s.syncStaticLeases(ctx)
+	if s.conf.StaticLeases == nil {
+		s.conf.ConfModifier.Apply(ctx)
+	}
 }
 
 func (s *server) handleResetLeases(w http.ResponseWriter, r *http.Request) {
@@ -798,6 +838,8 @@ func (s *server) handleResetLeases(w http.ResponseWriter, r *http.Request) {
 
 		return
 	}
+
+	s.syncStaticLeases(ctx)
 }
 
 func (s *server) registerHandlers() {

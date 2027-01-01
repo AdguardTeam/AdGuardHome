@@ -91,28 +91,68 @@ func (dl *dbLease) toLease() (l *dhcpsvc.Lease, err error) {
 
 // dbLoad loads stored leases.
 func (s *server) dbLoad() (err error) {
-	data, err := os.ReadFile(s.conf.dbFilePath)
+	dl, err := readLeasesDB(s.conf.dbFilePath)
 	if err != nil {
-		if !errors.Is(err, os.ErrNotExist) {
-			return fmt.Errorf("reading db: %w", err)
+		return err
+	}
+
+	leases4, leases6 := leasesFromDB(dl.Leases)
+	err = s.resetLoadedLeases(leases4, leases6)
+	if err != nil {
+		return err
+	}
+
+	log.Info(
+		"dhcp: loaded leases v4:%d  v6:%d  total-read:%d from DB",
+		len(leases4),
+		len(leases6),
+		len(dl.Leases),
+	)
+
+	applied, err := s.applyConfigStaticLeases()
+	if err != nil {
+		return fmt.Errorf("applying config static leases: %w", err)
+	}
+
+	if applied {
+		err = s.dbStore()
+		if err != nil {
+			return fmt.Errorf("storing leases: %w", err)
+		}
+	}
+
+	return nil
+}
+
+// readLeasesDB reads the stored lease database at path.  A missing file is
+// treated as an empty database.
+func readLeasesDB(path string) (dl *dataLeases, err error) {
+	dl = &dataLeases{}
+
+	data, err := os.ReadFile(path)
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return dl, nil
 		}
 
-		return nil
+		return nil, fmt.Errorf("reading db: %w", err)
 	}
 
-	dl := &dataLeases{}
 	err = json.Unmarshal(data, dl)
 	if err != nil {
-		return fmt.Errorf("decoding db: %w", err)
+		return nil, fmt.Errorf("decoding db: %w", err)
 	}
 
-	leases := dl.Leases
-	leases4 := []*dhcpsvc.Lease{}
-	leases6 := []*dhcpsvc.Lease{}
+	return dl, nil
+}
+
+// leasesFromDB converts the stored leases into DHCPv4 and DHCPv6 leases.
+func leasesFromDB(leases []*dbLease) (leases4, leases6 []*dhcpsvc.Lease) {
+	leases4 = []*dhcpsvc.Lease{}
+	leases6 = []*dhcpsvc.Lease{}
 
 	for _, l := range leases {
-		var lease *dhcpsvc.Lease
-		lease, err = l.toLease()
+		lease, err := l.toLease()
 		if err != nil {
 			log.Info("dhcp: invalid lease: %s", err)
 
@@ -126,24 +166,24 @@ func (s *server) dbLoad() (err error) {
 		}
 	}
 
+	return leases4, leases6
+}
+
+// resetLoadedLeases loads leases into the DHCP servers.
+func (s *server) resetLoadedLeases(leases4, leases6 []*dhcpsvc.Lease) (err error) {
 	err = s.srv4.ResetLeases(leases4)
 	if err != nil {
 		return fmt.Errorf("resetting dhcpv4 leases: %w", err)
 	}
 
-	if s.srv6 != nil {
-		err = s.srv6.ResetLeases(leases6)
-		if err != nil {
-			return fmt.Errorf("resetting dhcpv6 leases: %w", err)
-		}
+	if s.srv6 == nil {
+		return nil
 	}
 
-	log.Info(
-		"dhcp: loaded leases v4:%d  v6:%d  total-read:%d from DB",
-		len(leases4),
-		len(leases6),
-		len(leases),
-	)
+	err = s.srv6.ResetLeases(leases6)
+	if err != nil {
+		return fmt.Errorf("resetting dhcpv6 leases: %w", err)
+	}
 
 	return nil
 }

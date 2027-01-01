@@ -88,25 +88,7 @@ func (s *v4Server) WriteDiskConfig6(_ *configmgr.DHCPv6Config) {
 // normalizeHostname normalizes a hostname sent by the client.  If err is not
 // nil, norm is an empty string.
 func normalizeHostname(hostname string) (norm string, err error) {
-	defer func() { err = errors.Annotate(err, "normalizing %q: %w", hostname) }()
-
-	if hostname == "" {
-		return "", nil
-	}
-
-	norm = strings.ToLower(hostname)
-	parts := strings.FieldsFunc(norm, func(c rune) (ok bool) {
-		return c != '.' && !netutil.IsValidHostOuterRune(c)
-	})
-
-	if len(parts) == 0 {
-		return "", fmt.Errorf("no valid parts")
-	}
-
-	norm = strings.Join(parts, "-")
-	norm = strings.TrimSuffix(norm, "-")
-
-	return norm, nil
+	return configmgr.NormalizeDHCPHostname(hostname)
 }
 
 // validHostnameForClient accepts the hostname sent by the client and its IP and
@@ -161,13 +143,26 @@ func (s *v4Server) IPByHost(host string) (ip netip.Addr) {
 	return netip.Addr{}
 }
 
+// type check
+var _ staticLeaseReplacer = (*v4Server)(nil)
+
+// ValidateStaticLeases implements the [staticLeaseReplacer] interface for
+// *v4Server.
+func (s *v4Server) ValidateStaticLeases(leases []configmgr.StaticLease) (err error) {
+	var gateway netip.Addr
+	var subnet netip.Prefix
+
+	if s.conf != nil && s.conf.Enabled {
+		gateway = s.conf.GatewayIP
+		subnet = s.conf.subnet
+	}
+
+	return configmgr.ValidateStaticLeases(leases, gateway, subnet)
+}
+
 // ResetLeases resets leases.
 func (s *v4Server) ResetLeases(leases []*dhcpsvc.Lease) (err error) {
 	defer func() { err = errors.Annotate(err, "dhcpv4: %w") }()
-
-	if s.conf == nil {
-		return nil
-	}
 
 	s.leasesLock.Lock()
 	defer s.leasesLock.Unlock()
@@ -191,6 +186,87 @@ func (s *v4Server) ResetLeases(leases []*dhcpsvc.Lease) (err error) {
 	}
 
 	return nil
+}
+
+// ReplaceStaticLeases implements the [staticLeaseReplacer] interface for
+// *v4Server.
+func (s *v4Server) ReplaceStaticLeases(desired []*dhcpsvc.Lease) (err error) {
+	defer func() { err = errors.Annotate(err, "dhcpv4: replacing static leases: %w") }()
+
+	s.leasesLock.Lock()
+	defer s.leasesLock.Unlock()
+
+	next := s.leasesWithStaticLocked(desired)
+
+	return s.replaceLeasesLocked(next)
+}
+
+// leasesWithStaticLocked returns desired static leases followed by existing
+// dynamic leases that don't conflict with them.  s.leasesLock must be locked.
+func (s *v4Server) leasesWithStaticLocked(desired []*dhcpsvc.Lease) (next []*dhcpsvc.Lease) {
+	next = make([]*dhcpsvc.Lease, 0, len(desired)+len(s.leases))
+	next = append(next, desired...)
+
+	for _, l := range s.leases {
+		if l.IsStatic || conflictsWithStatic(l, desired) {
+			continue
+		}
+
+		next = append(next, l)
+	}
+
+	return next
+}
+
+// replaceLeasesLocked validates and installs leases atomically.  It leaves the
+// current leases unchanged if any lease cannot be added.  s.leasesLock must be
+// locked.
+func (s *v4Server) replaceLeasesLocked(leases []*dhcpsvc.Lease) (err error) {
+	tmp := &v4Server{
+		conf:          s.conf,
+		hostsIndex:    make(map[string]*dhcpsvc.Lease, len(leases)),
+		ipIndex:       make(map[netip.Addr]*dhcpsvc.Lease, len(leases)),
+		leasedOffsets: newBitSet(),
+	}
+
+	var errs []error
+	for _, l := range leases {
+		l = l.Clone()
+		if !l.IsStatic {
+			l.Hostname = tmp.validHostnameForClient(l.Hostname, l.IP)
+		}
+
+		if addErr := tmp.addLease(l); addErr != nil {
+			errs = append(errs, fmt.Errorf("adding lease %s (%s): %w", l.IP, l.HWAddr, addErr))
+		}
+	}
+
+	if len(errs) > 0 {
+		return errors.Join(errs...)
+	}
+
+	s.leasedOffsets = tmp.leasedOffsets
+	s.hostsIndex = tmp.hostsIndex
+	s.ipIndex = tmp.ipIndex
+	s.leases = tmp.leases
+
+	return nil
+}
+
+// conflictsWithStatic returns true if l collides with any of the static leases
+// by MAC address, IP address, or non-empty hostname.
+func conflictsWithStatic(l *dhcpsvc.Lease, static []*dhcpsvc.Lease) (ok bool) {
+	for _, s := range static {
+		if bytes.Equal(l.HWAddr, s.HWAddr) || l.IP == s.IP {
+			return true
+		}
+
+		if l.Hostname != "" && strings.EqualFold(l.Hostname, s.Hostname) {
+			return true
+		}
+	}
+
+	return false
 }
 
 // getLeasesRef returns the actual leases slice.  For internal use only.
@@ -332,18 +408,18 @@ func (s *v4Server) rmDynamicLease(lease *dhcpsvc.Lease) (err error) {
 
 // addLease adds a dynamic or static lease.
 func (s *v4Server) addLease(l *dhcpsvc.Lease) (err error) {
-	r := s.conf.ipRange
-	leaseIP := net.IP(l.IP.AsSlice())
-	offset, inOffset := r.offset(leaseIP)
+	hasRange := s.conf != nil && s.conf.ipRange != nil
 
-	if l.IsStatic {
-		// TODO(a.garipov, d.seregin): Subnet can be nil when dhcp server is
-		// disabled.
-		if sn := s.conf.subnet; !sn.Contains(l.IP) {
-			return fmt.Errorf("subnet %s does not contain the ip %q", sn, l.IP)
-		}
-	} else if !inOffset {
-		return fmt.Errorf("lease %s (%s) out of range, not adding", l.IP, l.HWAddr)
+	var offset uint64
+	var inOffset bool
+	if hasRange {
+		leaseIP := net.IP(l.IP.AsSlice())
+		offset, inOffset = s.conf.ipRange.offset(leaseIP)
+	}
+
+	err = s.checkLeasePlacement(l, hasRange, inOffset)
+	if err != nil {
+		return err
 	}
 
 	// TODO(e.burkov):  l must have a valid hostname here, investigate.
@@ -354,10 +430,36 @@ func (s *v4Server) addLease(l *dhcpsvc.Lease) (err error) {
 
 		s.hostsIndex[l.Hostname] = l
 	}
-	s.ipIndex[l.IP] = l
 
+	s.ipIndex[l.IP] = l
 	s.leases = append(s.leases, l)
-	s.leasedOffsets.set(offset, true)
+	if inOffset {
+		s.leasedOffsets.set(offset, true)
+	}
+
+	return nil
+}
+
+// checkLeasePlacement returns an error if l cannot be placed in the lease
+// table.
+func (s *v4Server) checkLeasePlacement(l *dhcpsvc.Lease, hasRange, inOffset bool) (err error) {
+	if l.IsStatic {
+		// TODO(a.garipov, d.seregin): Subnet can be nil when dhcp server is
+		// disabled.
+		if !s.enabled() {
+			return nil
+		}
+
+		if sn := s.conf.subnet; sn.IsValid() && !sn.Contains(l.IP) {
+			return fmt.Errorf("subnet %s does not contain the ip %q", sn, l.IP)
+		}
+
+		return nil
+	}
+
+	if hasRange && !inOffset {
+		return fmt.Errorf("lease %s (%s) out of range, not adding", l.IP, l.HWAddr)
+	}
 
 	return nil
 }
@@ -457,6 +559,10 @@ func (s *v4Server) UpdateStaticLease(l *dhcpsvc.Lease) (err error) {
 		s.conf.notify(LeaseChangedDBStore)
 		s.conf.notify(LeaseChangedRemovedStatic)
 	}()
+
+	if s.conf == nil {
+		return ErrUnconfigured
+	}
 
 	s.leasesLock.Lock()
 	defer s.leasesLock.Unlock()

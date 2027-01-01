@@ -52,6 +52,11 @@ type ServerConfig struct {
 	// [Interface.Enabled].
 	LocalDomainName string
 
+	// StaticLeases is the authoritative list of static DHCPv4 leases if it is
+	// non-nil, including when empty.  If nil, static leases are managed only
+	// through the lease database.
+	StaticLeases *[]configmgr.StaticLease
+
 	// DataDir is used to store DHCP leases.
 	DataDir string
 

@@ -360,6 +360,7 @@ func dhcpConfigToInternal(
 		Logger:             baseLogger.With(slogutil.KeyPrefix, "dhcpd"),
 		InterfaceName:      c.InterfaceName,
 		LocalDomainName:    c.LocalDomainName,
+		StaticLeases:       c.StaticLeases,
 		DataDir:            filepath.Join(workDir, dataDir),
 		Conf4:              dhcpV4ConfigToInternal(c.Conf4),
 		Enabled:            c.Enabled,
