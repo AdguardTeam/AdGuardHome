@@ -108,6 +108,17 @@ type server struct {
 // type check
 var _ Interface = (*server)(nil)
 
+// staticLeaseReplacer is implemented by a DHCP server that can validate and
+// replace its static leases.
+type staticLeaseReplacer interface {
+	// ValidateStaticLeases validates leases against the server's scope.
+	ValidateStaticLeases(leases []configmgr.StaticLease) (err error)
+
+	// ReplaceStaticLeases replaces all static leases with desired while
+	// preserving non-conflicting dynamic leases.
+	ReplaceStaticLeases(desired []*dhcpsvc.Lease) (err error)
+}
+
 // Create initializes and returns the DHCP server handling both address
 // families.  It also registers the corresponding HTTP API endpoints.
 func Create(ctx context.Context, conf *ServerConfig) (s *server, err error) {
@@ -123,6 +134,8 @@ func Create(ctx context.Context, conf *ServerConfig) (s *server, err error) {
 			InterfaceName: conf.InterfaceName,
 
 			LocalDomainName: conf.LocalDomainName,
+
+			StaticLeases: conf.StaticLeases,
 
 			dbFilePath: filepath.Join(conf.DataDir, dataFilename),
 		},
@@ -154,6 +167,114 @@ func Create(ctx context.Context, conf *ServerConfig) (s *server, err error) {
 	}
 
 	return s, nil
+}
+
+// applyConfigStaticLeases replaces the static DHCPv4 leases with the ones
+// declared in the configuration.  It reports whether the leases were applied.
+// It does nothing if static leases are not managed through the configuration.
+func (s *server) applyConfigStaticLeases() (applied bool, err error) {
+	if s.conf.StaticLeases == nil {
+		return false, nil
+	}
+
+	r, ok := s.srv4.(staticLeaseReplacer)
+	if !ok {
+		if n := len(*s.conf.StaticLeases); n > 0 {
+			s.conf.Logger.Warn(
+				"static leases are not supported; ignoring",
+				"count", n,
+			)
+		}
+
+		return false, nil
+	}
+
+	err = r.ValidateStaticLeases(*s.conf.StaticLeases)
+	if err != nil {
+		return false, err
+	}
+
+	desired := make([]*dhcpsvc.Lease, 0, len(*s.conf.StaticLeases))
+	for _, l := range *s.conf.StaticLeases {
+		desired = append(desired, &dhcpsvc.Lease{
+			Hostname: l.Hostname,
+			HWAddr:   l.HWAddr,
+			IP:       l.IP,
+			IsStatic: true,
+		})
+	}
+
+	err = r.ReplaceStaticLeases(desired)
+
+	return err == nil, err
+}
+
+// validateStaticLeasesForServer validates leases against srv's scope if srv
+// supports static leases.
+func validateStaticLeasesForServer(srv DHCPServer, leases []configmgr.StaticLease) (err error) {
+	r, ok := srv.(staticLeaseReplacer)
+	if !ok {
+		return nil
+	}
+
+	return r.ValidateStaticLeases(leases)
+}
+
+// syncStaticLeases updates the configured static DHCPv4 leases to match the
+// current lease database, preserving the existing configuration order, and
+// rewrites the configuration.  It does nothing if static leases are not
+// managed through the configuration.
+func (s *server) syncStaticLeases(ctx context.Context) {
+	if s.conf.StaticLeases == nil {
+		return
+	}
+
+	ll := s.srv4.GetLeases(LeasesStatic)
+	cur := make([]configmgr.StaticLease, 0, len(ll))
+	for _, l := range ll {
+		cur = append(cur, configmgr.StaticLease{
+			HWAddr:   l.HWAddr,
+			IP:       l.IP,
+			Hostname: l.Hostname,
+		})
+	}
+
+	next := mergeStaticLeaseOrder(*s.conf.StaticLeases, cur)
+
+	*s.conf.StaticLeases = next
+	s.conf.ConfModifier.Apply(ctx)
+}
+
+// mergeStaticLeaseOrder returns cur ordered according to old, with leases not
+// present in old appended in cur's order.  Leases are matched by MAC address.
+func mergeStaticLeaseOrder(
+	old []configmgr.StaticLease,
+	cur []configmgr.StaticLease,
+) (next []configmgr.StaticLease) {
+	byMAC := make(map[string]int, len(cur))
+	for i, c := range cur {
+		byMAC[c.HWAddr.String()] = i
+	}
+
+	used := make([]bool, len(cur))
+	next = make([]configmgr.StaticLease, 0, len(cur))
+	for _, o := range old {
+		i, ok := byMAC[o.HWAddr.String()]
+		if !ok || used[i] {
+			continue
+		}
+
+		next = append(next, cur[i])
+		used[i] = true
+	}
+
+	for i, c := range cur {
+		if !used[i] {
+			next = append(next, c)
+		}
+	}
+
+	return next
 }
 
 // setServers updates DHCPv4 and DHCPv6 servers created from the provided
